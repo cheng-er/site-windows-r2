@@ -35,7 +35,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
 
     public ObservableCollection<DaySectionViewModel> Sections { get; } = [];
 
-    public ObservableCollection<string> TypeOptions { get; } = [All, "问题", "任务", "闪记"];
+    public ObservableCollection<string> TypeOptions { get; } = [All, "问题", "任务", "随手记"];
     public ObservableCollection<string> CategoryOptions { get; } = [All];
     public ObservableCollection<string> AreaOptions { get; } = [All];
     public ObservableCollection<string> TagOptions { get; } = [All];
@@ -154,7 +154,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
         {
             "问题" => "issue",
             "任务" => "task",
-            "闪记" => "note",
+            "随手记" => "note",
             _ => null,
         };
         var search = SearchText.Trim();

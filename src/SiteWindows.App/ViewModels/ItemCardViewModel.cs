@@ -43,14 +43,14 @@ public sealed class PhotoViewModel
 
 /// <summary>
 /// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
-/// 状态口径：闭环 = status ∈ {已完成, 已闭环} 或 closed_at 非空；
+/// 状态口径（02 数据字典）：全库仅 未处理/跟进中/已闭环 三值；
+/// 闭环判定 = status=="已闭环" 或 closed_at 非空；跟进中给活跃色、未处理中性色、已闭环绿色。
 /// 待补全 = issue 缺 category|site_area|next_action，task 缺 due_at|next_action（01 定稿 F6）。
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
 {
     private static readonly SolidColorBrush GoodDot = Make("#2B8A3E");
     private static readonly SolidColorBrush AccentDot = Make("#5E6AD2");
-    private static readonly SolidColorBrush WarnDot = Make("#B57D15");
     private static readonly SolidColorBrush NeutralDot = Make("#9AA0A6");
 
     private static SolidColorBrush Make(string hex)
@@ -69,7 +69,7 @@ public sealed class ItemCardViewModel : ViewModelBase
         {
             "issue" => "问题",
             "task" => "任务",
-            "note" => "闪记",
+            "note" => "随手记",
             var t when string.IsNullOrEmpty(t) => "记录",
             var t => t,
         };
@@ -77,7 +77,7 @@ public sealed class ItemCardViewModel : ViewModelBase
         IsTask = item.ItemType == "task";
         IsNote = item.ItemType == "note";
         IsClosable = IsIssue || IsTask;
-        IsClosed = item.Status is "已完成" or "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
+        IsClosed = item.Status == "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
 
         HasNextAction = !string.IsNullOrWhiteSpace(item.NextAction);
         NextActionText = HasNextAction
@@ -91,9 +91,8 @@ public sealed class ItemCardViewModel : ViewModelBase
         StatusText = string.IsNullOrWhiteSpace(item.Status) ? "—" : item.Status;
         StatusDot = item.Status switch
         {
-            "已完成" or "已闭环" => GoodDot,
-            "推进中" => AccentDot,
-            "等待反馈" or "需决策" => WarnDot,
+            "已闭环" => GoodDot,
+            "跟进中" => AccentDot,
             _ => NeutralDot,
         };
 
@@ -101,10 +100,12 @@ public sealed class ItemCardViewModel : ViewModelBase
         RemindText = Services.TimeText.Parse(item.RemindAt) is { } r
             ? $"提醒 {r.Month}-{r.Day} {r:HH:mm}"
             : "";
+        // 02 数据字典：created_by ∈ {sj, pc}
         SourceText = item.CreatedBy switch
         {
             "" => "",
             "pc" or "win" => "电脑端",
+            "sj" => "手机端",
             var s when s.Contains("phone") || s.Contains("mobile") || s.Contains("android") => "手机端",
             var s => s,
         };

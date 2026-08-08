@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -117,6 +118,16 @@ public sealed class CalendarViewModel : ViewModelBase
     {
         if (_initialized) return;
         _initialized = true;
+
+        // 验收辅助：--day yyyy-MM-dd 指定初始选中日期（默认今天）
+        if (Services.AppEnvironment.InitialDay is { } raw &&
+            DateOnly.TryParse(raw, CultureInfo.InvariantCulture, out var day))
+        {
+            await LoadMonthAsync(new DateOnly(day.Year, day.Month, 1), cancellationToken);
+            await SelectDayAsync(day, cancellationToken);
+            return;
+        }
+
         await GoTodayAsync(cancellationToken);
     }
 

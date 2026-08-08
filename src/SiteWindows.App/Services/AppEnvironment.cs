@@ -17,6 +17,7 @@ public static class AppEnvironment
     public static int? WindowHeight { get; }
     public static string? InitialPage { get; }
     public static string? InitialSearch { get; }
+    public static string? InitialDay { get; }
     public static bool OpenFirstCard { get; }
 
     static AppEnvironment()
@@ -33,6 +34,7 @@ public static class AppEnvironment
                 case "--height" when next is not null && int.TryParse(next, out var h): WindowHeight = h; i++; break;
                 case "--page" when next is not null: InitialPage = next; i++; break;
                 case "--search" when next is not null: InitialSearch = next; i++; break;
+                case "--day" when next is not null: InitialDay = next; i++; break;
                 case "--open-first": OpenFirstCard = true; break;
             }
         }
@@ -66,12 +68,14 @@ public static class TimeText
         return null;
     }
 
+    // 一律按库内书写的墙钟（+08:00 现场时间）取日/时分，不换算本机时区——
+    // 否则与 Core 端 substr(created_at,1,10) 的分日口径错位（本机非 +8 时整天偏移）。
     public static DateOnly? DayOf(string? raw) => Parse(raw) is { } dto
-        ? DateOnly.FromDateTime(dto.LocalDateTime)
+        ? DateOnly.FromDateTime(dto.DateTime)
         : null;
 
     public static string HourMinute(string? raw) =>
-        Parse(raw) is { } dto ? dto.LocalDateTime.ToString("HH:mm") : "";
+        Parse(raw) is { } dto ? dto.DateTime.ToString("HH:mm") : "";
 
     public static string MonthDay(string? raw) =>
         Parse(raw) is { } dto ? $"{dto.Month}-{dto.Day}" : "";

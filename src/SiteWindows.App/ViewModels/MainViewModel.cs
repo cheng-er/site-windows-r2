@@ -272,11 +272,11 @@ public sealed class MainViewModel : ViewModelBase
 
         var overdue = items.Count(i =>
             i.ItemType is "issue" or "task" &&
-            i.Status is not ("已完成" or "已闭环") &&
+            i.Status != "已闭环" &&
             string.IsNullOrEmpty(i.ClosedAt) &&
             TimeText.DayOf(i.DueAt) is { } due && due < today);
         var openIssues = items.Count(i =>
-            i.ItemType == "issue" && i.Status is not ("已完成" or "已闭环") && string.IsNullOrEmpty(i.ClosedAt));
+            i.ItemType == "issue" && i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt));
 
         _navByKey["todo"].CountText = overdue > 0 ? overdue.ToString() : "";
         _navByKey["todo"].IsHot = overdue > 0;

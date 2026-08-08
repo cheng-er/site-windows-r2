@@ -112,23 +112,27 @@ public sealed class DossierViewModel : ViewModelBase
         TimelineEmpty = sections.Count == 0;
     }
 
+    /// <summary>时间线动作词表（02 数据字典）；未知值原样显示。</summary>
     private static string ActionLabel(string action) => action switch
     {
         "create" => "创建",
-        "update" => "更新",
-        "close" => "闭环",
-        "reopen" => "重开",
-        "comment" => "跟进",
+        "append_text" => "补充说明",
+        "append_photo" => "追加照片",
+        "status" => "状态变更",
+        "due" => "时间调整",
         "promote" => "升格",
-        "ingest" => "摄取",
+        "link" => "关联节点",
+        "note" => "备注",
         "" => "记录",
         var a => a,
     };
 
+    // 02 数据字典：by_end ∈ {sj, pc}
     private static string ByText(string byEnd) => byEnd switch
     {
         "" => "",
         "pc" or "win" => "电脑端",
+        "sj" => "手机端",
         var s when s.Contains("phone") || s.Contains("mobile") || s.Contains("android") => "手机端",
         var s => s,
     };
