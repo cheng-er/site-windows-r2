@@ -1,0 +1,168 @@
+using System.Text.Json;
+using System.IO;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.App.ViewModels;
+
+/// <summary>照片缩略：DecodePixelWidth 限宽 240；文件缺失时给占位（不加载图）。</summary>
+public sealed class PhotoViewModel
+{
+    public PhotoViewModel(string storedPath)
+    {
+        StoredPath = storedPath;
+        FullPath = Services.AppEnvironment.ResolvePhotoPath(storedPath);
+        Exists = File.Exists(FullPath);
+        if (Exists)
+        {
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 240;
+                bmp.UriSource = new Uri(FullPath, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+                Image = bmp;
+            }
+            catch
+            {
+                Exists = false; // 损坏文件按缺失处理
+            }
+        }
+    }
+
+    public string StoredPath { get; }
+    public string FullPath { get; }
+    public bool Exists { get; }
+    public ImageSource? Image { get; }
+}
+
+/// <summary>
+/// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
+/// 状态口径：闭环 = status ∈ {已完成, 已闭环} 或 closed_at 非空；
+/// 待补全 = issue 缺 category|site_area|next_action，task 缺 due_at|next_action（01 定稿 F6）。
+/// </summary>
+public sealed class ItemCardViewModel : ViewModelBase
+{
+    private static readonly SolidColorBrush GoodDot = Make("#2B8A3E");
+    private static readonly SolidColorBrush AccentDot = Make("#5E6AD2");
+    private static readonly SolidColorBrush WarnDot = Make("#B57D15");
+    private static readonly SolidColorBrush NeutralDot = Make("#9AA0A6");
+
+    private static SolidColorBrush Make(string hex)
+    {
+        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        b.Freeze();
+        return b;
+    }
+
+    public ItemCardViewModel(SiteItem item)
+    {
+        Model = item;
+        Id = item.Id;
+        Text = item.Text;
+        TypeLabel = item.ItemType switch
+        {
+            "issue" => "问题",
+            "task" => "任务",
+            "note" => "闪记",
+            var t when string.IsNullOrEmpty(t) => "记录",
+            var t => t,
+        };
+        IsIssue = item.ItemType == "issue";
+        IsTask = item.ItemType == "task";
+        IsNote = item.ItemType == "note";
+        IsClosable = IsIssue || IsTask;
+        IsClosed = item.Status is "已完成" or "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
+
+        HasNextAction = !string.IsNullOrWhiteSpace(item.NextAction);
+        NextActionText = HasNextAction
+            ? item.NextAction
+            : "未填写 —— 写清由谁、在何时、完成什么";
+
+        NeedsCompletion = IsIssue
+            ? string.IsNullOrWhiteSpace(item.Category) || string.IsNullOrWhiteSpace(item.SiteArea) || !HasNextAction
+            : IsTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction);
+
+        StatusText = string.IsNullOrWhiteSpace(item.Status) ? "—" : item.Status;
+        StatusDot = item.Status switch
+        {
+            "已完成" or "已闭环" => GoodDot,
+            "推进中" => AccentDot,
+            "等待反馈" or "需决策" => WarnDot,
+            _ => NeutralDot,
+        };
+
+        CategoryText = string.IsNullOrWhiteSpace(item.Category) ? "" : item.Category;
+        RemindText = Services.TimeText.Parse(item.RemindAt) is { } r
+            ? $"提醒 {r.Month}-{r.Day} {r:HH:mm}"
+            : "";
+        SourceText = item.CreatedBy switch
+        {
+            "" => "",
+            "pc" or "win" => "电脑端",
+            var s when s.Contains("phone") || s.Contains("mobile") || s.Contains("android") => "手机端",
+            var s => s,
+        };
+        LinkedNode = item.LinkedNode;
+        ResultText = item.Result;
+
+        Photos = ParseJsonArray(item.Photos).Select(p => new PhotoViewModel(p)).ToList();
+        HasPhotos = Photos.Count > 0;
+
+        CreatedDay = Services.TimeText.DayOf(item.CreatedAt);
+    }
+
+    public SiteItem Model { get; }
+    public string Id { get; }
+    public string Text { get; }
+    public string TypeLabel { get; }
+    public bool IsIssue { get; }
+    public bool IsTask { get; }
+    public bool IsNote { get; }
+    public bool IsClosable { get; }
+    public bool IsClosed { get; }
+    public bool HasNextAction { get; }
+    public string NextActionText { get; }
+    public bool NeedsCompletion { get; }
+    public string StatusText { get; }
+    public Brush StatusDot { get; }
+    public string CategoryText { get; }
+    public string RemindText { get; }
+    public string SourceText { get; }
+    public string LinkedNode { get; }
+    public string ResultText { get; }
+    public IReadOnlyList<PhotoViewModel> Photos { get; }
+    public bool HasPhotos { get; }
+    public DateOnly? CreatedDay { get; }
+
+    public static IReadOnlyList<string> ParseJsonArray(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+            return doc.RootElement.EnumerateArray()
+                .Where(e => e.ValueKind == JsonValueKind.String)
+                .Select(e => e.GetString()!)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public IReadOnlyList<string> Tags => ParseJsonArray(Model.Tags);
+
+    // 由所属页面 VM 注入（打开卷宗 / 完成圈占位 / 升格占位）
+    public ICommand? OpenCommand { get; set; }
+    public ICommand? RingCommand { get; set; }
+    public ICommand? PromoteCommand { get; set; }
+}

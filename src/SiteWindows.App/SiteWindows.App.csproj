@@ -6,4 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 只消费 Core 公开契约（IQueryService / ISchemaMigrator / SiteWindowsCoreFactory），不改 Core -->
+    <ProjectReference Include="..\SiteWindows.Core\SiteWindows.Core.csproj" />
+  </ItemGroup>
 </Project>

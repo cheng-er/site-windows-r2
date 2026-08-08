@@ -1,6 +1,169 @@
 <Window x:Class="SiteWindows.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="site-windows" Height="450" Width="800">
-    <Grid />
+        xmlns:vm="clr-namespace:SiteWindows.App.ViewModels"
+        xmlns:views="clr-namespace:SiteWindows.App.Views"
+        Title="工程管理" Width="1440" Height="900" MinWidth="1200" MinHeight="720"
+        Background="{StaticResource CanvasBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI">
+    <Window.Resources>
+        <!-- VM → 页 映射（F1 两页真实，其余空壳） -->
+        <DataTemplate DataType="{x:Type vm:PlaceholderPageViewModel}">
+            <views:PlaceholderPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:TimeStreamViewModel}">
+            <views:TimeStreamPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
+            <views:CalendarPage/>
+        </DataTemplate>
+    </Window.Resources>
+    <Window.InputBindings>
+        <!-- U10：新建快捷键 Ctrl+M（本阶段弹占位窗） -->
+        <KeyBinding Key="M" Modifiers="Control" Command="{Binding NewItemCommand}"/>
+        <KeyBinding Key="Escape" Command="{Binding CloseDrawerCommand}"/>
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{StaticResource SideWidth}"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ══ 左侧导航（C2 aside，236px） ══ -->
+        <Border Grid.Column="0" Background="{StaticResource SideBrush}"
+                BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 品牌 -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,18,16,18">
+                    <Border Width="23" Height="23" CornerRadius="6" Background="{StaticResource InkBrush}">
+                        <TextBlock Text="工" Foreground="#FFFFFF" FontSize="{StaticResource FontTiny}"
+                                   FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="工程管理" Margin="9,0,0,0" FontSize="{StaticResource FontTitle}"
+                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- 三组八项 -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8,0">
+                        <ItemsControl ItemsSource="{Binding WorkNav}" Margin="0,0,0,18">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
+                                                 Content="{Binding}"
+                                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="工程" Style="{StaticResource NavGroupLabel}"/>
+                        <ItemsControl ItemsSource="{Binding ProjectNav}" Margin="0,0,0,18">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
+                                                 Content="{Binding}"
+                                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="系统" Style="{StaticResource NavGroupLabel}"/>
+                        <ItemsControl ItemsSource="{Binding SystemNav}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
+                                                 Content="{Binding}"
+                                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 栏底同步状态点 -->
+                <Border Grid.Row="2" BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
+                        Padding="16,14,16,14">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="6" Height="6" Fill="{Binding SyncDot}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SyncStatusText}" Margin="8,0,0,0"
+                                   FontSize="{StaticResource FontLabel}"
+                                   Foreground="{StaticResource Ink3Brush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ══ 右侧内容区 ══ -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：页名 + 日期 + 立即同步 + 新建 -->
+            <Border Grid.Row="0" Background="{StaticResource TopbarBrush}"
+                    BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,0,1"
+                    Padding="32,13">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding PageTitle}" FontSize="{StaticResource FontTopbar}"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TodayText}" Margin="11,0,0,0"
+                                   FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource Ink3Brush}" VerticalAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource Btn}" Command="{Binding SyncNowCommand}" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconSync}" Width="13" Height="13" Stretch="Uniform"
+                                      Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="立即同步" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource BtnPrimary}" Command="{Binding NewItemCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconPlus}" Width="13" Height="13" Stretch="Uniform"
+                                      Stroke="#FFFFFF" StrokeThickness="1.6"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="新建事项" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 库异常横幅 -->
+            <Border Grid.Row="1" Background="{StaticResource CritBgBrush}"
+                    BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="32,10"
+                    Visibility="{Binding DatabaseError, Converter={StaticResource EmptyToCollapsed}}">
+                <TextBlock Text="{Binding DatabaseError}" Foreground="{StaticResource CritBrush}"
+                           FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 内容 + 卷宗抽屉 -->
+            <Grid Grid.Row="2">
+                <ContentControl Content="{Binding CurrentPage}" Margin="32,24,32,32"/>
+
+                <!-- 抽屉遮罩 + 面板 -->
+                <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">
+                    <Border Background="#38000000" MouseLeftButtonDown="OnDrawerMaskClick"/>
+                    <Border HorizontalAlignment="Right" Width="420" Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource HairBrush}" BorderThickness="1,0,0,0"
+                            Effect="{StaticResource CardShadow}">
+                        <views:DossierDrawer DataContext="{Binding Dossier}"/>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
 </Window>
