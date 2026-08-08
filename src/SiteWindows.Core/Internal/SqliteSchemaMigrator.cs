@@ -1,0 +1,248 @@
+using Microsoft.Data.Sqlite;
+using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.Core.Internal;
+
+internal sealed class SqliteConnectionFactory
+{
+    private readonly string _databasePath;
+
+    public SqliteConnectionFactory(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        _databasePath = Path.GetFullPath(databasePath);
+    }
+
+    public async Task<SqliteConnection> OpenReadOnlyAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = _databasePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false,
+        }.ToString());
+
+        await connection.OpenAsync(cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys=ON", cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout=5000", cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA query_only=ON", cancellationToken);
+        return connection;
+    }
+
+    public async Task<SqliteConnection> OpenForMigrationAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = _databasePath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false,
+        }.ToString());
+
+        await connection.OpenAsync(cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys=ON", cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout=5000", cancellationToken);
+        var journalMode = await ExecuteScalarAsync(connection, "PRAGMA journal_mode=WAL", cancellationToken);
+        if (!string.Equals(journalMode?.ToString(), "wal", StringComparison.OrdinalIgnoreCase))
+        {
+            await connection.DisposeAsync();
+            throw new InvalidOperationException("SQLite database could not be switched to WAL mode.");
+        }
+
+        await ExecuteNonQueryAsync(connection, "PRAGMA synchronous=NORMAL", cancellationToken);
+        return connection;
+    }
+
+    private static async Task ExecuteNonQueryAsync(
+        SqliteConnection connection,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<object?> ExecuteScalarAsync(
+        SqliteConnection connection,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync(cancellationToken);
+    }
+}
+
+internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
+{
+    private const string TargetSchemaVersion = "1.2";
+
+    public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connections.OpenForMigrationAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
+            if (currentVersion is not "1.1" and not TargetSchemaVersion)
+            {
+                throw new InvalidOperationException(
+                    $"Unsupported schema version '{currentVersion}'. Expected 1.1 or {TargetSchemaVersion}.");
+            }
+
+            var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
+            if (columns.Count == 0)
+            {
+                throw new InvalidOperationException("The items table is required before the v1.2 migration.");
+            }
+
+            var remindAtAdded = false;
+            if (!columns.Contains("remind_at"))
+            {
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    "ALTER TABLE items ADD COLUMN remind_at TEXT NOT NULL DEFAULT ''",
+                    cancellationToken);
+                remindAtAdded = true;
+            }
+
+            var remindUpdatedAtAdded = false;
+            if (!columns.Contains("remind_updated_at"))
+            {
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    "ALTER TABLE items ADD COLUMN remind_updated_at TEXT NOT NULL DEFAULT ''",
+                    cancellationToken);
+                remindUpdatedAtAdded = true;
+            }
+
+            var recurrencesTableCreated = !await TableExistsAsync(
+                connection,
+                transaction,
+                "recurrences",
+                cancellationToken);
+            if (recurrencesTableCreated)
+            {
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    """
+                    CREATE TABLE recurrences (
+                      id TEXT PRIMARY KEY,
+                      enabled INTEGER NOT NULL DEFAULT 1,
+                      template TEXT NOT NULL,
+                      rule TEXT NOT NULL,
+                      lead_days INTEGER NOT NULL DEFAULT 0,
+                      next_due TEXT NOT NULL,
+                      created_at TEXT NOT NULL
+                    )
+                    """,
+                    cancellationToken);
+            }
+
+            var schemaVersionUpdated = !string.Equals(
+                currentVersion,
+                TargetSchemaVersion,
+                StringComparison.Ordinal);
+            if (schemaVersionUpdated)
+            {
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    "UPDATE meta SET v=$version WHERE k='schema_version'",
+                    cancellationToken,
+                    ("$version", TargetSchemaVersion));
+            }
+
+            transaction.Commit();
+
+            var appliedChangeCount = Convert.ToInt32(remindAtAdded)
+                + Convert.ToInt32(remindUpdatedAtAdded)
+                + Convert.ToInt32(recurrencesTableCreated);
+            return new MigrationResult(
+                TargetSchemaVersion,
+                appliedChangeCount,
+                remindAtAdded,
+                remindUpdatedAtAdded,
+                recurrencesTableCreated,
+                schemaVersionUpdated);
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    private static async Task<string> GetSchemaVersionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        if (value is null || value is DBNull)
+        {
+            throw new InvalidOperationException("meta.schema_version is required before the v1.2 migration.");
+        }
+
+        return Convert.ToString(value) ?? "";
+    }
+
+    private static async Task<HashSet<string>> GetItemColumnsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(items)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var columns = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        return columns;
+    }
+
+    private static async Task<bool> TableExistsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$name)";
+        command.Parameters.AddWithValue("$name", tableName);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) == 1;
+    }
+
+    private static async Task ExecuteNonQueryAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        CancellationToken cancellationToken,
+        params (string Name, object Value)[] parameters)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+}

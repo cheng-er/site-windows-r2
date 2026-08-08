@@ -1,0 +1,45 @@
+using System.Reflection;
+using System.Text.Json.Serialization;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.Core.Tests;
+
+[TestClass]
+public sealed class DataContractTests
+{
+    [TestMethod]
+    public void V12EntityJsonFields_MatchTheDataDictionaryExactly()
+    {
+        AssertJsonFields<SiteItem>(
+            "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
+            "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
+            "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
+            "needs_report", "result", "closed_at", "closed_by", "category", "severity",
+            "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
+            "promoted_from", "pending_decision", "origin_ref", "sync_rev");
+        AssertJsonFields<TimelineEntry>("id", "item_id", "at", "by_end", "action", "content");
+        AssertJsonFields<ProgressNode>(
+            "id", "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary",
+            "is_leaf", "status", "planned_start", "target_finish", "latest_progress",
+            "actual_finish_date", "updated_at", "delay_reason", "impact_assessment", "recovery_action",
+            "delay_note", "needs_report", "gantt", "source");
+        AssertJsonFields<Recurrence>(
+            "id", "enabled", "template", "rule", "lead_days", "next_due", "created_at");
+        AssertJsonFields<EditLogEntry>(
+            "id", "at", "source", "tbl", "item_id", "field", "op", "old_value", "new_value", "result");
+        AssertJsonFields<SyncOutboxEntry>("id", "at", "event", "item_id", "payload", "delivered");
+        AssertJsonFields<DailyLog>("date", "front", "sections", "src_mtime", "imported_at");
+        AssertJsonFields<MetaEntry>("k", "v");
+    }
+
+    private static void AssertJsonFields<T>(params string[] expected)
+    {
+        var actual = typeof(T)
+            .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? property.Name)
+            .ToArray();
+
+        CollectionAssert.AreEquivalent(expected, actual, typeof(T).Name);
+    }
+}

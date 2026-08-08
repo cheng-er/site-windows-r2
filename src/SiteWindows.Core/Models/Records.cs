@@ -1,0 +1,148 @@
+using System.Text.Json.Serialization;
+
+namespace SiteWindows.Core.Models;
+
+public sealed record SiteItem
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("item_type")] public string ItemType { get; init; } = "";
+    [JsonPropertyName("text")] public string Text { get; init; } = "";
+    [JsonPropertyName("photos")] public string Photos { get; init; } = "[]";
+    [JsonPropertyName("created_at")] public string CreatedAt { get; init; } = "";
+    [JsonPropertyName("created_by")] public string CreatedBy { get; init; } = "";
+    [JsonPropertyName("site_area")] public string SiteArea { get; init; } = "";
+    [JsonPropertyName("linked_node")] public string LinkedNode { get; init; } = "";
+    [JsonPropertyName("tags")] public string Tags { get; init; } = "[]";
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; init; } = "";
+    [JsonPropertyName("status")] public string Status { get; init; } = "";
+    [JsonPropertyName("due_at")] public string DueAt { get; init; } = "";
+    [JsonPropertyName("due_updated_at")] public string DueUpdatedAt { get; init; } = "";
+    [JsonPropertyName("remind_at")] public string RemindAt { get; init; } = "";
+    [JsonPropertyName("remind_updated_at")] public string RemindUpdatedAt { get; init; } = "";
+    [JsonPropertyName("priority")] public string Priority { get; init; } = "";
+    [JsonPropertyName("owner")] public string Owner { get; init; } = "";
+    [JsonPropertyName("assigner")] public string Assigner { get; init; } = "";
+    [JsonPropertyName("next_action")] public string NextAction { get; init; } = "";
+    [JsonPropertyName("needs_report")] public int NeedsReport { get; init; }
+    [JsonPropertyName("result")] public string Result { get; init; } = "";
+    [JsonPropertyName("closed_at")] public string ClosedAt { get; init; } = "";
+    [JsonPropertyName("closed_by")] public string ClosedBy { get; init; } = "";
+    [JsonPropertyName("category")] public string Category { get; init; } = "";
+    [JsonPropertyName("severity")] public string Severity { get; init; } = "";
+    [JsonPropertyName("rectify_photos")] public string RectifyPhotos { get; init; } = "[]";
+    [JsonPropertyName("biz_type")] public string BizType { get; init; } = "";
+    [JsonPropertyName("source_kind")] public string SourceKind { get; init; } = "";
+    [JsonPropertyName("planned_date")] public string PlannedDate { get; init; } = "";
+    [JsonPropertyName("archived")] public int Archived { get; init; }
+    [JsonPropertyName("promoted_to")] public string PromotedTo { get; init; } = "";
+    [JsonPropertyName("promoted_from")] public string PromotedFrom { get; init; } = "";
+    [JsonPropertyName("pending_decision")] public int PendingDecision { get; init; }
+    [JsonPropertyName("origin_ref")] public string OriginRef { get; init; } = "";
+    [JsonPropertyName("sync_rev")] public int SyncRev { get; init; }
+}
+
+public sealed record TimelineEntry
+{
+    [JsonPropertyName("id")] public long Id { get; init; }
+    [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
+    [JsonPropertyName("at")] public string At { get; init; } = "";
+    [JsonPropertyName("by_end")] public string ByEnd { get; init; } = "";
+    [JsonPropertyName("action")] public string Action { get; init; } = "";
+    [JsonPropertyName("content")] public string Content { get; init; } = "";
+}
+
+public sealed record ProgressNode
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("sequence")] public string Sequence { get; init; } = "";
+    [JsonPropertyName("title")] public string Title { get; init; } = "";
+    [JsonPropertyName("level1")] public string Level1 { get; init; } = "";
+    [JsonPropertyName("unit")] public string Unit { get; init; } = "";
+    [JsonPropertyName("workface")] public string Workface { get; init; } = "";
+    [JsonPropertyName("hierarchy")] public string Hierarchy { get; init; } = "";
+    [JsonPropertyName("is_summary")] public int IsSummary { get; init; }
+    [JsonPropertyName("is_leaf")] public int IsLeaf { get; init; }
+    [JsonPropertyName("status")] public string Status { get; init; } = "";
+    [JsonPropertyName("planned_start")] public string PlannedStart { get; init; } = "";
+    [JsonPropertyName("target_finish")] public string TargetFinish { get; init; } = "";
+    [JsonPropertyName("latest_progress")] public string LatestProgress { get; init; } = "";
+    [JsonPropertyName("actual_finish_date")] public string ActualFinishDate { get; init; } = "";
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; init; } = "";
+    [JsonPropertyName("delay_reason")] public string DelayReason { get; init; } = "";
+    [JsonPropertyName("impact_assessment")] public string ImpactAssessment { get; init; } = "";
+    [JsonPropertyName("recovery_action")] public string RecoveryAction { get; init; } = "";
+    [JsonPropertyName("delay_note")] public string DelayNote { get; init; } = "";
+    [JsonPropertyName("needs_report")] public int NeedsReport { get; init; }
+    [JsonPropertyName("gantt")] public string Gantt { get; init; } = "{}";
+    [JsonPropertyName("source")] public string Source { get; init; } = "{}";
+}
+
+public sealed record Recurrence
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("enabled")] public int Enabled { get; init; }
+    [JsonPropertyName("template")] public string Template { get; init; } = "";
+    [JsonPropertyName("rule")] public string Rule { get; init; } = "";
+    [JsonPropertyName("lead_days")] public int LeadDays { get; init; }
+    [JsonPropertyName("next_due")] public string NextDue { get; init; } = "";
+    [JsonPropertyName("created_at")] public string CreatedAt { get; init; } = "";
+}
+
+public sealed record EditLogEntry
+{
+    [JsonPropertyName("id")] public long Id { get; init; }
+    [JsonPropertyName("at")] public string At { get; init; } = "";
+    [JsonPropertyName("source")] public string Source { get; init; } = "";
+    [JsonPropertyName("tbl")] public string Table { get; init; } = "";
+    [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
+    [JsonPropertyName("field")] public string Field { get; init; } = "";
+    [JsonPropertyName("op")] public string Operation { get; init; } = "";
+    [JsonPropertyName("old_value")] public string OldValue { get; init; } = "";
+    [JsonPropertyName("new_value")] public string NewValue { get; init; } = "";
+    [JsonPropertyName("result")] public string Result { get; init; } = "";
+}
+
+public sealed record SyncOutboxEntry
+{
+    [JsonPropertyName("id")] public long Id { get; init; }
+    [JsonPropertyName("at")] public string At { get; init; } = "";
+    [JsonPropertyName("event")] public string Event { get; init; } = "";
+    [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
+    [JsonPropertyName("payload")] public string Payload { get; init; } = "{}";
+    [JsonPropertyName("delivered")] public int Delivered { get; init; }
+}
+
+public sealed record DailyLog
+{
+    [JsonPropertyName("date")] public string Date { get; init; } = "";
+    [JsonPropertyName("front")] public string Front { get; init; } = "";
+    [JsonPropertyName("sections")] public string Sections { get; init; } = "";
+    [JsonPropertyName("src_mtime")] public double SourceModifiedTime { get; init; }
+    [JsonPropertyName("imported_at")] public string ImportedAt { get; init; } = "";
+}
+
+public sealed record MetaEntry
+{
+    [JsonPropertyName("k")] public string Key { get; init; } = "";
+    [JsonPropertyName("v")] public string Value { get; init; } = "";
+}
+
+public sealed record CalendarItemGroup(IReadOnlyList<SiteItem> Items)
+{
+    public int Count => Items.Count;
+}
+
+public sealed record CalendarDay(
+    DateOnly Day,
+    CalendarItemGroup Created,
+    CalendarItemGroup Closed,
+    CalendarItemGroup Due,
+    CalendarItemGroup Remind);
+
+public sealed record MigrationResult(
+    string SchemaVersion,
+    int AppliedChangeCount,
+    bool RemindAtAdded,
+    bool RemindUpdatedAtAdded,
+    bool RecurrencesTableCreated,
+    bool SchemaVersionUpdated);
