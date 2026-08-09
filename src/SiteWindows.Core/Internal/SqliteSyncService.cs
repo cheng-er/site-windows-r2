@@ -22,7 +22,7 @@ internal sealed class SqliteSyncService(
     private const string ItemSelect = """
         SELECT id, item_type, text, photos, created_at, created_by, site_area, linked_node,
                tags, updated_at, status, due_at, due_updated_at, remind_at, remind_updated_at,
-               priority, owner, assigner, next_action, needs_report, result, closed_at,
+               priority, owner, assigner, next_action, next_steps, needs_report, result, closed_at,
                closed_by, category, severity, rectify_photos, biz_type, source_kind,
                planned_date, archived, promoted_to, promoted_from, pending_decision,
                origin_ref, sync_rev
@@ -33,7 +33,7 @@ internal sealed class SqliteSyncService(
     {
         "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
         "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
-        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
+        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action", "next_steps",
         "needs_report", "result", "closed_at", "closed_by", "category", "severity",
         "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
@@ -69,11 +69,12 @@ internal sealed class SqliteSyncService(
         {
             // 日报只是在上行快照缺席时的兜底来源；两者并行会重复创建事项，
             // 也会让较旧的日报内容覆盖采集端的当前状态。
-            await IngestDailyLogsAsync(accumulator, cancellationToken);
+            await IngestDailyLogsAsync(accumulator, extractItems: true, cancellationToken);
             return accumulator.ToResult();
         }
 
         accumulator.UplinkPresent = true;
+        await IngestDailyLogsAsync(accumulator, extractItems: false, cancellationToken);
         UplinkSnapshot snapshot;
         try
         {
@@ -264,6 +265,7 @@ internal sealed class SqliteSyncService(
 
     private async Task IngestDailyLogsAsync(
         IngestAccumulator accumulator,
+        bool extractItems,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<RemoteEntry> entries;
@@ -302,14 +304,16 @@ internal sealed class SqliteSyncService(
                 }
 
                 var hash = Convert.ToHexString(SHA256.HashData(file.Content));
-                if (await IsDailyHashCurrentAsync(dateText, hash, cancellationToken))
+                if (await IsDailyHashCurrentAsync(dateText, hash, extractItems, cancellationToken))
                 {
                     accumulator.Skipped++;
                     continue;
                 }
 
                 var day = ParseDailyDocument(file.Content, dateText, file.LastModified);
-                var outcome = await ApplyDailyDocumentAsync(day, hash, accumulator, cancellationToken);
+                var outcome = extractItems
+                    ? await ApplyDailyDocumentAsync(day, hash, accumulator, cancellationToken)
+                    : await IndexDailyDocumentAsync(day, hash, cancellationToken);
                 accumulator.Add(outcome);
                 accumulator.DailyLogsImported++;
             }
@@ -537,6 +541,7 @@ internal sealed class SqliteSyncService(
             ["owner"] = "",
             ["assigner"] = "",
             ["next_action"] = "",
+            ["next_steps"] = "[]",
             ["needs_report"] = 0,
             ["result"] = closing ? result : "",
             ["closed_at"] = closing ? (string.IsNullOrWhiteSpace(incoming.ClosedAt) ? at : incoming.ClosedAt) : "",
@@ -945,16 +950,91 @@ internal sealed class SqliteSyncService(
         while (await reader.ReadAsync(cancellationToken))
         {
             var item = ReadSiteItem(reader);
-            cards.Append("<article><h2>")
+            var (completedSteps, totalSteps) = GetSnapshotStepProgress(item.NextSteps);
+            cards.Append("<article class=\"card\"><header><span class=\"type\">")
                 .Append(System.Net.WebUtility.HtmlEncode(item.ItemType))
-                .Append(" · ")
+                .Append("</span><span class=\"status\">")
                 .Append(System.Net.WebUtility.HtmlEncode(item.Status))
-                .Append("</h2><p>")
+                .Append("</span></header><p class=\"text\">")
                 .Append(System.Net.WebUtility.HtmlEncode(item.Text))
-                .Append("</p></article>");
+                .Append("</p><dl>");
+            AppendSnapshotField(cards, "区域", item.SiteArea);
+            AppendSnapshotField(cards, "关联节点", item.LinkedNode);
+            AppendSnapshotField(cards, "优先级", item.Priority);
+            AppendSnapshotField(cards, "分类", item.Category);
+            AppendSnapshotField(cards, "到期", item.DueAt);
+            AppendSnapshotField(cards, "提醒", item.RemindAt);
+            AppendSnapshotField(cards, "计划日期", item.PlannedDate);
+            if (totalSteps > 0)
+            {
+                AppendSnapshotField(cards, "下一步进度", $"{completedSteps}/{totalSteps}");
+            }
+            else
+            {
+                AppendSnapshotField(cards, "下一步", item.NextAction);
+            }
+
+            cards.Append("</dl></article>");
         }
 
-        return $"<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>手机快照</title></head><body><main><h1>工地事项快照</h1>{cards}</main></body></html>";
+        const string styles = """
+            <style>
+              :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; }
+              body { margin: 0; background: #f4f6f8; color: #17212b; }
+              main { max-width: 760px; margin: 0 auto; padding: 20px 14px 32px; }
+              h1 { margin: 0 0 16px; font-size: 22px; }
+              .card { margin: 10px 0; padding: 14px; border-radius: 12px; background: #fff; box-shadow: 0 1px 4px #1d2a3a18; }
+              header { display: flex; gap: 8px; align-items: center; color: #536170; font-size: 13px; }
+              .type, .status { padding: 2px 7px; border-radius: 999px; background: #edf3f8; }
+              .status { background: #fff4db; color: #8a5b00; }
+              .text { margin: 10px 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+              dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 0; font-size: 13px; }
+              dt { color: #6b7785; } dd { margin: 0; overflow-wrap: anywhere; }
+            </style>
+            """;
+        return $"<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>手机快照</title>{styles}</head><body><main><h1>工地事项快照</h1>{cards}</main></body></html>";
+    }
+
+    private static void AppendSnapshotField(StringBuilder cards, string label, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        cards.Append("<dt>")
+            .Append(System.Net.WebUtility.HtmlEncode(label))
+            .Append("</dt><dd>")
+            .Append(System.Net.WebUtility.HtmlEncode(value))
+            .Append("</dd>");
+    }
+
+    private static (int Completed, int Total) GetSnapshotStepProgress(string nextSteps)
+    {
+        using var document = JsonDocument.Parse(nextSteps);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException("next_steps 必须为 JSON 数组。");
+        }
+
+        var completed = 0;
+        var total = 0;
+        foreach (var step in document.RootElement.EnumerateArray())
+        {
+            if (step.ValueKind != JsonValueKind.Object
+                || !step.TryGetProperty("done", out var done)
+                || done.ValueKind != JsonValueKind.Number
+                || !done.TryGetInt32(out var value)
+                || value is not 0 and not 1)
+            {
+                throw new InvalidOperationException("next_steps 数据无效。");
+            }
+
+            total++;
+            completed += value;
+        }
+
+        return (completed, total);
     }
 
     private async Task<int> PruneDeliveredOutboxAsync(string now, CancellationToken cancellationToken)
@@ -1010,17 +1090,41 @@ internal sealed class SqliteSyncService(
         }, cancellationToken);
     }
 
+    private static string DailyHashKey(string dateText, bool extractItems) =>
+        $"ingest:daily:{dateText}:{(extractItems ? "extract" : "index")}:hash";
+
     private async Task<bool> IsDailyHashCurrentAsync(
         string dateText,
         string hash,
+        bool extractItems,
         CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT v FROM meta WHERE k=$key";
-        command.Parameters.AddWithValue("$key", $"ingest:daily:{dateText}:hash");
+        command.Parameters.AddWithValue("$key", DailyHashKey(dateText, extractItems));
         var current = await command.ExecuteScalarAsync(cancellationToken);
         return string.Equals(current as string, hash, StringComparison.Ordinal);
+    }
+
+    private async Task<ApplyOutcome> IndexDailyDocumentAsync(
+        DailyDocument document,
+        string hash,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        {
+            var at = Now();
+            await UpsertDailyLogAsync(connection, transaction, document, at, token);
+            await SetMetaAsync(
+                connection,
+                transaction,
+                DailyHashKey(document.Date, extractItems: false),
+                hash,
+                at,
+                token);
+            return new ApplyOutcome();
+        }, cancellationToken);
     }
 
     private async Task<ApplyOutcome> ApplyDailyDocumentAsync(
@@ -1074,7 +1178,7 @@ internal sealed class SqliteSyncService(
         // by their individual content hashes.
         if (allEntriesSucceeded)
         {
-            await SetDailyHashAsync(document.Date, hash, cancellationToken);
+            await SetDailyHashAsync(document.Date, hash, extractItems: true, cancellationToken);
         }
 
         return outcome;
@@ -1327,6 +1431,7 @@ internal sealed class SqliteSyncService(
     private async Task SetDailyHashAsync(
         string dateText,
         string hash,
+        bool extractItems,
         CancellationToken cancellationToken)
     {
         await ExecuteWriteAsync(async (connection, transaction, token) =>
@@ -1334,7 +1439,7 @@ internal sealed class SqliteSyncService(
             await SetMetaAsync(
                 connection,
                 transaction,
-                $"ingest:daily:{dateText}:hash",
+                DailyHashKey(dateText, extractItems),
                 hash,
                 Now(),
                 token);
@@ -2080,6 +2185,7 @@ internal sealed class SqliteSyncService(
         ["owner"] = item.Owner,
         ["assigner"] = item.Assigner,
         ["next_action"] = item.NextAction,
+        ["next_steps"] = item.NextSteps,
         ["needs_report"] = item.NeedsReport,
         ["result"] = item.Result,
         ["closed_at"] = item.ClosedAt,
@@ -2119,22 +2225,23 @@ internal sealed class SqliteSyncService(
         Owner = GetString(reader, 16),
         Assigner = GetString(reader, 17),
         NextAction = GetString(reader, 18),
-        NeedsReport = reader.IsDBNull(19) ? 0 : Convert.ToInt32(reader.GetInt64(19), CultureInfo.InvariantCulture),
-        Result = GetString(reader, 20),
-        ClosedAt = GetString(reader, 21),
-        ClosedBy = GetString(reader, 22),
-        Category = GetString(reader, 23),
-        Severity = GetString(reader, 24),
-        RectifyPhotos = GetString(reader, 25),
-        BizType = GetString(reader, 26),
-        SourceKind = GetString(reader, 27),
-        PlannedDate = GetString(reader, 28),
-        Archived = reader.IsDBNull(29) ? 0 : Convert.ToInt32(reader.GetInt64(29), CultureInfo.InvariantCulture),
-        PromotedTo = GetString(reader, 30),
-        PromotedFrom = GetString(reader, 31),
-        PendingDecision = reader.IsDBNull(32) ? 0 : Convert.ToInt32(reader.GetInt64(32), CultureInfo.InvariantCulture),
-        OriginRef = GetString(reader, 33),
-        SyncRev = reader.IsDBNull(34) ? 0 : Convert.ToInt32(reader.GetInt64(34), CultureInfo.InvariantCulture),
+        NextSteps = GetString(reader, 19),
+        NeedsReport = reader.IsDBNull(20) ? 0 : Convert.ToInt32(reader.GetInt64(20), CultureInfo.InvariantCulture),
+        Result = GetString(reader, 21),
+        ClosedAt = GetString(reader, 22),
+        ClosedBy = GetString(reader, 23),
+        Category = GetString(reader, 24),
+        Severity = GetString(reader, 25),
+        RectifyPhotos = GetString(reader, 26),
+        BizType = GetString(reader, 27),
+        SourceKind = GetString(reader, 28),
+        PlannedDate = GetString(reader, 29),
+        Archived = reader.IsDBNull(30) ? 0 : Convert.ToInt32(reader.GetInt64(30), CultureInfo.InvariantCulture),
+        PromotedTo = GetString(reader, 31),
+        PromotedFrom = GetString(reader, 32),
+        PendingDecision = reader.IsDBNull(33) ? 0 : Convert.ToInt32(reader.GetInt64(33), CultureInfo.InvariantCulture),
+        OriginRef = GetString(reader, 34),
+        SyncRev = reader.IsDBNull(35) ? 0 : Convert.ToInt32(reader.GetInt64(35), CultureInfo.InvariantCulture),
     };
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>

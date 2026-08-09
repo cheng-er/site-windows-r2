@@ -33,6 +33,13 @@ public sealed record ItemDraft
 /// </summary>
 public sealed record ItemPatch(IReadOnlyDictionary<string, object?> Fields);
 
+/// <summary>闭环模式：正常闭环必须完成全部下一步；终止闭环可保留未完成条目。</summary>
+public enum CloseMode
+{
+    Normal,
+    Terminate,
+}
+
 /// <summary>追加卷宗时间线的受限请求。动作仅可为 append_text、append_photo 或 note。</summary>
 public sealed record TimelineAppendRequest(string Action, string Content);
 

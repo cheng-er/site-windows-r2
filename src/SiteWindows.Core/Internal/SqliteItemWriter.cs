@@ -17,7 +17,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     {
         "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
         "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
-        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
+        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action", "next_steps",
         "needs_report", "result", "closed_at", "closed_by", "category", "severity",
         "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
@@ -53,7 +53,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         // 04 §四通用层
         "text", "site_area", "linked_node", "tags", "item_type",
         // 04 §四闭环层；remind_at 是 03/CR-007 与本次 B1 指令明确追加的同构字段。
-        "status", "due_at", "remind_at", "priority", "assigner", "next_action", "needs_report", "result",
+        "status", "due_at", "remind_at", "priority", "assigner", "next_action", "next_steps", "needs_report", "result",
         // issue 专属
         "category", "severity", "rectify_photos",
         // task 专属
@@ -73,7 +73,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     private const string ItemSelect = "SELECT " +
         "id, item_type, text, photos, created_at, created_by, site_area, linked_node, tags, updated_at, " +
         "status, due_at, due_updated_at, remind_at, remind_updated_at, priority, owner, assigner, " +
-        "next_action, needs_report, result, closed_at, closed_by, category, severity, rectify_photos, " +
+        "next_action, next_steps, needs_report, result, closed_at, closed_by, category, severity, rectify_photos, " +
         "biz_type, source_kind, planned_date, archived, promoted_to, promoted_from, pending_decision, " +
         "origin_ref, sync_rev FROM items";
 
@@ -166,6 +166,12 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             var existing = await ReadItemAsync(connection, transaction, itemId, token);
             EnsureMutable(existing);
 
+            if (string.Equals(existing.Status, "已闭环", StringComparison.Ordinal)
+                && patch.Fields.ContainsKey("next_steps"))
+            {
+                throw new InvalidOperationException("已闭环事项不能修改下一步分条。");
+            }
+
             var values = ToValues(existing);
             var changes = new List<FieldChange>();
             var fieldsToPersist = new HashSet<string>(StringComparer.Ordinal);
@@ -226,6 +232,12 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
                 if (string.IsNullOrWhiteSpace(GetString(values, "result")))
                 {
                     throw new ArgumentException("闭环必须写结果");
+                }
+
+                var incompleteSteps = CountIncompleteSteps(values);
+                if (incompleteSteps > 0)
+                {
+                    throw new InvalidOperationException($"还有 {incompleteSteps} 条下一步未完成");
                 }
 
                 values["closed_at"] = at;
@@ -328,6 +340,213 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             }
 
             if (closing && await HasPhoneCounterpartAsync(connection, transaction, values, token))
+            {
+                await InsertOutboxAsync(
+                    connection,
+                    transaction,
+                    at,
+                    "close",
+                    GetDownlinkTargetId(values),
+                    JsonSerializer.Serialize(new
+                    {
+                        closed_at = GetString(values, "closed_at"),
+                        result = GetString(values, "result"),
+                    }),
+                    token);
+            }
+
+            return await ReadItemAsync(connection, transaction, itemId, token);
+        }, cancellationToken);
+    }
+
+    public Task<SiteItem> SetStepDoneAsync(
+        string itemId,
+        int stepIndex,
+        bool done,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        if (stepIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stepIndex));
+        }
+
+        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        {
+            var existing = await ReadItemAsync(connection, transaction, itemId, token);
+            EnsureMutable(existing);
+            if (existing.ItemType is not "issue" and not "task")
+            {
+                throw new InvalidOperationException("只有 issue/task 支持下一步分条。");
+            }
+
+            if (string.Equals(existing.Status, "已闭环", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("已闭环事项不能修改下一步分条。");
+            }
+
+            var steps = ParseNextSteps(existing.NextSteps);
+            if (stepIndex >= steps.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(stepIndex));
+            }
+
+            var nextDone = done ? 1 : 0;
+            if (steps[stepIndex].Done == nextDone)
+            {
+                return existing;
+            }
+
+            var at = Now();
+            var oldSteps = existing.NextSteps;
+            var changedStep = steps[stepIndex] with { Done = nextDone, DoneAt = done ? at : "" };
+            steps[stepIndex] = changedStep;
+            var values = ToValues(existing);
+            values["next_steps"] = SerializeNextSteps(steps);
+            values["updated_at"] = at;
+            values["sync_rev"] = existing.SyncRev + 1;
+            await UpdateItemAsync(
+                connection,
+                transaction,
+                itemId,
+                values,
+                new[] { "next_steps", "updated_at", "sync_rev" },
+                token);
+            await InsertEditLogAsync(
+                connection,
+                transaction,
+                at,
+                "items",
+                itemId,
+                "next_steps",
+                "update",
+                oldSteps,
+                GetString(values, "next_steps"),
+                token);
+            var completed = steps.Count(step => step.Done == 1);
+            var content = done
+                ? $"下一步完成：{changedStep.Text}（{completed}/{steps.Count}）"
+                : $"取消勾选：{changedStep.Text}";
+            await InsertTimelineAsync(connection, transaction, itemId, at, "note", content, token);
+            return await ReadItemAsync(connection, transaction, itemId, token);
+        }, cancellationToken);
+    }
+
+    public Task<SiteItem> CloseAsync(
+        string itemId,
+        string result,
+        CloseMode mode,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        if (mode is not CloseMode.Normal and not CloseMode.Terminate)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+
+        if (mode == CloseMode.Normal)
+        {
+            return PatchAsync(
+                itemId,
+                new ItemPatch(new Dictionary<string, object?>
+                {
+                    ["status"] = "已闭环",
+                    ["result"] = result,
+                }),
+                cancellationToken);
+        }
+
+        if (string.IsNullOrWhiteSpace(result))
+        {
+            throw new ArgumentException("闭环必须写结果");
+        }
+
+        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        {
+            var existing = await ReadItemAsync(connection, transaction, itemId, token);
+            EnsureMutable(existing);
+            if (existing.ItemType is not "issue" and not "task")
+            {
+                throw new InvalidOperationException("只有 issue/task 可以闭环。");
+            }
+
+            if (string.Equals(existing.Status, "已闭环", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("事项已闭环。");
+            }
+
+            var at = Now();
+            var incompleteSteps = CountIncompleteSteps(ToValues(existing));
+            var values = ToValues(existing);
+            values["status"] = "已闭环";
+            values["result"] = result;
+            values["closed_at"] = at;
+            values["closed_by"] = "pc";
+            values["updated_at"] = at;
+            values["sync_rev"] = existing.SyncRev + 1;
+            var pendingDecisionCleared = existing.PendingDecision != 0;
+            if (pendingDecisionCleared)
+            {
+                values["pending_decision"] = 0;
+            }
+
+            ValidateValues(values);
+            var fields = new List<string>
+            {
+                "status", "result", "closed_at", "closed_by", "updated_at", "sync_rev",
+            };
+            if (pendingDecisionCleared)
+            {
+                fields.Add("pending_decision");
+            }
+
+            await UpdateItemAsync(connection, transaction, itemId, values, fields, token);
+            await InsertEditLogAsync(
+                connection,
+                transaction,
+                at,
+                "items",
+                itemId,
+                "status",
+                "update",
+                existing.Status,
+                "已闭环",
+                token);
+            await InsertEditLogAsync(
+                connection,
+                transaction,
+                at,
+                "items",
+                itemId,
+                "result",
+                "update",
+                existing.Result,
+                result,
+                token);
+            if (pendingDecisionCleared)
+            {
+                await InsertEditLogAsync(
+                    connection,
+                    transaction,
+                    at,
+                    "items",
+                    itemId,
+                    "pending_decision",
+                    "update",
+                    existing.PendingDecision.ToString(CultureInfo.InvariantCulture),
+                    "0",
+                    token);
+            }
+
+            await InsertTimelineAsync(
+                connection,
+                transaction,
+                itemId,
+                at,
+                "status",
+                $"终止闭环（含 {incompleteSteps} 条未完成下一步）",
+                token);
+            if (await HasPhoneCounterpartAsync(connection, transaction, values, token))
             {
                 await InsertOutboxAsync(
                     connection,
@@ -605,6 +824,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             ["owner"] = "",
             ["assigner"] = draft.Assigner ?? "",
             ["next_action"] = draft.NextAction ?? "",
+            ["next_steps"] = "[]",
             ["needs_report"] = draft.NeedsReport ?? 0,
             ["result"] = draft.Result ?? "",
             ["closed_at"] = string.Equals(status, "已闭环", StringComparison.Ordinal) ? at : "",
@@ -651,6 +871,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         ["owner"] = item.Owner,
         ["assigner"] = item.Assigner,
         ["next_action"] = item.NextAction,
+        ["next_steps"] = item.NextSteps,
         ["needs_report"] = item.NeedsReport,
         ["result"] = item.Result,
         ["closed_at"] = item.ClosedAt,
@@ -690,7 +911,9 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     private static object ConvertPatchValue(string field, object? rawValue) =>
         string.Equals(field, "needs_report", StringComparison.Ordinal)
             ? ConvertBinary(rawValue, field)
-            : ToText(rawValue);
+            : string.Equals(field, "next_steps", StringComparison.Ordinal)
+                ? NormalizeNextSteps(ToText(rawValue))
+                : ToText(rawValue);
 
     private static void EnsureTypeSpecificPatchFields(
         IReadOnlyDictionary<string, object> values,
@@ -776,10 +999,16 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         ValidateJsonArray(GetString(values, "photos"), "photos");
         ValidateJsonArray(GetString(values, "tags"), "tags");
         ValidateJsonArray(GetString(values, "rectify_photos"), "rectify_photos");
+        var nextSteps = ParseNextSteps(GetString(values, "next_steps"));
         var needsReport = GetInt32(values, "needs_report");
         if (needsReport is not 0 and not 1)
         {
             throw new ArgumentException("needs_report 只能为 0 或 1。");
+        }
+
+        if (string.Equals(itemType, "note", StringComparison.Ordinal) && nextSteps.Count != 0)
+        {
+            throw new ArgumentException("note 不允许填写 next_steps。", nameof(values));
         }
 
         if (string.Equals(itemType, "note", StringComparison.Ordinal))
@@ -841,6 +1070,9 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             }
         }
     }
+
+    private static int CountIncompleteSteps(IReadOnlyDictionary<string, object> values) =>
+        ParseNextSteps(GetString(values, "next_steps")).Count(step => step.Done == 0);
 
     private static bool ShouldEmitCreate(IReadOnlyDictionary<string, object> values) =>
         IsClosureItem(values)
@@ -1059,22 +1291,23 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         Owner = GetString(reader, 16),
         Assigner = GetString(reader, 17),
         NextAction = GetString(reader, 18),
-        NeedsReport = GetInt32(reader, 19),
-        Result = GetString(reader, 20),
-        ClosedAt = GetString(reader, 21),
-        ClosedBy = GetString(reader, 22),
-        Category = GetString(reader, 23),
-        Severity = GetString(reader, 24),
-        RectifyPhotos = GetString(reader, 25),
-        BizType = GetString(reader, 26),
-        SourceKind = GetString(reader, 27),
-        PlannedDate = GetString(reader, 28),
-        Archived = GetInt32(reader, 29),
-        PromotedTo = GetString(reader, 30),
-        PromotedFrom = GetString(reader, 31),
-        PendingDecision = GetInt32(reader, 32),
-        OriginRef = GetString(reader, 33),
-        SyncRev = GetInt32(reader, 34),
+        NextSteps = GetString(reader, 19),
+        NeedsReport = GetInt32(reader, 20),
+        Result = GetString(reader, 21),
+        ClosedAt = GetString(reader, 22),
+        ClosedBy = GetString(reader, 23),
+        Category = GetString(reader, 24),
+        Severity = GetString(reader, 25),
+        RectifyPhotos = GetString(reader, 26),
+        BizType = GetString(reader, 27),
+        SourceKind = GetString(reader, 28),
+        PlannedDate = GetString(reader, 29),
+        Archived = GetInt32(reader, 30),
+        PromotedTo = GetString(reader, 31),
+        PromotedFrom = GetString(reader, 32),
+        PendingDecision = GetInt32(reader, 33),
+        OriginRef = GetString(reader, 34),
+        SyncRev = GetInt32(reader, 35),
     };
 
     private static (string Action, string Content) DescribeTimelineChange(FieldChange change, bool pendingDecisionCleared)
@@ -1128,6 +1361,82 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             throw new ArgumentException($"{field} 必须为 JSON 数组。", exception);
         }
     }
+
+    private static string NormalizeNextSteps(string value) => SerializeNextSteps(ParseNextSteps(value));
+
+    private static List<ChecklistStep> ParseNextSteps(string value)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(value);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                throw new ArgumentException("next_steps 必须为 JSON 数组。");
+            }
+
+            var steps = new List<ChecklistStep>();
+            foreach (var element in document.RootElement.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.Object)
+                {
+                    throw new ArgumentException("next_steps 的每条必须是对象。");
+                }
+
+                if (!element.TryGetProperty("text", out var textElement)
+                    || textElement.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(textElement.GetString()))
+                {
+                    throw new ArgumentException("next_steps 的每条 text 不能为空。");
+                }
+
+                if (!element.TryGetProperty("done", out var doneElement)
+                    || doneElement.ValueKind != JsonValueKind.Number
+                    || !doneElement.TryGetInt32(out var done)
+                    || done is not 0 and not 1)
+                {
+                    throw new ArgumentException("next_steps 的每条 done 只能为 0 或 1。");
+                }
+
+                if (!element.TryGetProperty("done_at", out var doneAtElement)
+                    || doneAtElement.ValueKind != JsonValueKind.String)
+                {
+                    throw new ArgumentException("next_steps 的每条必须包含 done_at。");
+                }
+
+                var doneAt = doneAtElement.GetString() ?? "";
+                if (done == 1 && string.IsNullOrEmpty(doneAt))
+                {
+                    throw new ArgumentException("已完成的下一步必须填写 done_at。");
+                }
+
+                if (!string.IsNullOrEmpty(doneAt)
+                    && !DateTimeOffset.TryParse(
+                        doneAt,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind,
+                        out _))
+                {
+                    throw new ArgumentException("next_steps.done_at 必须为 ISO8601 时间或空串。");
+                }
+
+                steps.Add(new ChecklistStep(textElement.GetString()!, done, doneAt));
+            }
+
+            return steps;
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("next_steps 必须为 JSON 数组。", exception);
+        }
+    }
+
+    private static string SerializeNextSteps(IEnumerable<ChecklistStep> steps) =>
+        JsonSerializer.Serialize(steps.Select(step => new
+        {
+            text = step.Text,
+            done = step.Done,
+            done_at = step.DoneAt,
+        }));
 
     private static int ConvertBinary(object? rawValue, string field)
     {
@@ -1203,4 +1512,6 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         string NewValue,
         bool IsTextAppend = false,
         bool IsAutomatic = false);
+
+    private sealed record ChecklistStep(string Text, int Done, string DoneAt);
 }

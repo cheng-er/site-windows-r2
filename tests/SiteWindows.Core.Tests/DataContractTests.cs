@@ -9,12 +9,12 @@ namespace SiteWindows.Core.Tests;
 public sealed class DataContractTests
 {
     [TestMethod]
-    public void V12EntityJsonFields_MatchTheDataDictionaryExactly()
+    public void V13EntityJsonFields_MatchTheDataDictionaryExactly()
     {
         AssertJsonFields<SiteItem>(
             "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
             "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
-            "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
+            "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action", "next_steps",
             "needs_report", "result", "closed_at", "closed_by", "category", "severity",
             "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
             "promoted_from", "pending_decision", "origin_ref", "sync_rev");

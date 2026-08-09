@@ -53,7 +53,7 @@ public interface IQueryService : IItemStore, ITimelineStore, IProgressNodeStore,
 }
 
 /// <summary>
-/// 冻结于 B1：唯一写入入口。所有变更经由实现统一维护审计、修订号、时间线与下行事件。
+/// 冻结于 B2-R：唯一写入入口。所有变更经由实现统一维护审计、修订号、时间线与下行事件。
 /// </summary>
 public interface IItemWriter
 {
@@ -64,6 +64,18 @@ public interface IItemWriter
     Task<SiteItem> PatchAsync(
         string itemId,
         ItemPatch patch,
+        CancellationToken cancellationToken = default);
+
+    Task<SiteItem> SetStepDoneAsync(
+        string itemId,
+        int stepIndex,
+        bool done,
+        CancellationToken cancellationToken = default);
+
+    Task<SiteItem> CloseAsync(
+        string itemId,
+        string result,
+        CloseMode mode,
         CancellationToken cancellationToken = default);
 
     Task<TimelineEntry> AppendTimelineAsync(
@@ -132,7 +144,7 @@ public interface ISyncScheduler : IAsyncDisposable
     Task StopAsync();
 }
 
-/// <summary>冻结于 B1：v1.1 至 v1.2 的显式、幂等升级能力。</summary>
+/// <summary>冻结于 B2-R：v1.1/v1.2 至 v1.3 的显式、幂等升级能力。</summary>
 public interface ISchemaMigrator
 {
     Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default);

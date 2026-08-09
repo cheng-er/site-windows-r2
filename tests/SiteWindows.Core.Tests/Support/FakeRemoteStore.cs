@@ -17,6 +17,8 @@ internal sealed class FakeRemoteStore : IRemoteStore
     public void SetText(string path, string content) =>
         _files[Normalize(path)] = new RemoteFile(Normalize(path), Encoding.UTF8.GetBytes(content), null);
 
+    public void Remove(string path) => _files.Remove(Normalize(path));
+
     public Task<RemoteFile?> GetAsync(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

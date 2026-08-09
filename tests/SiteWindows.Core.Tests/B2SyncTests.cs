@@ -260,7 +260,7 @@ public sealed class B2SyncTests
     }
 
     [TestMethod]
-    public async Task IngestAsync_UsesDailyOnlyWhenTheUplinkFileIsAbsent()
+    public async Task IngestAsync_WhenUplinkExists_IndexesDailyLogsButDoesNotExtractTheirItems()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var remote = new FakeRemoteStore();
@@ -276,11 +276,40 @@ public sealed class B2SyncTests
             """);
 
         var result = await CreateSync(database, remote).IngestAsync();
-        var items = await OpenQueries(database).GetAllAsync();
+        var queries = OpenQueries(database);
+        var items = await queries.GetAllAsync();
+        var dailyLog = await queries.GetByDateAsync(new DateOnly(2026, 8, 8));
 
-        Assert.AreEqual(0, result.DailyLogsImported);
+        Assert.AreEqual(1, result.DailyLogsImported);
+        Assert.IsNotNull(dailyLog);
         Assert.AreEqual(1, items.Count);
         Assert.AreEqual("sj-uplink-only", items[0].Id);
+    }
+
+    [TestMethod]
+    public async Task IngestAsync_AfterUplinkOnlyIndexesDaily_FallsBackToExtractWhenUplinkDisappears()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var remote = new FakeRemoteStore();
+        remote.SetText(
+            "/工地记录/2026-08-09/2026-08-09.md",
+            "## 现场记录\n### 工作事项\n日报兜底事项\n");
+        SetUplink(remote, "[{\"id\":\"sj-uplink\",\"item_type\":\"WORK_TASK\",\"text\":\"上行事项\",\"status\":\"OPEN\"}]");
+        var sync = CreateSync(database, remote);
+
+        var indexed = await sync.IngestAsync();
+        var indexedItems = await OpenQueries(database).GetAllAsync();
+        remote.Remove("/工地记录/待办/上行.json");
+        var extracted = await sync.IngestAsync();
+        var repeated = await sync.IngestAsync();
+        var items = await OpenQueries(database).GetAllAsync();
+
+        Assert.AreEqual(1, indexed.DailyLogsImported);
+        Assert.IsFalse(indexedItems.Any(item => item.Text.Contains("日报兜底事项", StringComparison.Ordinal)));
+        Assert.AreEqual(1, extracted.DailyLogsImported);
+        Assert.IsTrue(items.Any(item => item.Text.Contains("日报兜底事项", StringComparison.Ordinal)));
+        Assert.AreEqual(0, repeated.DailyLogsImported);
+        Assert.AreEqual(2, items.Count);
     }
 
     [TestMethod]
@@ -562,6 +591,13 @@ public sealed class B2SyncTests
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenWriter(database);
+        await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "Snapshot fields",
+            NextAction = "Review drawing",
+            DueAt = "2026-08-12T09:00:00+08:00",
+        });
         await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "在办事项" });
         var closed = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "已结事项" });
         await writer.PatchAsync(closed.Id, new ItemPatch(new Dictionary<string, object?>
@@ -579,10 +615,50 @@ public sealed class B2SyncTests
         var html = Encoding.UTF8.GetString(remote.Puts.Single(put => put.Path.EndsWith("手机快照.html", StringComparison.Ordinal)).Content);
 
         Assert.IsTrue(result.MobileSnapshotPutSucceeded);
+        StringAssert.Contains(html, "<style>");
+        StringAssert.Contains(html, "Review drawing");
+        StringAssert.Contains(html, "2026-08-12T09:00:00+08:00");
         StringAssert.Contains(html, "在办事项");
         Assert.IsFalse(html.Contains("已结事项", StringComparison.Ordinal));
         Assert.IsFalse(html.Contains("credential-not-for-html", StringComparison.Ordinal));
         Assert.IsFalse(html.Contains("password-not-for-html", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task SyncAsync_KeepsNextStepsPcPrivateAndSnapshotShowsOnlyProgress()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var task = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "private checklist",
+            NextAction = "legacy single should not display",
+        });
+        await writer.PatchAsync(task.Id, new ItemPatch(new Dictionary<string, object?>
+        {
+            ["next_steps"] = "[{\"text\":\"local checked\",\"done\":1,\"done_at\":\"2026-08-08T09:00:00+08:00\"},{\"text\":\"local pending\",\"done\":0,\"done_at\":\"\"}]",
+        }));
+        var remote = new FakeRemoteStore();
+        SetUplink(remote, $$"""
+            [{"id":"{{task.Id}}","item_type":"WORK_TASK","text":"private checklist","status":"OPEN","next_steps":[{"text":"phone must be ignored","done":0,"done_at":""}]}]
+            """);
+        var sync = CreateSync(database, remote);
+
+        await sync.IngestAsync();
+        await sync.ExportAsync();
+
+        var current = (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id);
+        using var persisted = JsonDocument.Parse(current.NextSteps);
+        Assert.AreEqual("local checked", persisted.RootElement[0].GetProperty("text").GetString());
+        var downlink = Encoding.UTF8.GetString(remote.Puts.Single(put => put.Path.EndsWith("下行.json", StringComparison.Ordinal)).Content);
+        Assert.IsFalse(downlink.Contains("\"next_steps\"", StringComparison.Ordinal));
+        var html = Encoding.UTF8.GetString(remote.Puts.Single(put => put.Path.EndsWith("手机快照.html", StringComparison.Ordinal)).Content);
+        StringAssert.Contains(html, "1/2");
+        Assert.IsFalse(html.Contains("local checked", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("local pending", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("phone must be ignored", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("legacy single should not display", StringComparison.Ordinal));
     }
 
     [TestMethod]

@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.2";
+    private const string TargetSchemaVersion = "1.3";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -93,16 +93,16 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         try
         {
             var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
-            if (currentVersion is not "1.1" and not TargetSchemaVersion)
+            if (currentVersion is not "1.1" and not "1.2" and not TargetSchemaVersion)
             {
                 throw new InvalidOperationException(
-                    $"Unsupported schema version '{currentVersion}'. Expected 1.1 or {TargetSchemaVersion}.");
+                    $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, or {TargetSchemaVersion}.");
             }
 
             var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
             if (columns.Count == 0)
             {
-                throw new InvalidOperationException("The items table is required before the v1.2 migration.");
+                throw new InvalidOperationException("The items table is required before the v1.3 migration.");
             }
 
             var remindAtAdded = false;
@@ -148,7 +148,18 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                       created_at TEXT NOT NULL
                     )
                     """,
+                cancellationToken);
+            }
+
+            var nextStepsAdded = false;
+            if (!columns.Contains("next_steps"))
+            {
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    "ALTER TABLE items ADD COLUMN next_steps TEXT NOT NULL DEFAULT '[]'",
                     cancellationToken);
+                nextStepsAdded = true;
             }
 
             var schemaVersionUpdated = !string.Equals(
@@ -169,14 +180,16 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
 
             var appliedChangeCount = Convert.ToInt32(remindAtAdded)
                 + Convert.ToInt32(remindUpdatedAtAdded)
-                + Convert.ToInt32(recurrencesTableCreated);
+                + Convert.ToInt32(recurrencesTableCreated)
+                + Convert.ToInt32(nextStepsAdded);
             return new MigrationResult(
                 TargetSchemaVersion,
                 appliedChangeCount,
                 remindAtAdded,
                 remindUpdatedAtAdded,
                 recurrencesTableCreated,
-                schemaVersionUpdated);
+                schemaVersionUpdated,
+                nextStepsAdded);
         }
         catch
         {
@@ -196,7 +209,7 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         var value = await command.ExecuteScalarAsync(cancellationToken);
         if (value is null || value is DBNull)
         {
-            throw new InvalidOperationException("meta.schema_version is required before the v1.2 migration.");
+            throw new InvalidOperationException("meta.schema_version is required before the v1.3 migration.");
         }
 
         return Convert.ToString(value) ?? "";

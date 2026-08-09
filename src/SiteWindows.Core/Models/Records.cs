@@ -23,6 +23,7 @@ public sealed record SiteItem
     [JsonPropertyName("owner")] public string Owner { get; init; } = "";
     [JsonPropertyName("assigner")] public string Assigner { get; init; } = "";
     [JsonPropertyName("next_action")] public string NextAction { get; init; } = "";
+    [JsonPropertyName("next_steps")] public string NextSteps { get; init; } = "[]";
     [JsonPropertyName("needs_report")] public int NeedsReport { get; init; }
     [JsonPropertyName("result")] public string Result { get; init; } = "";
     [JsonPropertyName("closed_at")] public string ClosedAt { get; init; } = "";
@@ -145,4 +146,5 @@ public sealed record MigrationResult(
     bool RemindAtAdded,
     bool RemindUpdatedAtAdded,
     bool RecurrencesTableCreated,
-    bool SchemaVersionUpdated);
+    bool SchemaVersionUpdated,
+    bool NextStepsAdded);

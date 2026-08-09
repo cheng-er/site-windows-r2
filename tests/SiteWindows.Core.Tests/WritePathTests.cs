@@ -215,6 +215,25 @@ public sealed class WritePathTests
     }
 
     [TestMethod]
+    public async Task PatchAsync_ValidNextSteps_ReplacesTheWholeChecklist()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var task = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "Checklist task" });
+
+        var changed = await writer.PatchAsync(task.Id, new ItemPatch(new Dictionary<string, object?>
+        {
+            ["next_steps"] = "[{\"text\":\"First step\",\"done\":0,\"done_at\":\"\"}]",
+        }));
+
+        using var document = JsonDocument.Parse(changed.NextSteps);
+        Assert.AreEqual(1, document.RootElement.GetArrayLength());
+        Assert.AreEqual("First step", document.RootElement[0].GetProperty("text").GetString());
+        Assert.AreEqual(0, document.RootElement[0].GetProperty("done").GetInt32());
+        Assert.AreEqual("", document.RootElement[0].GetProperty("done_at").GetString());
+    }
+
+    [TestMethod]
     public async Task PatchAsync_TextAppendsTimelineAndPreservesOriginalText()
     {
         await using var database = await CreateMigratedDatabaseAsync();
