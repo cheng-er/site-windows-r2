@@ -185,6 +185,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public WorkbenchViewModel? Workbench { get; private set; }
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
+    public ProgressViewModel? Progress { get; private set; }
     public RecurrenceViewModel? Recurrence { get; private set; }
     public DossierViewModel Dossier { get; }
     public SettingsViewModel Settings { get; }
@@ -438,6 +439,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             if (Stream is not null) await Stream.LoadAsync(CancellationToken.None);
             if (Calendar is not null) await Calendar.ReloadAsync();
             if (Issues is not null) await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
+            if (Progress is not null) await Progress.LoadAsync(CancellationToken.None);
             if (Recurrence is not null) await Recurrence.LoadAsync(CancellationToken.None, includeSuggestion: false);
             if (includeTodo && Todo is not null) await Todo.LoadAsync(CancellationToken.None);
             if (IsDrawerOpen && Dossier.HasItem) await Dossier.ReloadAsync(_query);
@@ -468,6 +470,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
             CalendarViewModel => "日历",
+            ProgressViewModel => "工程进度",
             RecurrenceViewModel => "周期规则",
             SettingsViewModel => "设置与同步",
             _ => "",
@@ -566,18 +569,21 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             Workbench = new WorkbenchViewModel(this, OpenDossier);
             Todo = new TodoViewModel(this, OpenDossier);
             Issues = new IssuesViewModel(this, OpenDossier);
+            Progress = new ProgressViewModel(_query, OpenDossier);
             Recurrence = new RecurrenceViewModel(this, _recurrenceService);
             _pages["stream"] = Stream;
             _pages["calendar"] = Calendar;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
+            _pages["progress"] = Progress;
             _pages["recurrence"] = Recurrence;
             Raise(nameof(Stream));
             Raise(nameof(Calendar));
             Raise(nameof(Workbench));
             Raise(nameof(Todo));
             Raise(nameof(Issues));
+            Raise(nameof(Progress));
             Raise(nameof(Recurrence));
 
             await LoadCountsAsync(cancellationToken);
@@ -586,6 +592,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await Workbench.LoadAsync(cancellationToken, includeSuggestions: false);
             await Todo.LoadAsync(cancellationToken);
             await Issues.LoadAsync(cancellationToken, includeAiReview: false);
+            await Progress.LoadAsync(cancellationToken);
             await Recurrence.LoadAsync(cancellationToken, includeSuggestion: false);
 
             await EnsureDailyOperationsAsync(cancellationToken);
