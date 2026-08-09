@@ -1,0 +1,1 @@
+待独立 worktree 门禁完成后写入 dotnet test 原始输出。

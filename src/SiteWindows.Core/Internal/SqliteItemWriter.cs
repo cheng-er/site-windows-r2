@@ -13,7 +13,6 @@ namespace SiteWindows.Core.Internal;
 /// </summary>
 internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : IItemWriter
 {
-    private static readonly SemaphoreSlim WriteGate = new(1, 1);
     private static readonly string[] ItemColumns =
     {
         "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
@@ -117,7 +116,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
                     transaction,
                     at,
                     "create",
-                    GetDownlinkTargetId(values),
+                    GetString(values, "id"),
                     JsonSerializer.Serialize(new
                     {
                         text = GetString(values, "text"),
@@ -545,7 +544,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
-        await WriteGate.WaitAsync(cancellationToken);
+        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
         {
             await using var connection = await connections.OpenForWriteAsync(cancellationToken);
@@ -564,7 +563,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         }
         finally
         {
-            WriteGate.Release();
+            SqliteWriteGate.Instance.Release();
         }
     }
 
@@ -845,8 +844,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
 
     private static bool ShouldEmitCreate(IReadOnlyDictionary<string, object> values) =>
         IsClosureItem(values)
-        && (!string.IsNullOrWhiteSpace(GetString(values, "due_at"))
-            || !string.IsNullOrWhiteSpace(GetString(values, "remind_at")));
+        && string.IsNullOrWhiteSpace(GetString(values, "origin_ref"));
 
     private static bool IsClosureItem(IReadOnlyDictionary<string, object> values) =>
         GetString(values, "item_type") is "issue" or "task";

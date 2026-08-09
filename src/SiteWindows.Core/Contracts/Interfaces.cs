@@ -77,13 +77,70 @@ public interface IItemWriter
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Transport abstraction used by synchronization. Implementations must never disclose credentials
+/// in exceptions, return values, or logs.
+/// </summary>
+public interface IRemoteStore
+{
+    bool IsWritable { get; }
+
+    Task<RemoteFile?> GetAsync(
+        string path,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RemoteEntry>> ListAsync(
+        string path,
+        CancellationToken cancellationToken = default);
+
+    Task PutAsync(
+        string path,
+        ReadOnlyMemory<byte> content,
+        string contentType,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>One idempotent inbound pass from the site-record source.</summary>
+public interface IIngestService
+{
+    Task<IngestResult> IngestAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>One outbound pass for the protocol downlink and the mobile snapshot.</summary>
+public interface IExportService
+{
+    Task<ExportResult> ExportAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Full B2 synchronization capability exposed to the application layer.</summary>
+public interface ISyncService : IIngestService, IExportService
+{
+    Task<SyncOnceResult> SyncOnceAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Controllable periodic synchronization loop for the application layer.</summary>
+public interface ISyncScheduler : IAsyncDisposable
+{
+    bool IsRunning { get; }
+
+    string? LastFailure { get; }
+
+    DateTimeOffset? LastFailureAt { get; }
+
+    void Start();
+
+    Task StopAsync();
+}
+
 /// <summary>冻结于 B1：v1.1 至 v1.2 的显式、幂等升级能力。</summary>
 public interface ISchemaMigrator
 {
     Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>冻结于 B1：Core 组合根；应用层仅保存上述接口实例。</summary>
+/// <summary>
+/// 冻结于 B2：Core 组合根；应用层只保存接口实例。后续新增或变更能力须经设计方裁决。
+/// </summary>
 public interface ISiteWindowsCoreFactory
 {
     IQueryService OpenReadOnly(string databasePath);
@@ -91,4 +148,13 @@ public interface ISiteWindowsCoreFactory
     IItemWriter OpenWriter(string databasePath);
 
     ISchemaMigrator CreateMigrator(string databasePath);
+
+    ISyncService CreateSyncService(
+        string databasePath,
+        IRemoteStore remoteStore,
+        SyncOptions options);
+
+    ISyncService CreateSyncServiceFromConfig(string databasePath, string configPath);
+
+    ISyncScheduler CreateSyncScheduler(ISyncService syncService, TimeSpan? interval = null);
 }

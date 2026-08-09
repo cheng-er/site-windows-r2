@@ -303,6 +303,11 @@ public sealed class WritePathTests
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenWriter(database);
+        var newPcTask = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "电脑新建任务",
+        });
         var task = await writer.CreateAsync(new ItemDraft
         {
             ItemType = "task",
@@ -336,13 +341,13 @@ public sealed class WritePathTests
             rows.Select(row => row.Event).Distinct().ToArray());
 
         var create = rows.Single(row => row.Event == "create");
-        Assert.AreEqual(task.OriginRef, create.ItemId);
+        Assert.AreEqual(newPcTask.Id, create.ItemId);
         AssertPayload(create.Payload, new Dictionary<string, string>
         {
-            ["text"] = task.Text,
+            ["text"] = newPcTask.Text,
             ["item_type"] = "task",
-            ["due_at"] = task.DueAt,
-            ["remind_at"] = task.RemindAt,
+            ["due_at"] = newPcTask.DueAt,
+            ["remind_at"] = newPcTask.RemindAt,
         });
         var due = rows.Last(row => row.Event == "due");
         Assert.AreEqual(task.OriginRef, due.ItemId);

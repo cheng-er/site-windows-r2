@@ -164,7 +164,7 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
         await using var connection = new SqliteConnection($"Data Source={Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT id, event, item_id, payload FROM sync_outbox ORDER BY id";
+        command.CommandText = "SELECT id, event, item_id, payload, delivered FROM sync_outbox ORDER BY id";
         await using var reader = await command.ExecuteReaderAsync();
         var rows = new List<OutboxRow>();
         while (await reader.ReadAsync())
@@ -173,7 +173,8 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
                 reader.GetInt64(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetString(3)));
+                reader.GetString(3),
+                reader.GetInt32(4)));
         }
 
         return rows;
@@ -185,7 +186,7 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, source, tbl, item_id, field, op, old_value, new_value
+            SELECT id, source, tbl, item_id, field, op, old_value, new_value, result
             FROM edit_log
             ORDER BY id
             """;
@@ -201,13 +202,14 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
                 reader.GetString(4),
                 reader.GetString(5),
                 reader.GetString(6),
-                reader.GetString(7)));
+                reader.GetString(7),
+                reader.GetString(8)));
         }
 
         return rows;
     }
 
-    internal sealed record OutboxRow(long Id, string Event, string ItemId, string Payload);
+    internal sealed record OutboxRow(long Id, string Event, string ItemId, string Payload, int Delivered);
 
     internal sealed record EditLogRow(
         long Id,
@@ -217,7 +219,8 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
         string Field,
         string Operation,
         string OldValue,
-        string NewValue);
+        string NewValue,
+        string Result);
 
     public ValueTask DisposeAsync()
     {

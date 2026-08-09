@@ -1,5 +1,6 @@
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Internal;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.Core;
 
@@ -18,5 +19,30 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
     public ISchemaMigrator CreateMigrator(string databasePath)
     {
         return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath));
+    }
+
+    public ISyncService CreateSyncService(
+        string databasePath,
+        IRemoteStore remoteStore,
+        SyncOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(remoteStore);
+        ArgumentNullException.ThrowIfNull(options);
+        return new SqliteSyncService(new SqliteConnectionFactory(databasePath), remoteStore, options);
+    }
+
+    public ISyncService CreateSyncServiceFromConfig(string databasePath, string configPath)
+    {
+        var configured = SyncConfigurationLoader.Load(configPath, databasePath);
+        return new SqliteSyncService(
+            new SqliteConnectionFactory(databasePath),
+            configured.RemoteStore,
+            configured.Options);
+    }
+
+    public ISyncScheduler CreateSyncScheduler(ISyncService syncService, TimeSpan? interval = null)
+    {
+        ArgumentNullException.ThrowIfNull(syncService);
+        return new SyncScheduler(syncService, interval ?? TimeSpan.FromMinutes(2));
     }
 }
