@@ -26,6 +26,9 @@
         <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
             <views:CalendarPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProgressViewModel}">
+            <views:ProgressPage/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RecurrenceViewModel}">
             <views:RecurrencePage/>
         </DataTemplate>
@@ -65,11 +68,10 @@
                             </LinearGradientBrush>
                         </Border.Background>
                         <Grid>
-                            <Path Stroke="#FFFFFF" StrokeThickness="4"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  Data="M6.2,7.6 H16.8 M11.5,7.6 V15.9 M5.5,15.9 H17.5"
-                                  Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Ellipse Width="4" Height="4" Fill="#F2B83F"
+                            <TextBlock Text="E" FontFamily="Georgia" FontWeight="Bold" FontStyle="Italic"
+                                       FontSize="12.5" Foreground="#FFFFFF" Margin="-1,0,0,0"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse Width="4" Height="4" Fill="#2E9BF0"
                                      HorizontalAlignment="Right" VerticalAlignment="Top"
                                      Margin="0,3.8,3.4,0"/>
                         </Grid>

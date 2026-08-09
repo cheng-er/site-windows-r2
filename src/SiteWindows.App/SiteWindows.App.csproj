@@ -9,7 +9,7 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <!-- 品牌图标：石墨玻璃底 + 白色玻璃「工」+ 琥珀记忆点（Kimi 式质感路线），窗口/任务栏/exe/托盘统一来源 -->
+    <!-- 品牌图标：石墨玻璃底 + 白色玻璃衬线斜体「E」+ 小地球记忆点，窗口/任务栏/exe/托盘统一来源 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
