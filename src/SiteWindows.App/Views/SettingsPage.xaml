@@ -14,9 +14,14 @@
                             <TextBlock Text="同步" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding SyncConfigurationText}" Margin="0,5,0,0" Style="{StaticResource MetaText}"/>
                         </StackPanel>
-                        <Button HorizontalAlignment="Right" Style="{StaticResource BtnPrimary}"
-                                Command="{Binding SyncNowCommand}" IsEnabled="{Binding CanSync}"
-                                Content="立即同步" MinWidth="112"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource BtnPrimary}"
+                                    Command="{Binding SyncNowCommand}" IsEnabled="{Binding CanSync}"
+                                    Content="立即同步" MinWidth="112" Height="34"/>
+                            <Button Style="{StaticResource Btn}" Margin="10,0,0,0" Height="34"
+                                    Command="{Binding OpenWebDavConfigCommand}"
+                                    Content="WebDAV 配置" MinWidth="112"/>
+                        </StackPanel>
                     </Grid>
 
                     <Grid Margin="0,20,0,0">

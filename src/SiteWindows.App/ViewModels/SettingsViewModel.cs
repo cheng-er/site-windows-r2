@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.App.Services;
+using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -13,17 +14,20 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly MainViewModel _host;
     private readonly AppSettingsService _settings;
     private readonly AiConfigService _aiConfig;
+    private readonly SyncConfigService _syncConfig;
 
     public SettingsViewModel(MainViewModel host, AppSettingsService settings, SiteWindows.Core.Contracts.IRecurrenceService recurrenceService)
     {
         _host = host;
         _settings = settings;
         _aiConfig = new AiConfigService(AppEnvironment.SyncConfigPath);
+        _syncConfig = new SyncConfigService(AppEnvironment.SyncConfigPath);
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
-        SyncConfigurationText = DescribeSyncConfiguration();
+        _syncConfigurationText = DescribeSyncConfiguration();
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
+        OpenWebDavConfigCommand = new RelayCommand(_ => OpenWebDavConfig());
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
         {
@@ -64,7 +68,12 @@ public sealed class SettingsViewModel : ViewModelBase
     }
     public bool CanSync => !IsSyncing;
 
-    public string SyncConfigurationText { get; }
+    private string _syncConfigurationText = "";
+    public string SyncConfigurationText
+    {
+        get => _syncConfigurationText;
+        private set => Set(ref _syncConfigurationText, value);
+    }
 
     private bool _isAutoStartEnabled;
     public bool IsAutoStartEnabled
@@ -126,6 +135,13 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public ICommand SyncNowCommand { get; }
     public ICommand BackupNowCommand { get; }
+    public ICommand OpenWebDavConfigCommand { get; }
+
+    private void OpenWebDavConfig()
+    {
+        WebDavConfigDialog.Show(_syncConfig, _host);
+        SyncConfigurationText = DescribeSyncConfiguration();
+    }
 
     private string _aiBaseUrl = "";
     public string AiBaseUrl { get => _aiBaseUrl; set => Set(ref _aiBaseUrl, value); }
