@@ -31,6 +31,10 @@ public static class AppEnvironment
     public static string? DialogType { get; }
     /// <summary>验收截图：初始化后把当前页滚到底部（工作台底部三卡）。</summary>
     public static bool ScrollBottom { get; }
+    public static bool MaximizeWindow { get; }
+    public static string? DialogText { get; }
+    public static bool DemoObligation { get; }
+    public static bool SimulateCrossDayOperation { get; }
     /// <summary>开机自启入口：仅启动托盘，不主动展示主窗。</summary>
     public static bool StartInBackground { get; }
     /// <summary>同步配置：命令行 / 环境变量 / 数据库同项目 app/config.json。</summary>
@@ -61,6 +65,10 @@ public static class AppEnvironment
                 case "--dialog" when next is not null: InitialDialog = next; i++; break;
                 case "--dialog-type" when next is not null: DialogType = next; i++; break;
                 case "--scroll-bottom": ScrollBottom = true; break;
+                case "--maximize": MaximizeWindow = true; break;
+                case "--dialog-text" when next is not null: DialogText = next; i++; break;
+                case "--demo-obligation": DemoObligation = true; break;
+                case "--simulate-cross-day-operation": SimulateCrossDayOperation = true; break;
                 case "--background": StartInBackground = true; break;
                 case "--sync-config" when next is not null: syncConfig = next; i++; break;
                 case "--simulate-stale-sync": SimulateStaleSync = true; break;
@@ -83,7 +91,7 @@ public static class AppEnvironment
         {
             var projectRoot = Directory.GetParent(DataDirectory)?.FullName;
             var besideDatabaseProject = projectRoot is null
-                ? ""
+                ? Path.Combine(DataDirectory, "config.json")
                 : Path.Combine(projectRoot, "app", "config.json");
             var besideExe = Path.Combine(AppContext.BaseDirectory, "config.json");
             syncConfig = File.Exists(besideExe) ? besideExe : besideDatabaseProject;

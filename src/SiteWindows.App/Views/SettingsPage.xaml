@@ -56,6 +56,57 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="AI 建议" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                    <TextBlock Text="AI 只提供建议；未采纳前不会写入事项库。密钥保存后不再回显。"
+                               Margin="0,5,0,0" Style="{StaticResource MetaText}"/>
+
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="230"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Base URL" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
+                            <TextBox Style="{StaticResource InputBox}"
+                                     Text="{Binding AiBaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="仅允许 HTTPS；本机 mock 可用 http://127.0.0.1"
+                                       Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="模型" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
+                            <TextBox Style="{StaticResource InputBox}"
+                                     Text="{Binding AiModel, UpdateSourceTrigger=PropertyChanged}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="密钥" Style="{StaticResource MetaText}" Margin="0,13,0,5"/>
+                    <Grid Width="360" HorizontalAlignment="Left">
+                        <PasswordBox x:Name="AiKeyBox" Height="40" Padding="10,8"
+                                     BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
+                                     Background="{StaticResource PanelBrush}" PasswordChanged="OnAiKeyChanged"/>
+                        <TextBlock x:Name="AiKeyPlaceholder" Text="{Binding AiKeyPlaceholder}"
+                                   Margin="11,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                    </Grid>
+                    <TextBlock Text="已配置态保持输入框为空；只有重填才覆盖原密钥。"
+                               Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
+
+                    <Grid Margin="0,16,0,0">
+                        <TextBlock Text="{Binding AiStateText}" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource Btn}" Content="保存配置" Click="OnSaveAi"
+                                    IsEnabled="{Binding IsAiIdle}"/>
+                            <Button Style="{StaticResource BtnPrimary}" Content="测试连通" Margin="8,0,0,0"
+                                    Click="OnTestAi" IsEnabled="{Binding IsAiIdle}"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="系统" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>

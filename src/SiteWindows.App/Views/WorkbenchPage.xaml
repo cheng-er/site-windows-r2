@@ -184,13 +184,31 @@
             </Border>
 
             <!-- 4) 待补全队列 -->
+            <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14"
+                    Visibility="{Binding HasObligationSuggestion, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding ObligationSourceLabel}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding ObligationText}" Margin="0,4,12,0"
+                                   Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource BtnLink}" Content="今日忽略" MinHeight="40"
+                                Command="{Binding IgnoreObligationCommand}"/>
+                        <Button Style="{StaticResource Btn}" Content="采纳并新建" Margin="8,0,0,0"
+                                Command="{Binding AcceptObligationCommand}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
             <StackPanel Margin="0,0,0,26"
                         Visibility="{Binding HasCompletionQueue, Converter={StaticResource BoolToVisibility}}">
                 <Grid Margin="2,0,0,12">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource SectionHeader}" Text="待补全"/>
                         <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0"
-                                   Text="缺字段，补完才好推进 · AI 预填 W4 接入"/>
+                                   Text="缺字段，补完才好推进 · 建议值仅在确认入账后写入"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource MetaText}" HorizontalAlignment="Right"
                                Text="{Binding QueueCountText}"
@@ -222,9 +240,14 @@
                                             <TextBlock Text="{Binding MissingText}" Margin="0,6,0,0"
                                                        FontSize="{StaticResource FontCaption}"
                                                        Foreground="{StaticResource CritBrush}"/>
-                                            <TextBlock Text="{Binding SuggestText}" Margin="0,3,0,0"
-                                                       FontSize="{StaticResource FontCaption}"
-                                                       Foreground="{StaticResource Ink3Brush}"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                <TextBlock Text="{Binding SuggestionSourceLabel}" FontSize="{StaticResource FontCaption}"
+                                                           FontWeight="SemiBold" Foreground="{StaticResource Ink3Brush}"/>
+                                                <TextBlock Text=" · " FontSize="{StaticResource FontCaption}"
+                                                           Foreground="{StaticResource Ink3Brush}"/>
+                                                <TextBlock Text="{Binding SuggestText}" FontSize="{StaticResource FontCaption}"
+                                                           Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"/>
+                                            </StackPanel>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                     VerticalAlignment="Center">

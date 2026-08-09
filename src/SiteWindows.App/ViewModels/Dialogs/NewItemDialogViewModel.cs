@@ -11,12 +11,14 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// 校验口径（02§四）：Core 是最终裁判，这里只做体验预校验（内容必填、时间可解析）。
 /// note 不允许 status/due/remind/priority 等字段，只带 内容/部位/关联节点/标签。
 /// </summary>
-public sealed class NewItemDialogViewModel : ViewModelBase
+public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
 {
     private readonly IWriteHost _host;
     private readonly Action<bool> _dismiss;
+    private CancellationTokenSource? _sniffDebounce;
+    private AiSniffSuggestion? _sniffSuggestion;
 
-    public NewItemDialogViewModel(IWriteHost host, Action<bool> dismiss)
+    public NewItemDialogViewModel(IWriteHost host, Action<bool> dismiss, NewItemPrefill? prefill = null)
     {
         _host = host;
         _dismiss = dismiss;
@@ -27,7 +29,9 @@ public sealed class NewItemDialogViewModel : ViewModelBase
         SubmitCommand = new RelayCommand(async _ => await SubmitAsync());
         CancelCommand = new RelayCommand(_ => _dismiss(false));
         AddStepCommand = new RelayCommand(_ => Steps.Add(NewStep()));
+        ApplySniffCommand = new RelayCommand(_ => ApplySniff());
         Steps.Add(NewStep()); // 初始一行空行
+        if (prefill is not null) ApplyPrefill(prefill);
     }
 
     public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
@@ -77,7 +81,11 @@ public sealed class NewItemDialogViewModel : ViewModelBase
         get => _text;
         set
         {
-            if (Set(ref _text, value)) Raise(nameof(CanSubmit));
+            if (Set(ref _text, value))
+            {
+                Raise(nameof(CanSubmit));
+                ScheduleSniff(value);
+            }
         }
     }
 
@@ -164,6 +172,19 @@ public sealed class NewItemDialogViewModel : ViewModelBase
     /// <summary>task 且截止留空 → 待补全提示条（02§五 待补全队列口径）。</summary>
     public bool ShowDueHint => IsTask && string.IsNullOrWhiteSpace(DueAtText);
 
+    private bool _hasSniffSuggestion;
+    public bool HasSniffSuggestion
+    {
+        get => _hasSniffSuggestion;
+        private set => Set(ref _hasSniffSuggestion, value);
+    }
+
+    private string _sniffText = "";
+    public string SniffText { get => _sniffText; private set => Set(ref _sniffText, value); }
+
+    private string _sniffSourceLabel = "规则建议";
+    public string SniffSourceLabel { get => _sniffSourceLabel; private set => Set(ref _sniffSourceLabel, value); }
+
     private string _errorText = "";
     /// <summary>写失败 / 预校验失败原样消息（红条展示，不关弹窗）。</summary>
     public string ErrorText
@@ -195,6 +216,91 @@ public sealed class NewItemDialogViewModel : ViewModelBase
     public ICommand SubmitCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand AddStepCommand { get; }
+    public ICommand ApplySniffCommand { get; }
+
+    private void ApplyPrefill(NewItemPrefill prefill)
+    {
+        SelectedType = prefill.ItemType;
+        Text = prefill.Text;
+        DueAtText = FormatInput(prefill.DueAt);
+        RemindAtText = FormatInput(prefill.RemindAt);
+        SiteArea = prefill.SiteArea;
+        LinkedNode = prefill.LinkedNode;
+        if (!string.IsNullOrWhiteSpace(prefill.NextAction)) Steps[0].Text = prefill.NextAction;
+    }
+
+    private void ScheduleSniff(string text)
+    {
+        _sniffDebounce?.Cancel();
+        _sniffDebounce?.Dispose();
+        _sniffDebounce = null;
+        HasSniffSuggestion = false;
+        _sniffSuggestion = null;
+        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < 3) return;
+
+        var cts = new CancellationTokenSource();
+        _sniffDebounce = cts;
+        _ = RunSniffAsync(text, cts.Token);
+    }
+
+    private async Task RunSniffAsync(string sourceText, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            var suggestion = await _host.SniffAsync(sourceText, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !string.Equals(sourceText, Text, StringComparison.Ordinal)) return;
+            if (string.IsNullOrWhiteSpace(suggestion.DueAt) &&
+                string.IsNullOrWhiteSpace(suggestion.RemindAt) &&
+                suggestion.LeadDays is null &&
+                !suggestion.SuspectedRecurrence) return;
+
+            _sniffSuggestion = suggestion;
+            SniffSourceLabel = suggestion.Source == "ai" ? "AI 建议" : "规则建议";
+            SniffText = DescribeSniff(suggestion);
+            HasSniffSuggestion = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户继续输入：旧建议自然失效。
+        }
+        catch
+        {
+            // 嗅探是非阻塞建议；失败不打断录入，也不伪装为成功。
+            HasSniffSuggestion = false;
+        }
+    }
+
+    private void ApplySniff()
+    {
+        if (_sniffSuggestion is null) return;
+        if (!string.IsNullOrWhiteSpace(_sniffSuggestion.DueAt))
+            DueAtText = FormatInput(_sniffSuggestion.DueAt);
+        if (!string.IsNullOrWhiteSpace(_sniffSuggestion.RemindAt))
+            RemindAtText = FormatInput(_sniffSuggestion.RemindAt);
+        HasSniffSuggestion = false;
+    }
+
+    private static string DescribeSniff(AiSniffSuggestion suggestion)
+    {
+        var parts = new List<string>();
+        if (TimeText.Parse(suggestion.DueAt) is { } due)
+        {
+            var day = DateOnly.FromDateTime(due.DateTime);
+            parts.Add($"周{TimeText.Weekday(day)} {due:HH:mm} 截止");
+        }
+        if (suggestion.LeadDays is { } lead)
+            parts.Add($"提前 {lead} 天提醒");
+        else if (TimeText.Parse(suggestion.RemindAt) is { } remind)
+            parts.Add($"{remind:M月d日 HH:mm} 提醒");
+        if (suggestion.SuspectedRecurrence && !string.IsNullOrWhiteSpace(suggestion.RecurrenceRule))
+            parts.Add($"疑似{RecurrenceViewModel.DescribeRule(suggestion.RecurrenceRule)}");
+        return "识别到：" + string.Join(" · ", parts);
+    }
+
+    private static string FormatInput(string? raw) => TimeText.Parse(raw) is { } value
+        ? value.ToString("yyyy-MM-dd HH:mm")
+        : "";
 
     /// <summary>创建提交：成功 toast + 全量刷新 + 关弹窗；失败红条原样显示。</summary>
     public async Task<bool> SubmitAsync()
@@ -280,4 +386,11 @@ public sealed class NewItemDialogViewModel : ViewModelBase
         "note" => "随手记",
         _ => "问题",
     };
+
+    public void Dispose()
+    {
+        _sniffDebounce?.Cancel();
+        _sniffDebounce?.Dispose();
+        _sniffDebounce = null;
+    }
 }

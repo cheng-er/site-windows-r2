@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         // 验收截图参数：--width / --height / --page（见 AppEnvironment）
         if (AppEnvironment.WindowWidth is { } w) Width = w;
         if (AppEnvironment.WindowHeight is { } h) Height = h;
+        if (AppEnvironment.MaximizeWindow) WindowState = WindowState.Maximized;
 
         Loaded += async (_, _) =>
         {

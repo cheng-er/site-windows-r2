@@ -1,5 +1,6 @@
 using SiteWindows.Core.Contracts;
 using SiteWindows.App.ViewModels;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Services;
 
@@ -26,4 +27,34 @@ public interface IWriteHost
 
     /// <summary>写成功右下角轻提示回执（01 U10 通用底线）。</summary>
     void ShowToast(string message);
+
+    /// <summary>当前 AI 配置是否完整；仅状态，不暴露密钥或客户端实例。</summary>
+    bool IsAiConfigured { get; }
+
+    /// <summary>以下 W4 能力均为只读建议，调用本身不得写事项库。</summary>
+    Task<AiPrefillSuggestion> PrefillAsync(string text, CancellationToken cancellationToken = default);
+    Task<AiSniffSuggestion> SniffAsync(string text, CancellationToken cancellationToken = default);
+    Task<AiReviewSuggestion> ReviewAsync(string summary, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AiRecurrenceSuggestion>> SuggestRecurrenceAsync(
+        IReadOnlyList<RecentTaskSummary> recentTasks,
+        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ObligationSuggestion>> ScanObligationsAsync(
+        IReadOnlyList<DailyTextInput> texts,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>打开仅预填、不自动提交的新建弹窗。</summary>
+    void OpenNewItem(NewItemPrefill? prefill = null);
+
+    bool AreObligationsIgnoredToday { get; }
+    void IgnoreObligationsToday();
 }
+
+/// <summary>工作台疑似待办采纳后的新建弹窗预填值；落库仍由用户点击“创建”。</summary>
+public sealed record NewItemPrefill(
+    string Text,
+    string ItemType = "task",
+    string DueAt = "",
+    string RemindAt = "",
+    string SiteArea = "",
+    string LinkedNode = "",
+    string NextAction = "");

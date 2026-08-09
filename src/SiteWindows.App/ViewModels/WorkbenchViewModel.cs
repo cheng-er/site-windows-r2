@@ -7,7 +7,7 @@ using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
 
-/// <summary>置顶提醒栏条目：打开（卷宗）/推迟/完成（后两者 F3 前占位）。</summary>
+/// <summary>置顶提醒栏条目：打开（卷宗）/推迟/完成。</summary>
 public sealed class ReminderItemViewModel
 {
     public required ItemCardViewModel Card { get; init; }
@@ -39,18 +39,52 @@ public sealed class StatCellViewModel
     public bool IsCrit { get; init; }
 }
 
-/// <summary>待补全队列条目（F6 工位；AI 预填 W4 接入前显示规则版建议或「—」）。</summary>
-public sealed class CompletionItemViewModel
+/// <summary>待补全队列条目：显示 AI / 规则建议，确认入账前不写库。</summary>
+public sealed class CompletionItemViewModel : ViewModelBase
 {
+    private static readonly string[] AllowedCategories = ["安全", "质量", "进度", "协调"];
     public required ItemCardViewModel Card { get; init; }
     public required string Title { get; init; }
     public required string TypeLabel { get; init; }
     /// <summary>缺失字段中文名列表，如「缺：分类、部位、下一步」。</summary>
     public required string MissingText { get; init; }
     /// <summary>规则版建议，如「分类 → 安全（默认）」；无规则可给时「—」。</summary>
-    public required string SuggestText { get; init; }
+    private string _suggestText = "—";
+    public string SuggestText { get => _suggestText; init => _suggestText = value; }
+    private string _suggestionSourceLabel = "规则建议";
+    public string SuggestionSourceLabel
+    {
+        get => _suggestionSourceLabel;
+        private set => Set(ref _suggestionSourceLabel, value);
+    }
+    public AiPrefillSuggestion? Suggestion { get; private set; }
     public ICommand? OpenCommand { get; set; }
     public ICommand? ConfirmCommand { get; set; }
+
+    public void ApplySuggestion(AiPrefillSuggestion suggestion)
+    {
+        var model = Card.Model;
+        var values = new List<string>();
+        if (model.ItemType == "issue" && string.IsNullOrWhiteSpace(model.Category) &&
+            AllowedCategories.Contains(suggestion.Category, StringComparer.Ordinal))
+            values.Add($"分类 → {suggestion.Category}");
+        if (string.IsNullOrWhiteSpace(model.SiteArea) && !string.IsNullOrWhiteSpace(suggestion.SiteArea))
+            values.Add($"部位 → {suggestion.SiteArea}");
+        if (string.IsNullOrWhiteSpace(model.LinkedNode) && !string.IsNullOrWhiteSpace(suggestion.LinkedNode))
+            values.Add($"节点 → {suggestion.LinkedNode}");
+        if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false) &&
+            !string.IsNullOrWhiteSpace(suggestion.NextAction))
+            values.Add($"下一步 → {suggestion.NextAction}");
+        if (model.ItemType == "task" && string.IsNullOrWhiteSpace(model.DueAt) && TimeText.Parse(suggestion.DueAt) is { } due)
+            values.Add($"截止 → {due:MM-dd HH:mm}");
+        if (string.IsNullOrWhiteSpace(model.RemindAt) && TimeText.Parse(suggestion.RemindAt) is { } remind)
+            values.Add($"提醒 → {remind:MM-dd HH:mm}");
+        if (values.Count == 0) return;
+        Suggestion = suggestion;
+        SuggestionSourceLabel = suggestion.Source == "ai" ? "AI 建议" : "规则建议";
+        _suggestText = string.Join("；", values);
+        Raise(nameof(SuggestText));
+    }
 }
 
 /// <summary>条形行（C2 .bar）：标签 + 轨道填充 + 右侧计数；Fraction ∈ [0,1]。</summary>
@@ -89,11 +123,16 @@ public sealed class WorkbenchViewModel : ViewModelBase
 
     private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly HashSet<string> _handledObligationIds = [];
+    private ObligationSuggestion? _obligationSuggestion;
 
     public WorkbenchViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
     {
         _host = host;
         _openDossier = openDossier;
+        AcceptObligationCommand = new RelayCommand(async _ => await AcceptObligationAsync());
+        IgnoreObligationCommand = new RelayCommand(_ => IgnoreObligations());
     }
 
     // ══ ① 置顶提醒栏 ══
@@ -147,6 +186,25 @@ public sealed class WorkbenchViewModel : ViewModelBase
         get => _queueCountText;
         private set => Set(ref _queueCountText, value);
     }
+
+    private bool _hasObligationSuggestion;
+    public bool HasObligationSuggestion
+    {
+        get => _hasObligationSuggestion;
+        private set => Set(ref _hasObligationSuggestion, value);
+    }
+
+    private string _obligationSourceLabel = "AI 识别的疑似待办";
+    public string ObligationSourceLabel
+    {
+        get => _obligationSourceLabel;
+        private set => Set(ref _obligationSourceLabel, value);
+    }
+
+    private string _obligationText = "";
+    public string ObligationText { get => _obligationText; private set => Set(ref _obligationText, value); }
+    public ICommand AcceptObligationCommand { get; }
+    public ICommand IgnoreObligationCommand { get; }
 
     // ══ ④ 底部三卡 ══
     public ObservableCollection<BarRowViewModel> IssueDistRows { get; } = [];
@@ -215,22 +273,130 @@ public sealed class WorkbenchViewModel : ViewModelBase
     private ICommand? _confirmCommand;
     public ICommand ConfirmCommand => _confirmCommand ??= new RelayCommand(p =>
     {
-        if (p is CompletionItemViewModel c) CompleteItemDialog.Show(_host, c.Card);
+        if (p is CompletionItemViewModel c) CompleteItemDialog.Show(_host, c.Card, c.Suggestion);
     });
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public async Task LoadAsync(
+        CancellationToken cancellationToken = default,
+        bool includeSuggestions = true)
     {
+        await _loadGate.WaitAsync(cancellationToken);
         ErrorText = "";
         try
         {
             var items = await _host.Query.GetAllAsync(cancellationToken);
             var nodes = await _host.Query.GetProgressNodesAsync(cancellationToken);
             Build(items, nodes);
+            if (includeSuggestions)
+                await LoadPrefillSuggestionsAsync(cancellationToken);
         }
         catch (Exception ex)
         {
             ErrorText = $"工作台数据读取失败：{ex.Message}";
         }
+        finally
+        {
+            _loadGate.Release();
+        }
+    }
+
+    public async Task LoadPrefillSuggestionsAsync(CancellationToken cancellationToken)
+    {
+        if (CompletionQueue.Count == 0) return;
+        using var concurrency = new SemaphoreSlim(3, 3);
+        var tasks = CompletionQueue.Select(async row =>
+        {
+            await concurrency.WaitAsync(cancellationToken);
+            try
+            {
+                var suggestion = await _host.PrefillAsync(row.Card.Text, cancellationToken);
+                row.ApplySuggestion(suggestion);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // 单条 AI 建议失败保留原规则建议，不影响队列与写路径。
+            }
+            finally
+            {
+                concurrency.Release();
+            }
+        });
+        await Task.WhenAll(tasks);
+    }
+
+    public async Task LoadObligationSuggestionsAsync(CancellationToken cancellationToken)
+    {
+        if (_host.AreObligationsIgnoredToday)
+        {
+            HasObligationSuggestion = false;
+            return;
+        }
+        try
+        {
+            var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
+            var texts = (await _host.Query.GetAllAsync(cancellationToken))
+                .Where(item => TimeText.DayOf(item.CreatedAt) == today && !string.IsNullOrWhiteSpace(item.Text))
+                .Select(item => new DailyTextInput(item.Id, item.Text))
+                .ToList();
+            if (texts.Count == 0)
+            {
+                HasObligationSuggestion = false;
+                return;
+            }
+
+            var suggestions = await _host.ScanObligationsAsync(texts, cancellationToken);
+            _obligationSuggestion = suggestions.FirstOrDefault(s => !_handledObligationIds.Contains(s.TextId));
+            if (_obligationSuggestion is null)
+            {
+                HasObligationSuggestion = false;
+                return;
+            }
+            ObligationSourceLabel = _obligationSuggestion.Source == "ai"
+                ? "AI 识别的疑似待办"
+                : "规则识别的疑似待办";
+            ObligationText = $"{_obligationSuggestion.Label} · {FirstLine(_obligationSuggestion.Text)}";
+            HasObligationSuggestion = true;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"疑似待办扫描暂不可用：{ex.Message}";
+            HasObligationSuggestion = false;
+        }
+    }
+
+    private async Task AcceptObligationAsync()
+    {
+        var suggestion = _obligationSuggestion;
+        if (suggestion is null) return;
+        AiPrefillSuggestion? prefill = null;
+        try
+        {
+            prefill = await _host.PrefillAsync(suggestion.Text);
+        }
+        catch
+        {
+            // 仍可把原文送入未提交的新建弹窗。
+        }
+        _handledObligationIds.Add(suggestion.TextId);
+        HasObligationSuggestion = false;
+        _host.OpenNewItem(new NewItemPrefill(
+            suggestion.Text,
+            "task",
+            prefill?.DueAt ?? "",
+            prefill?.RemindAt ?? "",
+            prefill?.SiteArea ?? "",
+            prefill?.LinkedNode ?? "",
+            prefill?.NextAction ?? ""));
+    }
+
+    private void IgnoreObligations()
+    {
+        _host.IgnoreObligationsToday();
+        HasObligationSuggestion = false;
     }
 
     private void Build(IReadOnlyList<SiteItem> items, IReadOnlyList<ProgressNode> nodes)

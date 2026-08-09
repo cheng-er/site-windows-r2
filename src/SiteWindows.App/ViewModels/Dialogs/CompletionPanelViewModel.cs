@@ -13,11 +13,16 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// </summary>
 public sealed class CompletionPanelViewModel : ViewModelBase
 {
+    private static readonly string[] AllowedCategories = ["安全", "质量", "进度", "协调"];
     private readonly IWriteHost _host;
     private readonly ItemCardViewModel _card;
     private readonly Action<bool>? _dismiss;
 
-    public CompletionPanelViewModel(IWriteHost host, ItemCardViewModel card, Action<bool>? dismiss = null)
+    public CompletionPanelViewModel(
+        IWriteHost host,
+        ItemCardViewModel card,
+        Action<bool>? dismiss = null,
+        AiPrefillSuggestion? suggestion = null)
     {
         _host = host;
         _card = card;
@@ -29,16 +34,21 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         Subtitle = DialogText.FirstLine(model.Text);
 
         // 预填（05 界面规格）：分类空则默认「安全」；时间转录入格式 yyyy-MM-dd HH:mm
-        _selectedCategory = string.IsNullOrWhiteSpace(model.Category) ? "安全" : model.Category;
-        _siteArea = model.SiteArea;
-        _dueAtText = FormatInput(model.DueAt);
-        _remindAtText = FormatInput(model.RemindAt);
-        _linkedNode = model.LinkedNode;
+        _selectedCategory = IsIssue && string.IsNullOrWhiteSpace(model.Category)
+            ? NormalizeSuggestedCategory(suggestion?.Category)
+            : model.Category;
+        _siteArea = FirstNotBlank(model.SiteArea, suggestion?.SiteArea);
+        _dueAtText = FormatInput(FirstNotBlank(model.DueAt, IsTask ? suggestion?.DueAt : null));
+        _remindAtText = FormatInput(FirstNotBlank(model.RemindAt, suggestion?.RemindAt));
+        _linkedNode = FirstNotBlank(model.LinkedNode, suggestion?.LinkedNode);
 
         // CR-009：已有分条完整带回并保留完成态；旧单条则以一行编辑器呈现。
         foreach (var step in NextStepList.Parse(model.NextSteps))
             Steps.Add(NewStep(step.Text, step.Done, step.DoneAt));
-        if (Steps.Count == 0) Steps.Add(NewStep(model.NextAction));
+        if (Steps.Count == 0) Steps.Add(NewStep(FirstNotBlank(model.NextAction, suggestion?.NextAction)));
+
+        HasSuggestion = suggestion is not null && HasSuggestionValue(model, suggestion);
+        SuggestionSourceLabel = suggestion?.Source == "ai" ? "AI 建议" : "规则建议";
 
         MissingText = ComputeMissing(model);
 
@@ -54,7 +64,7 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         AddStepCommand = new RelayCommand(_ => Steps.Add(NewStep()));
     }
 
-    public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
+    public IReadOnlyList<string> Categories { get; } = AllowedCategories;
 
     public bool IsIssue { get; }
     public bool IsTask { get; }
@@ -64,6 +74,9 @@ public sealed class CompletionPanelViewModel : ViewModelBase
 
     /// <summary>缺失字段中文名（按模型原值一次性计算，如「缺：截止、下一步动作」；无缺失为空串）。</summary>
     public string MissingText { get; }
+
+    public bool HasSuggestion { get; }
+    public string SuggestionSourceLabel { get; }
 
     private string _selectedCategory;
     public string SelectedCategory
@@ -225,6 +238,21 @@ public sealed class CompletionPanelViewModel : ViewModelBase
     /// <summary>库内 ISO → 录入框格式（yyyy-MM-dd HH:mm）；无法解析按无值处理。</summary>
     private static string FormatInput(string? iso) =>
         TimeText.Parse(iso) is { } dto ? dto.ToString("yyyy-MM-dd HH:mm") : "";
+
+    private static string FirstNotBlank(string? first, string? second) =>
+        !string.IsNullOrWhiteSpace(first) ? first : second ?? "";
+
+    private static string NormalizeSuggestedCategory(string? category) =>
+        AllowedCategories.Contains(category, StringComparer.Ordinal) ? category! : "安全";
+
+    private static bool HasSuggestionValue(SiteItem model, AiPrefillSuggestion suggestion) =>
+        (model.ItemType == "issue" && string.IsNullOrWhiteSpace(model.Category) &&
+         AllowedCategories.Contains(suggestion.Category, StringComparer.Ordinal)) ||
+        (string.IsNullOrWhiteSpace(model.SiteArea) && !string.IsNullOrWhiteSpace(suggestion.SiteArea)) ||
+        (string.IsNullOrWhiteSpace(model.LinkedNode) && !string.IsNullOrWhiteSpace(suggestion.LinkedNode)) ||
+        (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false) && !string.IsNullOrWhiteSpace(suggestion.NextAction)) ||
+        (model.ItemType == "task" && string.IsNullOrWhiteSpace(model.DueAt) && !string.IsNullOrWhiteSpace(suggestion.DueAt)) ||
+        (string.IsNullOrWhiteSpace(model.RemindAt) && !string.IsNullOrWhiteSpace(suggestion.RemindAt));
 
     private string ComputeMissing(SiteItem model)
     {

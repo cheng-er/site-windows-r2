@@ -22,6 +22,7 @@ public sealed class AppSettingsService
     public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppKeyPath = @"Software\SiteWindows";
     private static string SyncKeyPath => $@"{AppKeyPath}\SyncSources\{AppEnvironment.SyncSourceToken}";
+    private static string DataSourceKeyPath => $@"{AppKeyPath}\DataSources\{AppEnvironment.DataSourceToken}";
 
     public bool ExitOnClose
     {
@@ -71,6 +72,24 @@ public sealed class AppSettingsService
         {
             key.DeleteValue(RunValueName, throwOnMissingValue: false);
         }
+    }
+
+    public bool AreObligationsIgnored(DateOnly day)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(DataSourceKeyPath, writable: false);
+        return string.Equals(
+            key?.GetValue("IgnoredObligationDay") as string,
+            day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+    }
+
+    public void IgnoreObligations(DateOnly day)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(DataSourceKeyPath, writable: true);
+        key.SetValue(
+            "IgnoredObligationDay",
+            day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            RegistryValueKind.String);
     }
 
     public StoredSyncState LoadSyncState()

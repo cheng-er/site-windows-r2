@@ -12,16 +12,19 @@ public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly MainViewModel _host;
     private readonly AppSettingsService _settings;
+    private readonly AiConfigService _aiConfig;
 
     public SettingsViewModel(MainViewModel host, AppSettingsService settings)
     {
         _host = host;
         _settings = settings;
+        _aiConfig = new AiConfigService(AppEnvironment.SyncConfigPath);
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
         SyncConfigurationText = DescribeSyncConfiguration();
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
+        LoadAiConfiguration();
     }
 
     private string _syncStateText = "同步未启动";
@@ -115,6 +118,117 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public ICommand SyncNowCommand { get; }
     public ICommand BackupNowCommand { get; }
+
+    private string _aiBaseUrl = "";
+    public string AiBaseUrl { get => _aiBaseUrl; set => Set(ref _aiBaseUrl, value); }
+
+    private string _aiModel = "";
+    public string AiModel { get => _aiModel; set => Set(ref _aiModel, value); }
+
+    /// <summary>仅承载本次重填值；加载配置时永不赋入已存密钥。</summary>
+    public string AiKeyInput { get; set; } = "";
+
+    private bool _hasStoredAiKey;
+    public bool HasStoredAiKey
+    {
+        get => _hasStoredAiKey;
+        private set
+        {
+            if (Set(ref _hasStoredAiKey, value)) Raise(nameof(AiKeyPlaceholder));
+        }
+    }
+
+    public string AiKeyPlaceholder => HasStoredAiKey ? "已配置" : "未配置";
+
+    private string _aiStateText = "AI 未配置，将使用本地规则建议";
+    public string AiStateText { get => _aiStateText; private set => Set(ref _aiStateText, value); }
+
+    private bool _isAiBusy;
+    public bool IsAiBusy
+    {
+        get => _isAiBusy;
+        private set
+        {
+            if (Set(ref _isAiBusy, value)) Raise(nameof(IsAiIdle));
+        }
+    }
+    public bool IsAiIdle => !IsAiBusy;
+
+    public async Task<bool> SaveAiAsync(bool showToast = true)
+    {
+        if (IsAiBusy) return false;
+        IsAiBusy = true;
+        try
+        {
+            var saved = _aiConfig.Save(AiBaseUrl, AiModel, AiKeyInput);
+            AiKeyInput = "";
+            HasStoredAiKey = saved.HasStoredKey;
+            await _host.ReloadAiClientAsync();
+            AiStateText = saved.IsEnabled ? "AI 已配置" : "配置未完整，将使用本地规则建议";
+            if (showToast) _host.ShowToast("AI 配置已保存");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AiKeyInput = "";
+            AiStateText = $"AI 配置保存失败：{SafeAiMessage(ex)}";
+            return false;
+        }
+        finally
+        {
+            IsAiBusy = false;
+        }
+    }
+
+    public async Task TestAiAsync()
+    {
+        if (!await SaveAiAsync(showToast: false))
+        {
+            _host.ShowToast("AI 配置保存失败");
+            return;
+        }
+
+        IsAiBusy = true;
+        try
+        {
+            var connected = await _host.TestAiAsync();
+            AiStateText = connected ? "测试成功 · AI 服务可用" : "未配置 AI，将使用本地规则建议";
+            _host.ShowToast(connected ? "AI 连通测试成功" : "AI 未配置，已使用规则降级");
+        }
+        catch (Exception ex)
+        {
+            AiStateText = $"测试失败：{SafeAiMessage(ex)}";
+            _host.ShowToast("AI 连通测试失败");
+        }
+        finally
+        {
+            IsAiBusy = false;
+        }
+    }
+
+    private void LoadAiConfiguration()
+    {
+        try
+        {
+            var stored = _aiConfig.Load();
+            AiBaseUrl = stored.BaseUrl;
+            AiModel = stored.Model;
+            HasStoredAiKey = stored.HasStoredKey;
+            AiStateText = stored.IsEnabled ? "AI 已配置" : "AI 未配置，将使用本地规则建议";
+        }
+        catch (Exception ex)
+        {
+            AiStateText = $"AI 配置读取失败：{SafeAiMessage(ex)}";
+        }
+    }
+
+    private static string SafeAiMessage(Exception ex) => ex switch
+    {
+        JsonException => "config.json 格式无效",
+        UnauthorizedAccessException => "无权访问 config.json",
+        IOException => "config.json 暂时无法写入",
+        _ => ex.Message,
+    };
 
     public void ApplySyncStatus(SyncStatusSnapshot snapshot)
     {

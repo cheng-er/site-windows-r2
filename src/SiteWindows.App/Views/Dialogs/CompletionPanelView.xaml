@@ -4,6 +4,11 @@
              xmlns:dialogs="clr-namespace:SiteWindows.App.Views.Dialogs">
     <!-- 补全面板（F3）：「确认入账」弹窗与卷宗抽屉共用，字段行与按钮全部自带 -->
     <StackPanel>
+        <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10"
+                Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding SuggestionSourceLabel}" Foreground="{StaticResource Ink3Brush}" FontWeight="SemiBold"/>
+        </Border>
         <!-- 分类（仅问题） -->
         <Grid Visibility="{Binding IsIssue, Converter={StaticResource BoolToVisibility}}">
             <Grid.ColumnDefinitions>

@@ -81,19 +81,38 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         return b;
     }
 
+    private static TaskCompletionSource CompletedSignal()
+    {
+        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        signal.SetResult();
+        return signal;
+    }
+
     private readonly Dictionary<string, object> _pages;
     private readonly Dictionary<string, NavItemViewModel> _navByKey;
     private readonly DispatcherTimer _toastTimer;
     private readonly DispatcherTimer _reminderTimer;
     private readonly SemaphoreSlim _reminderGate = new(1, 1);
     private readonly SemaphoreSlim _backupGate = new(1, 1);
+    private readonly SemaphoreSlim _settlementGate = new(1, 1);
+    private readonly SemaphoreSlim _aiGate = new(1, 1);
+    private readonly SemaphoreSlim _aiSurfaceGate = new(1, 1);
+    private readonly CancellationTokenSource _aiLifetime = new();
     private readonly AppSettingsService _appSettings = new();
     private IQueryService? _query;
     private IItemWriter? _writer;
     private IReminderService? _reminder;
     private IMaintenanceService? _maintenance;
+    private IRecurrenceService? _recurrenceService;
+    private IAiClient? _aiClient;
+    private readonly List<IAiClient> _retiredAiClients = [];
+    private int _activeAiOperations;
+    private TaskCompletionSource _aiIdle = CompletedSignal();
+    private volatile bool _isAiConfigured;
     private SyncCoordinator? _sync;
+    private bool _syncWasRunning;
     private DateOnly? _lastBackupDay;
+    private DateOnly? _lastSettlementDay;
     private volatile bool _isStopping;
     private Task? _stopDesktopServicesTask;
 
@@ -117,7 +136,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _pages = new Dictionary<string, object>
         {
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
-            ["recurrence"] = new PlaceholderPageViewModel { Title = "周期规则", MilestoneNote = "F3 交付（规则列表 / 新建表单 / AI 建议条）" },
+            ["recurrence"] = new PlaceholderPageViewModel { Title = "周期规则", MilestoneNote = "数据库就绪后加载规则列表 / 新建表单 / AI 建议条" },
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
         };
 
@@ -132,13 +151,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             IsToastVisible = false;
         };
 
-        NewItemCommand = new RelayCommand(_ =>
-        {
-            if (_writer is null)
-                PlaceholderWindow.Show("新建事项", "数据库尚未就绪，暂不能录入。");
-            else
-                NewItemDialog.Show(this);
-        });
+        NewItemCommand = new RelayCommand(_ => OpenNewItem());
         SyncNowCommand = new RelayCommand(async _ => await SyncNowAsync());
         CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
 
@@ -172,6 +185,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public WorkbenchViewModel? Workbench { get; private set; }
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
+    public RecurrenceViewModel? Recurrence { get; private set; }
     public DossierViewModel Dossier { get; }
     public SettingsViewModel Settings { get; }
 
@@ -281,15 +295,126 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     IItemWriter IWriteHost.Writer => _writer
         ?? throw new InvalidOperationException("数据库尚未就绪，暂不能写入。");
 
+    bool IWriteHost.IsAiConfigured => _isAiConfigured;
+    bool IWriteHost.AreObligationsIgnoredToday =>
+        _appSettings.AreObligationsIgnored(DateOnly.FromDateTime(TimeText.SiteNow().DateTime));
+
     void IWriteHost.ShowToast(string message) => ShowToast(message);
 
-    private void ShowToast(string message)
+    Task<AiPrefillSuggestion> IWriteHost.PrefillAsync(string text, CancellationToken cancellationToken) =>
+        WithAiClientAsync((client, token) => client.PrefillAsync(text, token), cancellationToken);
+
+    Task<AiSniffSuggestion> IWriteHost.SniffAsync(string text, CancellationToken cancellationToken) =>
+        WithAiClientAsync((client, token) => client.SniffAsync(text, token), cancellationToken);
+
+    Task<AiReviewSuggestion> IWriteHost.ReviewAsync(string summary, CancellationToken cancellationToken) =>
+        WithAiClientAsync((client, token) => client.ReviewAsync(summary, token), cancellationToken);
+
+    Task<IReadOnlyList<AiRecurrenceSuggestion>> IWriteHost.SuggestRecurrenceAsync(
+        IReadOnlyList<RecentTaskSummary> recentTasks,
+        CancellationToken cancellationToken) =>
+        WithAiClientAsync((client, token) => client.SuggestRecurrenceAsync(recentTasks, token), cancellationToken);
+
+    Task<IReadOnlyList<ObligationSuggestion>> IWriteHost.ScanObligationsAsync(
+        IReadOnlyList<DailyTextInput> texts,
+        CancellationToken cancellationToken) =>
+        WithAiClientAsync((client, token) => client.ScanObligationsAsync(texts, token), cancellationToken);
+
+    void IWriteHost.OpenNewItem(NewItemPrefill? prefill) => OpenNewItem(prefill);
+    void IWriteHost.IgnoreObligationsToday() =>
+        _appSettings.IgnoreObligations(DateOnly.FromDateTime(TimeText.SiteNow().DateTime));
+
+    public void OpenNewItem(NewItemPrefill? prefill = null)
+    {
+        if (_writer is null)
+        {
+            PlaceholderWindow.Show("新建事项", "数据库尚未就绪，暂不能录入。");
+            return;
+        }
+        NewItemDialog.Show(this, prefill?.ItemType, prefill);
+    }
+
+    public void ShowToast(string message)
     {
         ToastText = message;
         IsToastVisible = true;
         _toastTimer.Stop();
         _toastTimer.Start();
     }
+
+    private async Task<T> WithAiClientAsync<T>(
+        Func<IAiClient, CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken)
+    {
+        if (_isStopping) throw new OperationCanceledException("应用正在退出。", cancellationToken);
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _aiLifetime.Token);
+        var effectiveToken = linkedCancellation.Token;
+        IAiClient client;
+        await _aiGate.WaitAsync(effectiveToken);
+        try
+        {
+            if (_isStopping) throw new OperationCanceledException("应用正在退出。", effectiveToken);
+            if (_aiClient is null) ReloadAiClientCore();
+            client = _aiClient!;
+            if (_activeAiOperations++ == 0)
+                _aiIdle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        finally
+        {
+            _aiGate.Release();
+        }
+        try
+        {
+            return await action(client, effectiveToken);
+        }
+        finally
+        {
+            await _aiGate.WaitAsync(CancellationToken.None);
+            try
+            {
+                if (--_activeAiOperations == 0) _aiIdle.TrySetResult();
+            }
+            finally
+            {
+                _aiGate.Release();
+            }
+        }
+    }
+
+    private void ReloadAiClientCore()
+    {
+        var replacement = new SiteWindowsCoreFactory().CreateAiClientFromConfig(AppEnvironment.SyncConfigPath);
+        var previous = _aiClient;
+        _aiClient = replacement;
+        _isAiConfigured = replacement.IsConfigured;
+        if (previous is not null) _retiredAiClients.Add(previous);
+    }
+
+    public async Task ReloadAiClientAsync(CancellationToken cancellationToken = default)
+    {
+        var refreshSurfaces = false;
+        await _aiGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_isStopping) throw new OperationCanceledException("应用正在退出。", cancellationToken);
+            ReloadAiClientCore();
+            refreshSurfaces = Recurrence is not null;
+        }
+        finally
+        {
+            _aiGate.Release();
+        }
+        if (refreshSurfaces)
+            _ = RefreshAiSurfacesAsync(
+                CancellationToken.None,
+                waitForTurn: true,
+                resetRecurrence: true);
+    }
+
+    public async Task<bool> TestAiAsync(CancellationToken cancellationToken = default) =>
+        await WithAiClientAsync((client, token) => client.TestAsync(token), cancellationToken);
 
     public void ReportDesktopActionRejected(string message)
     {
@@ -309,12 +434,14 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         try
         {
             await LoadCountsAsync(CancellationToken.None);
-            if (Workbench is not null) await Workbench.LoadAsync(CancellationToken.None);
+            if (Workbench is not null) await Workbench.LoadAsync(CancellationToken.None, includeSuggestions: false);
             if (Stream is not null) await Stream.LoadAsync(CancellationToken.None);
             if (Calendar is not null) await Calendar.ReloadAsync();
-            if (Issues is not null) await Issues.LoadAsync(CancellationToken.None);
+            if (Issues is not null) await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
+            if (Recurrence is not null) await Recurrence.LoadAsync(CancellationToken.None, includeSuggestion: false);
             if (includeTodo && Todo is not null) await Todo.LoadAsync(CancellationToken.None);
             if (IsDrawerOpen && Dossier.HasItem) await Dossier.ReloadAsync(_query);
+            _ = RefreshAiSurfacesAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -341,6 +468,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
             CalendarViewModel => "日历",
+            RecurrenceViewModel => "周期规则",
             SettingsViewModel => "设置与同步",
             _ => "",
         };
@@ -400,32 +528,67 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _writer = factory.OpenWriter(AppEnvironment.DatabasePath);
             _reminder = factory.OpenReminderService(AppEnvironment.DatabasePath);
             _maintenance = factory.OpenMaintenanceService(AppEnvironment.DatabasePath);
+            _recurrenceService = factory.OpenRecurrenceService(AppEnvironment.DatabasePath);
+            try
+            {
+                await ReloadAiClientAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isStopping)
+            {
+                throw;
+            }
+            catch
+            {
+                // AI 配置损坏不能阻断本地数据库与桌面常驻能力；
+                // 用一个保证不存在的配置路径取得 Core 的未配置客户端，让各页展示降级文案。
+                await _aiGate.WaitAsync(cancellationToken);
+                try
+                {
+                    if (!_isStopping && _aiClient is null)
+                    {
+                        var disabledConfig = Path.Combine(
+                            Path.GetTempPath(),
+                            "SiteWindows.App",
+                            $".ai-disabled-{Guid.NewGuid():N}.json");
+                        _aiClient = factory.CreateAiClientFromConfig(disabledConfig);
+                        _isAiConfigured = false;
+                    }
+                }
+                finally
+                {
+                    _aiGate.Release();
+                }
+            }
             Dossier.Host = this;
 
             Stream = new TimeStreamViewModel(this, OpenDossier);
             Calendar = new CalendarViewModel(_query, OpenDossier);
             Workbench = new WorkbenchViewModel(this, OpenDossier);
             Todo = new TodoViewModel(this, OpenDossier);
-            Issues = new IssuesViewModel(_query, OpenDossier);
+            Issues = new IssuesViewModel(this, OpenDossier);
+            Recurrence = new RecurrenceViewModel(this, _recurrenceService);
             _pages["stream"] = Stream;
             _pages["calendar"] = Calendar;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
+            _pages["recurrence"] = Recurrence;
             Raise(nameof(Stream));
             Raise(nameof(Calendar));
             Raise(nameof(Workbench));
             Raise(nameof(Todo));
             Raise(nameof(Issues));
+            Raise(nameof(Recurrence));
 
             await LoadCountsAsync(cancellationToken);
             await Stream.LoadAsync(cancellationToken);
             await Calendar.InitializeAsync(cancellationToken);
-            await Workbench.LoadAsync(cancellationToken);
+            await Workbench.LoadAsync(cancellationToken, includeSuggestions: false);
             await Todo.LoadAsync(cancellationToken);
-            await Issues.LoadAsync(cancellationToken);
+            await Issues.LoadAsync(cancellationToken, includeAiReview: false);
+            await Recurrence.LoadAsync(cancellationToken, includeSuggestion: false);
 
-            await RunBackupAsync(cancellationToken, force: false);
+            await EnsureDailyOperationsAsync(cancellationToken);
             if (!_isStopping)
             {
                 ConfigureSync(factory);
@@ -434,8 +597,22 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                     await ScanRemindersAsync();
             }
 
+            // 验收钩子必须放在启动扫描之后，模拟的是“应用已跨过午夜”的稳定状态；
+            // 否则启动提醒扫描会立刻消耗这次跨日门禁，无法验证后续首次操作。
+            if (!_isStopping && AppEnvironment.SimulateCrossDayOperation)
+            {
+                var yesterday = DateOnly.FromDateTime(TimeText.SiteNow().DateTime).AddDays(-1);
+                _lastBackupDay = yesterday;
+                _lastSettlementDay = yesterday;
+                DatabaseError = "验收副本：已模拟跨日，下一次窗口操作将先备份并结算周期规则。";
+            }
+
             // 验收辅助：--search 预设时间流搜索词
             if (AppEnvironment.InitialSearch is { } search) Stream.SearchText = search;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isStopping)
+        {
+            // 窗口退出期间的初始化取消不伪装成数据库故障。
         }
         catch (Exception ex)
         {
@@ -444,6 +621,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             SyncStatusText = "库打开失败";
         }
 
+        if (_isStopping) return;
         SelectPage(AppEnvironment.InitialPage ?? "workbench");
 
         // F3 双轨防撞：旧版 Python 平台（默认 127.0.0.1:8766）在跑则顶栏黄条
@@ -457,6 +635,9 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         // 验收辅助（F3 截图）：--dialog 自动打开指定写弹窗
         if (AppEnvironment.InitialDialog is { } dialog) _ = OpenDialogForCaptureAsync(dialog);
 
+        if (AppEnvironment.DemoObligation && Workbench is not null)
+            _ = Workbench.LoadObligationSuggestionsAsync(CancellationToken.None);
+
         if (AppEnvironment.DemoToastKind is { } toastKind) _ = ShowDemoToastAsync(toastKind);
         CompleteInitialization();
     }
@@ -466,6 +647,41 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         if (IsInitialized) return;
         IsInitialized = true;
         Initialized?.Invoke();
+        _ = RefreshAiSurfacesAsync(CancellationToken.None);
+    }
+
+    private async Task RefreshAiSurfacesAsync(
+        CancellationToken cancellationToken,
+        bool waitForTurn = false,
+        bool resetRecurrence = false)
+    {
+        if (_isStopping) return;
+        if (waitForTurn)
+            await _aiSurfaceGate.WaitAsync(cancellationToken);
+        else if (!_aiSurfaceGate.Wait(0))
+            return;
+        try
+        {
+            if (_isStopping) return;
+            if (resetRecurrence) Recurrence?.ResetSuggestion();
+            var tasks = new List<Task>();
+            if (Workbench is not null) tasks.Add(Workbench.LoadPrefillSuggestionsAsync(cancellationToken));
+            if (Issues is not null) tasks.Add(Issues.RefreshAiReviewAsync(cancellationToken));
+            if (Recurrence is not null) tasks.Add(Recurrence.LoadSuggestionIfNeededAsync(cancellationToken));
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isStopping)
+        {
+            // 退出时取消后台建议，不影响本地页面和写路径。
+        }
+        catch
+        {
+            // 各页面自行保留规则建议/降级文案；后台 AI 失败不能反向阻断主界面。
+        }
+        finally
+        {
+            _aiSurfaceGate.Release();
+        }
     }
 
     private void ConfigureSync(ISiteWindowsCoreFactory factory)
@@ -536,13 +752,20 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
         {
+            var completedThisRun = _syncWasRunning && !snapshot.IsSyncing &&
+                                   snapshot.LastOutcome is SyncAttemptOutcome.Success or SyncAttemptOutcome.Partial;
+            _syncWasRunning = snapshot.IsSyncing;
             ApplySyncSnapshot(snapshot);
-            if (!snapshot.IsSyncing &&
-                snapshot.LastOutcome is SyncAttemptOutcome.Success or SyncAttemptOutcome.Partial)
-            {
-                _ = RefreshCoreAsync(includeTodo: true);
-            }
+            if (completedThisRun)
+                _ = RefreshAfterSyncAsync();
         });
+    }
+
+    private async Task RefreshAfterSyncAsync()
+    {
+        await RefreshCoreAsync(includeTodo: true);
+        if (Workbench is not null)
+            await Workbench.LoadObligationSuggestionsAsync(CancellationToken.None);
     }
 
     private void ApplySyncSnapshot(SyncStatusSnapshot snapshot)
@@ -604,6 +827,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private async Task StopDesktopServicesCoreAsync()
     {
         _isStopping = true;
+        _aiLifetime.Cancel();
         _reminderTimer.Stop();
 
         // 等待已开始的通知落账与备份完整结束；stopping 标志阻止新的后台写入抢到 gate。
@@ -611,12 +835,39 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _reminderGate.Release();
         await _backupGate.WaitAsync();
         _backupGate.Release();
+        await _settlementGate.WaitAsync();
+        _settlementGate.Release();
 
         if (_sync is not null)
         {
             _sync.StatusChanged -= OnSyncStatusChanged;
             await _sync.DisposeAsync();
             _sync = null;
+        }
+
+        await _aiGate.WaitAsync();
+        Task aiIdle;
+        try
+        {
+            aiIdle = _aiIdle.Task;
+        }
+        finally
+        {
+            _aiGate.Release();
+        }
+        await aiIdle;
+        await _aiGate.WaitAsync();
+        try
+        {
+            _aiClient?.Dispose();
+            foreach (var retired in _retiredAiClients) retired.Dispose();
+            _retiredAiClients.Clear();
+            _aiClient = null;
+            _isAiConfigured = false;
+        }
+        finally
+        {
+            _aiGate.Release();
         }
     }
 
@@ -745,12 +996,20 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             FirstLine(card.Text)));
     }
 
-    public async Task EnsureDailyBackupAsync()
+    /// <summary>
+    /// W3/W4 共用的跨日门禁：当天首个入口先检查备份，再结算周期规则。
+    /// 保留旧方法名供同步调度和窗口事件调用，语义已扩展为全部每日操作。
+    /// </summary>
+    public Task EnsureDailyBackupAsync() => EnsureDailyOperationsAsync(CancellationToken.None);
+
+    private async Task EnsureDailyOperationsAsync(CancellationToken cancellationToken)
     {
-        if (_isStopping || _maintenance is null) return;
+        if (_isStopping) return;
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
-        if (_lastBackupDay == today) return;
-        await RunBackupAsync(CancellationToken.None, force: false);
+        if (_lastBackupDay != today)
+            await RunBackupAsync(cancellationToken, force: false);
+        if (_lastSettlementDay != today)
+            await RunSettlementAsync(cancellationToken);
     }
 
     public async Task BackupNowAsync() => await RunBackupAsync(CancellationToken.None, force: true);
@@ -776,6 +1035,36 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         finally
         {
             _backupGate.Release();
+        }
+    }
+
+    private async Task RunSettlementAsync(CancellationToken cancellationToken)
+    {
+        if (_isStopping || _recurrenceService is null) return;
+        await _settlementGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_isStopping) return;
+            var now = TimeText.SiteNow();
+            var today = DateOnly.FromDateTime(now.DateTime);
+            if (_lastSettlementDay == today) return;
+
+            var result = await _recurrenceService.SettleAsync(now, cancellationToken);
+            _lastSettlementDay = today;
+            foreach (var item in result.GeneratedItems)
+                ShowToast($"已生成周期任务：{FirstLine(item.Text)}");
+            if (result.GeneratedCount > 0)
+                await RefreshCoreAsync(includeTodo: true);
+            else if (Recurrence is not null)
+                await Recurrence.LoadAsync(cancellationToken, includeSuggestion: false);
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = $"周期结算失败：{ex.Message}";
+        }
+        finally
+        {
+            _settlementGate.Release();
         }
     }
 
@@ -843,7 +1132,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         switch (dialog)
         {
             case "new":
-                NewItemDialog.Show(this, AppEnvironment.DialogType);
+                NewItemDialog.Show(
+                    this,
+                    AppEnvironment.DialogType,
+                    string.IsNullOrWhiteSpace(AppEnvironment.DialogText)
+                        ? null
+                        : new NewItemPrefill(AppEnvironment.DialogText!, AppEnvironment.DialogType ?? "task"));
                 break;
             case "close":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c1)
@@ -855,7 +1149,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 break;
             case "complete":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c3)
-                    CompleteItemDialog.Show(this, c3);
+                {
+                    var suggestion = await ((IWriteHost)this).PrefillAsync(c3.Text);
+                    CompleteItemDialog.Show(this, c3, suggestion);
+                }
                 break;
             case "postpone":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c4)

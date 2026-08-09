@@ -26,12 +26,15 @@
         <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
             <views:CalendarPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RecurrenceViewModel}">
+            <views:RecurrencePage/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsPage/>
         </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
-        <!-- U10：新建快捷键 Ctrl+M（本阶段弹占位窗） -->
+        <!-- U10：全局新建快捷键 Ctrl+M -->
         <KeyBinding Key="M" Modifiers="Control" Command="{Binding NewItemCommand}"/>
         <KeyBinding Key="Escape" Command="{Binding CloseDrawerCommand}"/>
     </Window.InputBindings>

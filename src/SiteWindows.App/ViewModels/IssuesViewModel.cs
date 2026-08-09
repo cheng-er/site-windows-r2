@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
-using SiteWindows.Core.Contracts;
+using SiteWindows.App.Services;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -67,20 +67,20 @@ public sealed class ClosedIssueRowViewModel
 
 /// <summary>
 /// 问题库（U5）：上半未闭环问题墙四列 + 下半统计面板（全部内存计算，原生形状绘制，
-/// 每图带图例与「切表格」）+ 已闭环档案（可搜索）。AI 判读位 W4 前显示「AI 未接入」。
+/// 每图带图例与「切表格」）+ 已闭环档案（可搜索）+ AI / 规则降级一句判读。
 /// </summary>
 public sealed class IssuesViewModel : ViewModelBase
 {
     private static readonly string[] CategoryOrder = ["安全", "质量", "进度", "协调"];
     private static readonly string[] SeverityOrder = ["一般", "较大", "重大"];
 
-    private readonly IQueryService _query;
+    private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;
     private List<SiteItem> _closedIssues = [];
 
-    public IssuesViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    public IssuesViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
     {
-        _query = query;
+        _host = host;
         _openDossier = openDossier;
     }
 
@@ -95,7 +95,8 @@ public sealed class IssuesViewModel : ViewModelBase
     }
 
     // ══ 下半：统计面板 ══
-    public string AiVerdictText => "AI 未接入 · W4 接入后给出本月问题一句判读";
+    private string _aiVerdictText = "正在生成一句判读…";
+    public string AiVerdictText { get => _aiVerdictText; private set => Set(ref _aiVerdictText, value); }
 
     public ObservableCollection<BarRowViewModel> MonthCategoryRows { get; } = [];
     public ObservableCollection<LegendItemViewModel> MonthCategoryLegend { get; } = [];
@@ -209,18 +210,51 @@ public sealed class IssuesViewModel : ViewModelBase
         else if (p is ClosedIssueRowViewModel c) _openDossier(c.Card);
     });
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public async Task LoadAsync(
+        CancellationToken cancellationToken = default,
+        bool includeAiReview = true)
     {
         ErrorText = "";
         try
         {
-            var items = await _query.GetAllAsync(cancellationToken);
+            var items = await _host.Query.GetAllAsync(cancellationToken);
             var issues = items.Where(i => i.ItemType == "issue").ToList();
             Build(issues);
+            if (includeAiReview)
+                await LoadAiReviewAsync(issues, cancellationToken);
         }
         catch (Exception ex)
         {
             ErrorText = $"问题库数据读取失败：{ex.Message}";
+        }
+    }
+
+    public async Task RefreshAiReviewAsync(CancellationToken cancellationToken)
+    {
+        var issues = (await _host.Query.GetAllAsync(cancellationToken))
+            .Where(item => item.ItemType == "issue")
+            .ToList();
+        await LoadAiReviewAsync(issues, cancellationToken);
+    }
+
+    private async Task LoadAiReviewAsync(IReadOnlyList<SiteItem> issues, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var month = issues.Where(item => TimeText.DayOf(item.CreatedAt) is { } day &&
+                                             day.Year == today.Year && day.Month == today.Month).ToList();
+            var open = issues.Where(item => item.Status != "已闭环" && string.IsNullOrWhiteSpace(item.ClosedAt)).ToList();
+            var overdue = open.Count(item => TimeText.DayOf(item.DueAt) is { } due && due < today);
+            var categories = string.Join("，", CategoryOrder.Select(category =>
+                $"{category}{month.Count(item => item.Category == category)}条"));
+            var summary = $"本月问题{month.Count}条（{categories}）；未闭环{open.Count}条；复查超期{overdue}条。";
+            var review = await _host.ReviewAsync(summary, cancellationToken);
+            AiVerdictText = review.Text;
+        }
+        catch
+        {
+            AiVerdictText = "AI 判读暂不可用，仅展示数字统计";
         }
     }
 
