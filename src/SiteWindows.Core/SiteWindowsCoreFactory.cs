@@ -16,6 +16,18 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
         return new SqliteItemWriter(new SqliteConnectionFactory(databasePath));
     }
 
+    public IReminderService OpenReminderService(string databasePath)
+    {
+        return new SqliteReminderService(new SqliteConnectionFactory(databasePath));
+    }
+
+    public IMaintenanceService OpenMaintenanceService(string databasePath)
+    {
+        return new SqliteMaintenanceService(
+            new SqliteConnectionFactory(databasePath),
+            databasePath);
+    }
+
     public ISchemaMigrator CreateMigrator(string databasePath)
     {
         return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath));

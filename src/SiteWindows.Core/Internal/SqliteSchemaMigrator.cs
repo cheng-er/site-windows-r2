@@ -83,61 +83,63 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.3";
+    private const string TargetSchemaVersion = "1.4";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = await connections.OpenForMigrationAsync(cancellationToken);
-        using var transaction = connection.BeginTransaction();
-
+        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
         {
-            var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
-            if (currentVersion is not "1.1" and not "1.2" and not TargetSchemaVersion)
+            await using var connection = await connections.OpenForMigrationAsync(cancellationToken);
+            using var transaction = connection.BeginTransaction(deferred: false);
+            try
             {
-                throw new InvalidOperationException(
-                    $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, or {TargetSchemaVersion}.");
-            }
+                var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
+                if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not TargetSchemaVersion)
+                {
+                    throw new InvalidOperationException(
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, or {TargetSchemaVersion}.");
+                }
 
-            var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
-            if (columns.Count == 0)
-            {
-                throw new InvalidOperationException("The items table is required before the v1.3 migration.");
-            }
+                var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
+                if (columns.Count == 0)
+                {
+                    throw new InvalidOperationException("The items table is required before the v1.4 migration.");
+                }
 
-            var remindAtAdded = false;
-            if (!columns.Contains("remind_at"))
-            {
-                await ExecuteNonQueryAsync(
+                var remindAtAdded = false;
+                if (!columns.Contains("remind_at"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN remind_at TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    remindAtAdded = true;
+                }
+
+                var remindUpdatedAtAdded = false;
+                if (!columns.Contains("remind_updated_at"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN remind_updated_at TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    remindUpdatedAtAdded = true;
+                }
+
+                var recurrencesTableCreated = !await TableExistsAsync(
                     connection,
                     transaction,
-                    "ALTER TABLE items ADD COLUMN remind_at TEXT NOT NULL DEFAULT ''",
+                    "recurrences",
                     cancellationToken);
-                remindAtAdded = true;
-            }
-
-            var remindUpdatedAtAdded = false;
-            if (!columns.Contains("remind_updated_at"))
-            {
-                await ExecuteNonQueryAsync(
-                    connection,
-                    transaction,
-                    "ALTER TABLE items ADD COLUMN remind_updated_at TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-                remindUpdatedAtAdded = true;
-            }
-
-            var recurrencesTableCreated = !await TableExistsAsync(
-                connection,
-                transaction,
-                "recurrences",
-                cancellationToken);
-            if (recurrencesTableCreated)
-            {
-                await ExecuteNonQueryAsync(
-                    connection,
-                    transaction,
-                    """
+                if (recurrencesTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
                     CREATE TABLE recurrences (
                       id TEXT PRIMARY KEY,
                       enabled INTEGER NOT NULL DEFAULT 1,
@@ -148,53 +150,83 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                       created_at TEXT NOT NULL
                     )
                     """,
-                cancellationToken);
-            }
-
-            var nextStepsAdded = false;
-            if (!columns.Contains("next_steps"))
-            {
-                await ExecuteNonQueryAsync(
-                    connection,
-                    transaction,
-                    "ALTER TABLE items ADD COLUMN next_steps TEXT NOT NULL DEFAULT '[]'",
                     cancellationToken);
-                nextStepsAdded = true;
-            }
+                }
 
-            var schemaVersionUpdated = !string.Equals(
-                currentVersion,
-                TargetSchemaVersion,
-                StringComparison.Ordinal);
-            if (schemaVersionUpdated)
-            {
-                await ExecuteNonQueryAsync(
+                var nextStepsAdded = false;
+                if (!columns.Contains("next_steps"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN next_steps TEXT NOT NULL DEFAULT '[]'",
+                        cancellationToken);
+                    nextStepsAdded = true;
+                }
+
+                var reminderFiredTableCreated = !await TableExistsAsync(
                     connection,
                     transaction,
-                    "UPDATE meta SET v=$version WHERE k='schema_version'",
-                    cancellationToken,
-                    ("$version", TargetSchemaVersion));
+                    "reminder_fired",
+                    cancellationToken);
+                if (reminderFiredTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                    CREATE TABLE reminder_fired (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      item_id TEXT NOT NULL,
+                      kind TEXT NOT NULL,
+                      at TEXT NOT NULL,
+                      fired_at TEXT NOT NULL,
+                      UNIQUE(item_id, kind, at)
+                    )
+                    """,
+                        cancellationToken);
+                }
+
+                var schemaVersionUpdated = !string.Equals(
+                    currentVersion,
+                    TargetSchemaVersion,
+                    StringComparison.Ordinal);
+                if (schemaVersionUpdated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "UPDATE meta SET v=$version WHERE k='schema_version'",
+                        cancellationToken,
+                        ("$version", TargetSchemaVersion));
+                }
+
+                transaction.Commit();
+
+                var appliedChangeCount = Convert.ToInt32(remindAtAdded)
+                    + Convert.ToInt32(remindUpdatedAtAdded)
+                    + Convert.ToInt32(recurrencesTableCreated)
+                    + Convert.ToInt32(nextStepsAdded)
+                    + Convert.ToInt32(reminderFiredTableCreated);
+                return new MigrationResult(
+                    TargetSchemaVersion,
+                    appliedChangeCount,
+                    remindAtAdded,
+                    remindUpdatedAtAdded,
+                    recurrencesTableCreated,
+                    schemaVersionUpdated,
+                    nextStepsAdded,
+                    reminderFiredTableCreated);
             }
-
-            transaction.Commit();
-
-            var appliedChangeCount = Convert.ToInt32(remindAtAdded)
-                + Convert.ToInt32(remindUpdatedAtAdded)
-                + Convert.ToInt32(recurrencesTableCreated)
-                + Convert.ToInt32(nextStepsAdded);
-            return new MigrationResult(
-                TargetSchemaVersion,
-                appliedChangeCount,
-                remindAtAdded,
-                remindUpdatedAtAdded,
-                recurrencesTableCreated,
-                schemaVersionUpdated,
-                nextStepsAdded);
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
-        catch
+        finally
         {
-            transaction.Rollback();
-            throw;
+            SqliteWriteGate.Instance.Release();
         }
     }
 
@@ -209,7 +241,7 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         var value = await command.ExecuteScalarAsync(cancellationToken);
         if (value is null || value is DBNull)
         {
-            throw new InvalidOperationException("meta.schema_version is required before the v1.3 migration.");
+            throw new InvalidOperationException("meta.schema_version is required before the v1.4 migration.");
         }
 
         return Convert.ToString(value) ?? "";

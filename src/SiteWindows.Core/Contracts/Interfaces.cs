@@ -90,6 +90,33 @@ public interface IItemWriter
 }
 
 /// <summary>
+/// Frozen in W3-B: computer-local reminder scanning and fired-ledger capability. The fired
+/// ledger is deliberately outside the sync protocol so each endpoint owns its own notifications.
+/// </summary>
+public interface IReminderService
+{
+    Task<IReadOnlyList<ReminderCandidate>> ScanAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    Task MarkFiredAsync(
+        string itemId,
+        ReminderKind kind,
+        string at,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Frozen in W3-B: maintenance operations that own local SQLite snapshots and their retention.
+/// </summary>
+public interface IMaintenanceService
+{
+    Task<BackupResult> BackupAsync(CancellationToken cancellationToken = default);
+
+    Task<BackupStatus> LastBackupAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Transport abstraction used by synchronization. Implementations must never disclose credentials
 /// in exceptions, return values, or logs.
 /// </summary>
@@ -144,7 +171,7 @@ public interface ISyncScheduler : IAsyncDisposable
     Task StopAsync();
 }
 
-/// <summary>冻结于 B2-R：v1.1/v1.2 至 v1.3 的显式、幂等升级能力。</summary>
+/// <summary>冻结于 W3-B：v1.1 至 v1.4 的显式、幂等升级能力。</summary>
 public interface ISchemaMigrator
 {
     Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default);
@@ -158,6 +185,10 @@ public interface ISiteWindowsCoreFactory
     IQueryService OpenReadOnly(string databasePath);
 
     IItemWriter OpenWriter(string databasePath);
+
+    IReminderService OpenReminderService(string databasePath);
+
+    IMaintenanceService OpenMaintenanceService(string databasePath);
 
     ISchemaMigrator CreateMigrator(string databasePath);
 

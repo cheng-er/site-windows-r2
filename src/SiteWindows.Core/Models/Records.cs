@@ -147,4 +147,32 @@ public sealed record MigrationResult(
     bool RemindUpdatedAtAdded,
     bool RecurrencesTableCreated,
     bool SchemaVersionUpdated,
-    bool NextStepsAdded);
+    bool NextStepsAdded,
+    bool ReminderFiredTableCreated);
+
+/// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
+public enum ReminderKind
+{
+    Due,
+    Remind,
+}
+
+/// <summary>A pending local notification with its display label and item summary.</summary>
+public sealed record ReminderCandidate(
+    string ItemId,
+    ReminderKind Kind,
+    string At,
+    string KindLabel,
+    string Summary);
+
+/// <summary>Outcome of an SQLite snapshot backup and retention pass.</summary>
+public sealed record BackupResult(
+    string Path,
+    DateTimeOffset BackupAt,
+    int BackupCount,
+    int PrunedCount);
+
+/// <summary>Current local snapshot state for the settings screen.</summary>
+public sealed record BackupStatus(
+    DateTimeOffset? LastBackupAt,
+    int ExistingCount);
