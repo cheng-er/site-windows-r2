@@ -6,15 +6,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d">
-    <UserControl.Resources>
-        <!-- 行内次级动作按钮（推迟/完成）：仿 BtnLink，墨色、命中区 ≥40 -->
-        <Style x:Key="BtnRow" TargetType="Button" BasedOn="{StaticResource BtnLink}">
-            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="MinWidth" Value="44"/>
-        </Style>
-    </UserControl.Resources>
-
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
 
@@ -91,15 +82,15 @@
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                                 VerticalAlignment="Center">
-                                                        <Button Style="{StaticResource BtnLink}" Content="打开"
+                                                        <Button Style="{StaticResource BtnSmall}" Content="打开"
                                                                 Command="{Binding OpenCommand}"
                                                                 CommandParameter="{Binding}"/>
-                                                        <Button Style="{StaticResource BtnRow}" Content="推迟"
-                                                                Margin="6,0,0,0"
+                                                        <Button Style="{StaticResource BtnSmall}" Content="推迟"
+                                                                Margin="8,0,0,0"
                                                                 Command="{Binding PostponeCommand}"
                                                                 CommandParameter="{Binding}"/>
-                                                        <Button Style="{StaticResource BtnRow}" Content="完成"
-                                                                Margin="6,0,0,0"
+                                                        <Button Style="{StaticResource BtnSmall}" Content="完成"
+                                                                Margin="8,0,0,0"
                                                                 Command="{Binding CompleteCommand}"
                                                                 CommandParameter="{Binding}"/>
                                                     </StackPanel>
@@ -195,7 +186,7 @@
                                    Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource BtnLink}" Content="今日忽略" MinHeight="40"
+                        <Button Style="{StaticResource BtnSmall}" Content="今日忽略" MinHeight="40"
                                 Command="{Binding IgnoreObligationCommand}"/>
                         <Button Style="{StaticResource Btn}" Content="采纳并新建" Margin="8,0,0,0"
                                 Command="{Binding AcceptObligationCommand}"/>
@@ -237,12 +228,12 @@
                                                            FontSize="{StaticResource FontTitle}"
                                                            FontWeight="SemiBold"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding MissingText}" Margin="0,6,0,0"
+                                            <TextBlock Text="{Binding MissingText}" Margin="0,8,0,0"
                                                        FontSize="{StaticResource FontCaption}"
                                                        Foreground="{StaticResource CritBrush}"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                 <TextBlock Text="{Binding SuggestionSourceLabel}" FontSize="{StaticResource FontCaption}"
-                                                           FontWeight="SemiBold" Foreground="{StaticResource Ink3Brush}"/>
+                                                           Foreground="{StaticResource Ink3Brush}"/>
                                                 <TextBlock Text=" · " FontSize="{StaticResource FontCaption}"
                                                            Foreground="{StaticResource Ink3Brush}"/>
                                                 <TextBlock Text="{Binding SuggestText}" FontSize="{StaticResource FontCaption}"
@@ -251,7 +242,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                     VerticalAlignment="Center">
-                                            <Button Style="{StaticResource BtnLink}" Content="打开 →"
+                                            <Button Style="{StaticResource BtnSmall}" Content="打开 →"
                                                     Command="{Binding OpenCommand}"
                                                     CommandParameter="{Binding}"/>
                                             <Button Style="{StaticResource BtnPrimary}" Content="确认入账"

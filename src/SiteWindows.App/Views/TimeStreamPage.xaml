@@ -127,7 +127,7 @@
                                                                            MaxWidth="{StaticResource TextMaxWidth}"
                                                                            FontSize="{StaticResource FontSmall}"
                                                                            Foreground="{StaticResource Ink2Brush}"
-                                                                           LineHeight="22">
+                                                                           LineHeight="20">
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                                             <Style.Triggers>
@@ -200,7 +200,7 @@
                                                                                    Text="{Binding StatusText}" VerticalAlignment="Center"/>
                                                                     </StackPanel>
                                                                     <Border Background="{StaticResource CritBgBrush}" CornerRadius="4"
-                                                                            Padding="6,1" Margin="14,0,0,0" VerticalAlignment="Center"
+                                                                            Padding="7,1" Margin="14,0,0,0" VerticalAlignment="Center"
                                                                             Visibility="{Binding NeedsCompletion, Converter={StaticResource BoolToVisibility}}">
                                                                         <TextBlock Text="待补全" FontSize="{StaticResource FontMini}"
                                                                                    Foreground="{StaticResource CritBrush}"/>
@@ -210,7 +210,7 @@
                                                                                Visibility="{Binding SourceText, Converter={StaticResource EmptyToCollapsed}}"/>
                                                                 </StackPanel>
                                                                 <!-- note 右缘升格按钮（F3 接升格弹窗） -->
-                                                                <Button Style="{StaticResource BtnLink}" HorizontalAlignment="Right"
+                                                                <Button Style="{StaticResource BtnSmall}" HorizontalAlignment="Right"
                                                                         Command="{Binding PromoteCommand}" CommandParameter="{Binding}"
                                                                         Content="升格 →"
                                                                         Visibility="{Binding IsNote, Converter={StaticResource BoolToVisibility}}"/>

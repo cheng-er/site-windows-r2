@@ -51,7 +51,7 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Button Content="+ 添加一条" Style="{StaticResource BtnLink}" MinHeight="40" HorizontalAlignment="Left"
+        <Button Content="+ 添加一条" Style="{StaticResource BtnSmall}" MinHeight="40" HorizontalAlignment="Left"
                 Command="{Binding AddStepCommand}"/>
     </StackPanel>
 </UserControl>

@@ -6,27 +6,6 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d">
     <UserControl.Resources>
-        <!-- 「切表格」开关：仿 BtnLink 的链接式 ToggleButton，选中态加粗 -->
-        <Style x:Key="BtnToggle" TargetType="ToggleButton">
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-            <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <ContentPresenter VerticalAlignment="Center"/>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <!-- 条形行（C2 .bar）：标签 64 / 轨道 * / 计数 30，填充电压按 Fraction × 轨道宽 -->
         <DataTemplate x:Key="BarRowTemplate">
             <Grid Margin="0,0,0,11">
@@ -224,7 +203,7 @@
                             <Grid Margin="0,0,0,14">
                                 <TextBlock Text="{Binding MonthCategoryTitle}" FontSize="{StaticResource FontSmall}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <ToggleButton Style="{StaticResource BtnToggle}" Content="切表格"
+                                <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
                                               IsChecked="{Binding MonthCategoryTable, Mode=TwoWay}"/>
                             </Grid>
@@ -255,7 +234,7 @@
                             <Grid Margin="0,0,0,14">
                                 <TextBlock Text="严重度分布" FontSize="{StaticResource FontSmall}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <ToggleButton Style="{StaticResource BtnToggle}" Content="切表格"
+                                <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
                                               IsChecked="{Binding SeverityTable, Mode=TwoWay}"/>
                             </Grid>
@@ -286,7 +265,7 @@
                                     <TextBlock Text="高频部位" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
                                     <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0" Text="按出现次数 · 前五"/>
                                 </StackPanel>
-                                <ToggleButton Style="{StaticResource BtnToggle}" Content="切表格"
+                                <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
                                               IsChecked="{Binding TopAreaTable, Mode=TwoWay}"/>
                             </Grid>
@@ -306,7 +285,7 @@
                             <Grid Margin="0,0,0,14">
                                 <TextBlock Text="近 6 月趋势" FontSize="{StaticResource FontSmall}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <ToggleButton Style="{StaticResource BtnToggle}" Content="切表格"
+                                <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
                                               IsChecked="{Binding TrendTable, Mode=TwoWay}"/>
                             </Grid>
@@ -396,7 +375,7 @@
                                                     <TextBlock Text="{Binding OverdueDaysText}" FontSize="{StaticResource FontCaption}"
                                                                Foreground="{StaticResource CritBrush}" FontWeight="SemiBold"
                                                                VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
-                                                    <Button Style="{StaticResource BtnLink}" Content="打开 →" MinHeight="40"
+                                                    <Button Style="{StaticResource BtnSmall}" Content="打开 →" MinHeight="40"
                                                             Margin="8,0,0,0" Command="{Binding OpenCommand}"
                                                             CommandParameter="{Binding}"/>
                                                 </StackPanel>
@@ -469,7 +448,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource BtnLink}" Content="打开 →"
+                                        <Button Grid.Column="1" Style="{StaticResource BtnSmall}" Content="打开 →"
                                                 MinHeight="40" VerticalAlignment="Top"
                                                 Command="{Binding OpenCommand}" CommandParameter="{Binding}"/>
                                     </Grid>

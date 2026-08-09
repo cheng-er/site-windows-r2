@@ -169,7 +169,7 @@
                                            Style="{StaticResource MetaText}" Foreground="{StaticResource CritBrush}"
                                            Visibility="{Binding Completion.MissingText, Converter={StaticResource EmptyToCollapsed}}"/>
                             </StackPanel>
-                            <Button Style="{StaticResource BtnLink}" HorizontalAlignment="Right" MinHeight="32"
+                            <Button Style="{StaticResource BtnSmall}" HorizontalAlignment="Right" MinHeight="32"
                                     Content="{Binding CompletionToggleText}"
                                     Command="{Binding ToggleCompletionCommand}"/>
                         </Grid>

@@ -190,7 +190,7 @@
                             <TextBlock Text="{Binding SniffText}" Margin="0,3,8,0" Foreground="{StaticResource Ink2Brush}"
                                        TextWrapping="Wrap"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Style="{StaticResource BtnLink}" Content="采纳" MinHeight="40"
+                        <Button Grid.Column="1" Style="{StaticResource BtnSmall}" Content="采纳" MinHeight="40"
                                 Command="{Binding ApplySniffCommand}"/>
                     </Grid>
                 </Border>

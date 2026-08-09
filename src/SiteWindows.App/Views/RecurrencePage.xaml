@@ -27,7 +27,7 @@
                                    TextTrimming="CharacterEllipsis" MaxWidth="700"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Button Style="{StaticResource BtnLink}" Content="忽略" MinHeight="40"
+                        <Button Style="{StaticResource BtnSmall}" Content="忽略" MinHeight="40"
                                 Command="{Binding IgnoreSuggestionCommand}"/>
                         <Button Style="{StaticResource Btn}" Content="采纳并预填" Margin="8,0,0,0"
                                 Command="{Binding AcceptSuggestionCommand}"/>
@@ -83,8 +83,8 @@
                                                   Content="{Binding EnabledText}" Command="{Binding ToggleCommand}"
                                                   VerticalAlignment="Center" MinHeight="40" VerticalContentAlignment="Center"/>
                                         <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource BtnLink}" Content="编辑" MinHeight="40" Command="{Binding EditCommand}"/>
-                                            <Button Style="{StaticResource BtnLink}" Content="删除" MinHeight="40"
+                                            <Button Style="{StaticResource BtnSmall}" Content="编辑" MinHeight="40" Command="{Binding EditCommand}"/>
+                                            <Button Style="{StaticResource BtnSmall}" Content="删除" MinHeight="40"
                                                     Foreground="{StaticResource CritBrush}" Command="{Binding DeleteCommand}"/>
                                         </StackPanel>
                                         <Border VerticalAlignment="Bottom" Grid.ColumnSpan="6" BorderBrush="{StaticResource Hair2Brush}"

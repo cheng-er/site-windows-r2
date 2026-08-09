@@ -20,7 +20,7 @@
                     <TextBlock Text="最多显示 5 条，点条目直达卷宗" Margin="0,4,0,0"
                                Style="{StaticResource MetaText}"/>
                 </StackPanel>
-                <Button HorizontalAlignment="Right" Style="{StaticResource BtnLink}"
+                <Button HorizontalAlignment="Right" Style="{StaticResource BtnSmall}"
                         MinHeight="40" Command="{Binding OpenMainCommand}" Content="打开主窗口"/>
             </Grid>
 
