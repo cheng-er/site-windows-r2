@@ -45,7 +45,8 @@ public sealed class PhotoViewModel
 /// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
 /// 状态口径（02 数据字典）：全库仅 未处理/跟进中/已闭环 三值；
 /// 闭环判定 = status=="已闭环" 或 closed_at 非空；跟进中给活跃色、未处理中性色、已闭环绿色。
-/// 待补全 = issue 缺 category|site_area|next_action，task 缺 due_at|next_action（01 定稿 F6）。
+/// 待补全 = 未闭环且（issue 缺 category|site_area|next_action，task 缺 due_at|next_action）
+/// （01 定稿 F6 + 02§五 2026-08-08 澄清：仅未闭环生效）。
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
 {
@@ -80,13 +81,16 @@ public sealed class ItemCardViewModel : ViewModelBase
         IsClosed = item.Status == "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
 
         HasNextAction = !string.IsNullOrWhiteSpace(item.NextAction);
+        // 02§五（2026-08-08 澄清）：下一步空缺警示仅对未闭环生效；
+        // 已闭环卷宗下一步空缺显示中性「—」，不标红。
         NextActionText = HasNextAction
             ? item.NextAction
-            : "未填写 —— 写清由谁、在何时、完成什么";
+            : IsClosed ? "—" : "未填写 —— 写清由谁、在何时、完成什么";
+        NextActionIsWarning = !HasNextAction && !IsClosed && IsClosable;
 
-        NeedsCompletion = IsIssue
+        NeedsCompletion = !IsClosed && (IsIssue
             ? string.IsNullOrWhiteSpace(item.Category) || string.IsNullOrWhiteSpace(item.SiteArea) || !HasNextAction
-            : IsTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction);
+            : IsTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction));
 
         StatusText = string.IsNullOrWhiteSpace(item.Status) ? "—" : item.Status;
         StatusDot = item.Status switch
@@ -129,6 +133,8 @@ public sealed class ItemCardViewModel : ViewModelBase
     public bool IsClosed { get; }
     public bool HasNextAction { get; }
     public string NextActionText { get; }
+    /// <summary>下一步空缺且未闭环（警示色的唯一条件，02§五 2026-08-08 澄清）。</summary>
+    public bool NextActionIsWarning { get; }
     public bool NeedsCompletion { get; }
     public string StatusText { get; }
     public Brush StatusDot { get; }

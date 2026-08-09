@@ -7,12 +7,21 @@
         Background="{StaticResource CanvasBrush}"
         FontFamily="Segoe UI, Microsoft YaHei UI">
     <Window.Resources>
-        <!-- VM → 页 映射（F1 两页真实，其余空壳） -->
+        <!-- VM → 页 映射 -->
         <DataTemplate DataType="{x:Type vm:PlaceholderPageViewModel}">
             <views:PlaceholderPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:WorkbenchViewModel}">
+            <views:WorkbenchPage/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:TimeStreamViewModel}">
             <views:TimeStreamPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:TodoViewModel}">
+            <views:TodoPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:IssuesViewModel}">
+            <views:IssuesPage/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
             <views:CalendarPage/>

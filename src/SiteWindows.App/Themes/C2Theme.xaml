@@ -68,6 +68,7 @@
     <app:BoolToVisibilityConverter x:Key="BoolToVisibilityInvert" Invert="True"/>
     <app:EmptyToVisibilityConverter x:Key="EmptyToCollapsed"/>
     <app:EmptyToVisibilityConverter x:Key="EmptyToVisible" Invert="True"/>
+    <app:FractionWidthConverter x:Key="FractionWidth"/>
 
     <!-- ══ 图标（C2 内联 SVG → StreamGeometry，16×16，描边 1.5） ══ -->
     <StreamGeometry x:Key="IconHome">M2,8 L8,3 L14,8 V14 A1,1 0 0 1 13,15 H3 A1,1 0 0 1 2,14 V8 Z</StreamGeometry>

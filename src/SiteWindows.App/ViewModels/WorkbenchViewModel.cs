@@ -1,0 +1,433 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using System.Windows.Media;
+using SiteWindows.App.Views;
+using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.App.ViewModels;
+
+/// <summary>置顶提醒栏条目：打开（卷宗）/推迟/完成（后两者 F3 前占位）。</summary>
+public sealed class ReminderItemViewModel
+{
+    public required ItemCardViewModel Card { get; init; }
+    public required string Title { get; init; }
+    public required string TimeText { get; init; }
+    /// <summary>逾期类时间文字用红色。</summary>
+    public bool IsLate { get; init; }
+    public ICommand? OpenCommand { get; set; }
+    public ICommand? PostponeCommand { get; set; }
+    public ICommand? CompleteCommand { get; set; }
+}
+
+/// <summary>置顶提醒栏三组之一：该开始准备的 / 已逾期 / 今天到期。</summary>
+public sealed class ReminderGroupViewModel
+{
+    public required string Title { get; init; }
+    public required IReadOnlyList<ReminderItemViewModel> Items { get; init; }
+    /// <summary>已逾期组标题红色。</summary>
+    public bool IsLateGroup { get; init; }
+    public int Count => Items.Count;
+    public string CountText => $"{Count} 条";
+}
+
+/// <summary>指标带一格：大数字 + 小标签（C2 .stats .s）。</summary>
+public sealed class StatCellViewModel
+{
+    public required string NumberText { get; init; }
+    public required string LabelText { get; init; }
+    public bool IsCrit { get; init; }
+}
+
+/// <summary>待补全队列条目（F6 工位；AI 预填 W4 接入前显示规则版建议或「—」）。</summary>
+public sealed class CompletionItemViewModel
+{
+    public required ItemCardViewModel Card { get; init; }
+    public required string Title { get; init; }
+    public required string TypeLabel { get; init; }
+    /// <summary>缺失字段中文名列表，如「缺：分类、部位、下一步」。</summary>
+    public required string MissingText { get; init; }
+    /// <summary>规则版建议，如「分类 → 安全（默认）」；无规则可给时「—」。</summary>
+    public required string SuggestText { get; init; }
+    public ICommand? OpenCommand { get; set; }
+    public ICommand? ConfirmCommand { get; set; }
+}
+
+/// <summary>条形行（C2 .bar）：标签 + 轨道填充 + 右侧计数；Fraction ∈ [0,1]。</summary>
+public sealed class BarRowViewModel
+{
+    public required string Label { get; init; }
+    public required string CountText { get; init; }
+    public required double Fraction { get; init; }
+    public required Brush BarBrush { get; init; }
+}
+
+/// <summary>图例色点 + 文字。</summary>
+public sealed class LegendItemViewModel
+{
+    public required string Label { get; init; }
+    public required Brush DotBrush { get; init; }
+}
+
+/// <summary>键值行（C2 .kv）。</summary>
+public sealed class KvRowViewModel
+{
+    public required string Key { get; init; }
+    public required string Value { get; init; }
+    public bool IsCrit { get; init; }
+    public bool IsGood { get; init; }
+}
+
+/// <summary>
+/// 今日工作台（U2 四区）：置顶提醒栏 / 焦点行+指标带 / 待补全队列 / 底部三卡。
+/// 只读渲染；推迟/完成/确认入账等写路径一律占位弹窗（F3 接入）。
+/// 断流红条预留控件默认隐藏（W2 同步接入后才做真实判断）。
+/// </summary>
+public sealed class WorkbenchViewModel : ViewModelBase
+{
+    private static readonly string[] CategoryOrder = ["安全", "质量", "进度", "协调"];
+
+    private readonly IQueryService _query;
+    private readonly Action<ItemCardViewModel> _openDossier;
+
+    public WorkbenchViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    {
+        _query = query;
+        _openDossier = openDossier;
+    }
+
+    // ══ ① 置顶提醒栏 ══
+    public ObservableCollection<ReminderGroupViewModel> ReminderGroups { get; } = [];
+
+    private bool _hasReminders;
+    public bool HasReminders
+    {
+        get => _hasReminders;
+        private set => Set(ref _hasReminders, value);
+    }
+
+    // ══ ② 焦点行 + 指标带 ══
+    private string _focusMain = "";
+    public string FocusMain
+    {
+        get => _focusMain;
+        private set => Set(ref _focusMain, value);
+    }
+
+    private string _focusSub = "";
+    public string FocusSub
+    {
+        get => _focusSub;
+        private set => Set(ref _focusSub, value);
+    }
+
+    /// <summary>焦点行主句红色（有逾期时）。</summary>
+    private bool _focusMainIsCrit;
+    public bool FocusMainIsCrit
+    {
+        get => _focusMainIsCrit;
+        private set => Set(ref _focusMainIsCrit, value);
+    }
+
+    public ObservableCollection<StatCellViewModel> Stats { get; } = [];
+
+    // ══ ③ 待补全队列 ══
+    public ObservableCollection<CompletionItemViewModel> CompletionQueue { get; } = [];
+
+    private bool _hasCompletionQueue;
+    public bool HasCompletionQueue
+    {
+        get => _hasCompletionQueue;
+        private set => Set(ref _hasCompletionQueue, value);
+    }
+
+    private string _queueCountText = "";
+    public string QueueCountText
+    {
+        get => _queueCountText;
+        private set => Set(ref _queueCountText, value);
+    }
+
+    // ══ ④ 底部三卡 ══
+    public ObservableCollection<BarRowViewModel> IssueDistRows { get; } = [];
+    public ObservableCollection<LegendItemViewModel> IssueDistLegend { get; } = [];
+    private string _issueDistSub = "";
+    public string IssueDistSub
+    {
+        get => _issueDistSub;
+        private set => Set(ref _issueDistSub, value);
+    }
+
+    public ObservableCollection<BarRowViewModel> ProgressRows { get; } = [];
+    private string _progressSub = "";
+    public string ProgressSub
+    {
+        get => _progressSub;
+        private set => Set(ref _progressSub, value);
+    }
+
+    private string _progressLegend = "";
+    public string ProgressLegend
+    {
+        get => _progressLegend;
+        private set => Set(ref _progressLegend, value);
+    }
+
+    public ObservableCollection<KvRowViewModel> SyncRows { get; } = [];
+    public string SyncLegend => "WebDAV 未启用 · W2 交付";
+
+    /// <summary>断流红条：本阶段不做真实判断，预留控件默认隐藏。</summary>
+    public bool IsStaleBannerVisible => false;
+
+    private string _errorText = "";
+    public string ErrorText
+    {
+        get => _errorText;
+        private set => Set(ref _errorText, value);
+    }
+
+    // ══ 命令（写路径全部占位，F3 接入） ══
+    private ICommand? _openCommand;
+    public ICommand OpenCommand => _openCommand ??= new RelayCommand(p =>
+    {
+        if (p is ReminderItemViewModel r) _openDossier(r.Card);
+        else if (p is CompletionItemViewModel c) _openDossier(c.Card);
+    });
+
+    private ICommand? _postponeCommand;
+    public ICommand PostponeCommand => _postponeCommand ??= new RelayCommand(_ =>
+        PlaceholderWindow.Show("推迟提醒", "推迟（1小时后 · 今晚8点 · 明早8点）为写操作，将在 F3 录入与闭环弹窗一并交付，本阶段仅占位。"));
+
+    private ICommand? _completeCommand;
+    public ICommand CompleteCommand => _completeCommand ??= new RelayCommand(_ =>
+        PlaceholderWindow.Show("完成闭环", "完成闭环需填 result（含「不办了」），闭环弹窗将在 F3 交付，本阶段仅占位。"));
+
+    private ICommand? _confirmCommand;
+    public ICommand ConfirmCommand => _confirmCommand ??= new RelayCommand(_ =>
+        PlaceholderWindow.Show("确认入账", "待补全确认入账（预填面板 + 逐字段改 + 走 timeline 补全，AI 预填 W4 接入）将在 F3 交付，本阶段仅占位。"));
+
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        ErrorText = "";
+        try
+        {
+            var items = await _query.GetAllAsync(cancellationToken);
+            var nodes = await _query.GetProgressNodesAsync(cancellationToken);
+            Build(items, nodes);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"工作台数据读取失败：{ex.Message}";
+        }
+    }
+
+    private void Build(IReadOnlyList<SiteItem> items, IReadOnlyList<ProgressNode> nodes)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        bool Unclosed(SiteItem i) =>
+            i.ItemType is "issue" or "task" && i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt);
+
+        var open = items.Where(Unclosed).ToList();
+        static DateOnly? DayOf(string raw) => Services.TimeText.DayOf(raw);
+
+        // ① 置顶提醒栏三组（组内按各自时间升序）
+        var preparing = open
+            .Where(i => DayOf(i.RemindAt) is { } d && d <= today)
+            .OrderBy(i => i.RemindAt, StringComparer.Ordinal)
+            .Select(i => MakeReminder(i, RemindTimeText(i), isLate: false))
+            .ToList();
+        var overdue = open
+            .Where(i => DayOf(i.DueAt) is { } d && d < today)
+            .OrderBy(i => i.DueAt, StringComparer.Ordinal)
+            .Select(i => MakeReminder(i, OverdueTimeText(i, today), isLate: true))
+            .ToList();
+        var dueToday = open
+            .Where(i => DayOf(i.DueAt) is { } d && d == today)
+            .OrderBy(i => i.DueAt, StringComparer.Ordinal)
+            .Select(i => MakeReminder(i, DueTodayText(i), isLate: false))
+            .ToList();
+
+        ReminderGroups.Clear();
+        if (preparing.Count > 0)
+            ReminderGroups.Add(new ReminderGroupViewModel { Title = "该开始准备的", Items = preparing });
+        if (overdue.Count > 0)
+            ReminderGroups.Add(new ReminderGroupViewModel { Title = "已逾期", Items = overdue, IsLateGroup = true });
+        if (dueToday.Count > 0)
+            ReminderGroups.Add(new ReminderGroupViewModel { Title = "今天到期", Items = dueToday });
+        HasReminders = ReminderGroups.Count > 0;
+
+        // ② 焦点行 + 指标带
+        var noNext = open.Count(i => string.IsNullOrWhiteSpace(i.NextAction));
+        var overdueNoNext = open.Count(i =>
+            DayOf(i.DueAt) is { } d && d < today && string.IsNullOrWhiteSpace(i.NextAction));
+        if (overdue.Count > 0)
+        {
+            FocusMain = $"{overdue.Count} 件逾期";
+            FocusSub = overdueNoNext > 0 ? $" · 其中 {overdueNoNext} 件还没写下一步" : "，下一步都已写明";
+            FocusMainIsCrit = true;
+        }
+        else
+        {
+            FocusMain = "今天没有逾期事项";
+            FocusSub = noNext > 0 ? $" · {noNext} 件还没写下一步" : "";
+            FocusMainIsCrit = false;
+        }
+
+        var openIssues = open.Count(i => i.ItemType == "issue");
+        var openTasks = open.Count(i => i.ItemType == "task");
+        var leaves = nodes.Where(n => n.IsLeaf == 1).ToList();
+        var doneLeaves = leaves.Count(n => n.Status == "已完成" || !string.IsNullOrWhiteSpace(n.ActualFinishDate));
+        var pct = leaves.Count > 0 ? (int)Math.Round(doneLeaves * 100.0 / leaves.Count) : 0;
+
+        Stats.Clear();
+        Stats.Add(new StatCellViewModel { NumberText = overdue.Count.ToString(), LabelText = "已逾期", IsCrit = overdue.Count > 0 });
+        Stats.Add(new StatCellViewModel { NumberText = noNext.ToString(), LabelText = "缺下一步", IsCrit = noNext > 0 });
+        Stats.Add(new StatCellViewModel { NumberText = openTasks.ToString(), LabelText = "在办事项" });
+        Stats.Add(new StatCellViewModel { NumberText = openIssues.ToString(), LabelText = "未闭环问题", IsCrit = openIssues > 0 });
+        Stats.Add(new StatCellViewModel { NumberText = $"{doneLeaves}/{leaves.Count}", LabelText = $"节点完成 {pct}%" });
+        Stats.Add(new StatCellViewModel { NumberText = "—", LabelText = "最近日报" });
+
+        // ③ 待补全队列（02§五：仅未闭环；issue 缺 分类|部位|下一步，task 缺 截止|下一步）
+        CompletionQueue.Clear();
+        foreach (var i in open)
+        {
+            var missing = MissingFields(i);
+            if (missing.Count == 0) continue;
+            CompletionQueue.Add(new CompletionItemViewModel
+            {
+                Card = new ItemCardViewModel(i),
+                Title = FirstLine(i.Text),
+                TypeLabel = i.ItemType == "issue" ? "问题" : "任务",
+                MissingText = "缺：" + string.Join("、", missing.Select(m => m.Label)),
+                SuggestText = string.Join("；", missing.Select(m => m.Suggest)),
+                OpenCommand = OpenCommand,
+                ConfirmCommand = ConfirmCommand,
+            });
+        }
+        HasCompletionQueue = CompletionQueue.Count > 0;
+        QueueCountText = $"{CompletionQueue.Count} 条";
+
+        // ④ 底部三卡
+        BuildIssueDist(items);
+        BuildProgress(leaves, doneLeaves, today);
+        BuildSyncRows();
+    }
+
+    private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate) => new()
+    {
+        Card = new ItemCardViewModel(i),
+        Title = FirstLine(i.Text),
+        TimeText = timeText,
+        IsLate = isLate,
+        OpenCommand = OpenCommand,
+        PostponeCommand = PostponeCommand,
+        CompleteCommand = CompleteCommand,
+    };
+
+    private static string RemindTimeText(SiteItem i)
+    {
+        var time = Services.TimeText.HourMinute(i.RemindAt);
+        var day = Services.TimeText.MonthDay(i.RemindAt);
+        return time is "" or "00:00" ? $"该准备 · {day}" : $"该准备 · {day} {time}";
+    }
+
+    private static string OverdueTimeText(SiteItem i, DateOnly today)
+    {
+        var due = Services.TimeText.DayOf(i.DueAt);
+        var days = due is { } d ? today.DayNumber - d.DayNumber : 0;
+        return $"逾期 {days} 天 · 截止 {Services.TimeText.MonthDay(i.DueAt)}";
+    }
+
+    private static string DueTodayText(SiteItem i)
+    {
+        var time = Services.TimeText.HourMinute(i.DueAt);
+        return time is "" or "00:00" ? "今天到期" : $"今天 {time} 到期";
+    }
+
+    /// <summary>待补全缺失字段（含规则版建议；无规则可给的字段建议为「—」）。</summary>
+    private static List<(string Label, string Suggest)> MissingFields(SiteItem i)
+    {
+        var list = new List<(string, string)>();
+        if (i.ItemType == "issue")
+        {
+            if (string.IsNullOrWhiteSpace(i.Category)) list.Add(("分类", "分类 → 安全（默认）"));
+            if (string.IsNullOrWhiteSpace(i.SiteArea)) list.Add(("部位", "部位 → —"));
+            if (string.IsNullOrWhiteSpace(i.NextAction)) list.Add(("下一步", "下一步 → —"));
+        }
+        else if (i.ItemType == "task")
+        {
+            if (string.IsNullOrWhiteSpace(i.DueAt)) list.Add(("截止", "截止 → —"));
+            if (string.IsNullOrWhiteSpace(i.NextAction)) list.Add(("下一步", "下一步 → —"));
+        }
+        return list;
+    }
+
+    private void BuildIssueDist(IReadOnlyList<SiteItem> items)
+    {
+        var issues = items.Where(i => i.ItemType == "issue").ToList();
+        var buckets = CategoryOrder
+            .Select(c => (Label: c, Count: issues.Count(i => i.Category == c)))
+            .ToList();
+        var other = issues.Count(i => !CategoryOrder.Contains(i.Category));
+        if (other > 0) buckets.Add(("待归类", other));
+
+        var max = buckets.Count > 0 ? buckets.Max(b => b.Count) : 0;
+        IssueDistRows.Clear();
+        IssueDistLegend.Clear();
+        foreach (var (label, count) in buckets)
+        {
+            if (count == 0) continue;
+            var brush = ChartPalette.OfCategory(label);
+            IssueDistRows.Add(new BarRowViewModel
+            {
+                Label = label,
+                CountText = count.ToString(),
+                Fraction = max > 0 ? (double)count / max : 0,
+                BarBrush = brush,
+            });
+            IssueDistLegend.Add(new LegendItemViewModel { Label = label, DotBrush = brush });
+        }
+        IssueDistSub = $"历史 {issues.Count} 条";
+    }
+
+    private void BuildProgress(List<ProgressNode> leaves, int doneLeaves, DateOnly today)
+    {
+        var rolling = leaves.Count(n => n.Status is not ("已完成" or "未开始") && string.IsNullOrWhiteSpace(n.ActualFinishDate));
+        var notStarted = leaves.Count - doneLeaves - rolling;
+        var late = leaves.Count(n =>
+            n.Status != "已完成" && string.IsNullOrWhiteSpace(n.ActualFinishDate) &&
+            Services.TimeText.DayOf(n.TargetFinish) is { } t && t < today);
+
+        var rows = new (string Label, int Count, Brush Brush)[]
+        {
+            ("已完成", doneLeaves, ChartPalette.Good),
+            ("正常推进", rolling, ChartPalette.Generic),
+            ("未开始", notStarted, ChartPalette.Unclassified),
+        };
+        ProgressRows.Clear();
+        foreach (var (label, count, brush) in rows)
+        {
+            ProgressRows.Add(new BarRowViewModel
+            {
+                Label = label,
+                CountText = count.ToString(),
+                Fraction = leaves.Count > 0 ? (double)count / leaves.Count : 0,
+                BarBrush = brush,
+            });
+        }
+        ProgressSub = $"{leaves.Count} 个叶子节点";
+        ProgressLegend = late > 0 ? $"滞后 {late}" : "滞后 0";
+    }
+
+    private void BuildSyncRows()
+    {
+        SyncRows.Clear();
+        SyncRows.Add(new KvRowViewModel { Key = "同步通道", Value = "未接入 · W2" });
+        SyncRows.Add(new KvRowViewModel { Key = "最近日报", Value = "—" });
+        SyncRows.Add(new KvRowViewModel { Key = "上行待摄取", Value = "—" });
+        SyncRows.Add(new KvRowViewModel { Key = "下行待投递", Value = "—" });
+    }
+
+    private static string FirstLine(string text) =>
+        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+}

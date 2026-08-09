@@ -97,9 +97,6 @@ public sealed class MainViewModel : ViewModelBase
 
         _pages = new Dictionary<string, object>
         {
-            ["workbench"] = new PlaceholderPageViewModel { Title = "今日工作台", MilestoneNote = "F2 交付（置顶提醒栏 / 指标带 / 待补全队列 / 底部三卡）" },
-            ["todo"] = new PlaceholderPageViewModel { Title = "待办管理", MilestoneNote = "F2 交付（四时间分组网格 / 提醒列 / 批量优先级）" },
-            ["issues"] = new PlaceholderPageViewModel { Title = "问题库", MilestoneNote = "F2 交付（未闭环问题墙 / 统计面板 / 已闭环档案）" },
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
             ["recurrence"] = new PlaceholderPageViewModel { Title = "周期规则", MilestoneNote = "F3 交付（规则列表 / 新建表单 / AI 建议条）" },
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "F3 交付（同步区 / AI 区 / 系统区）" },
@@ -136,6 +133,9 @@ public sealed class MainViewModel : ViewModelBase
 
     public TimeStreamViewModel? Stream { get; private set; }
     public CalendarViewModel? Calendar { get; private set; }
+    public WorkbenchViewModel? Workbench { get; private set; }
+    public TodoViewModel? Todo { get; private set; }
+    public IssuesViewModel? Issues { get; private set; }
     public DossierViewModel Dossier { get; }
 
     private object? _currentPage;
@@ -200,7 +200,10 @@ public sealed class MainViewModel : ViewModelBase
         PageTitle = page switch
         {
             PlaceholderPageViewModel p => p.Title,
+            WorkbenchViewModel => "今日工作台",
             TimeStreamViewModel => "时间流",
+            TodoViewModel => "待办管理",
+            IssuesViewModel => "问题库",
             CalendarViewModel => "日历",
             _ => "",
         };
@@ -237,14 +240,26 @@ public sealed class MainViewModel : ViewModelBase
 
             Stream = new TimeStreamViewModel(_query, OpenDossier);
             Calendar = new CalendarViewModel(_query, OpenDossier);
+            Workbench = new WorkbenchViewModel(_query, OpenDossier);
+            Todo = new TodoViewModel(_query, OpenDossier);
+            Issues = new IssuesViewModel(_query, OpenDossier);
             _pages["stream"] = Stream;
             _pages["calendar"] = Calendar;
+            _pages["workbench"] = Workbench;
+            _pages["todo"] = Todo;
+            _pages["issues"] = Issues;
             Raise(nameof(Stream));
             Raise(nameof(Calendar));
+            Raise(nameof(Workbench));
+            Raise(nameof(Todo));
+            Raise(nameof(Issues));
 
             await LoadCountsAsync(cancellationToken);
             await Stream.LoadAsync(cancellationToken);
             await Calendar.InitializeAsync(cancellationToken);
+            await Workbench.LoadAsync(cancellationToken);
+            await Todo.LoadAsync(cancellationToken);
+            await Issues.LoadAsync(cancellationToken);
 
             // 验收辅助：--search 预设时间流搜索词
             if (AppEnvironment.InitialSearch is { } search) Stream.SearchText = search;
