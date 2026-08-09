@@ -60,14 +60,19 @@
                     <Border Width="23" Height="23" CornerRadius="6">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#6A74EE" Offset="0"/>
-                                <GradientStop Color="#4E55C4" Offset="1"/>
+                                <GradientStop Color="#28292F" Offset="0"/>
+                                <GradientStop Color="#121315" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
-                        <Path Stroke="#FFFFFF" StrokeThickness="4"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Data="M6.2,7.6 H16.8 M11.5,7.6 V15.9 M5.5,15.9 H17.5"
-                              Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <Path Stroke="#FFFFFF" StrokeThickness="4"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M6.2,7.6 H16.8 M11.5,7.6 V15.9 M5.5,15.9 H17.5"
+                                  Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse Width="4" Height="4" Fill="#F2B83F"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                     Margin="0,3.8,3.4,0"/>
+                        </Grid>
                     </Border>
                     <TextBlock Text="工程管理" Margin="9,0,0,0" FontSize="{StaticResource FontTitle}"
                                FontWeight="SemiBold" VerticalAlignment="Center"/>
