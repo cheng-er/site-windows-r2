@@ -90,6 +90,73 @@
                                TextWrapping="Wrap"/>
                 </StackPanel>
 
+                <!-- CR-009 分条清单：卷宗中完整展示，可逐条勾选；已闭环时保留只读轨迹。 -->
+                <Border Margin="0,14,0,0" Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,10"
+                        Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock Text="下一步清单" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Item.NextStepProgressText}" HorizontalAlignment="Right"
+                                       Style="{StaticResource MetaText}" Typography.NumeralAlignment="Tabular"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding ChecklistSteps}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ToggleButton Width="40" Height="40" Padding="0" Background="Transparent" BorderThickness="0"
+                                                      IsChecked="{Binding IsDone, Mode=OneWay}"
+                                                      IsEnabled="{Binding CanToggle}"
+                                                      Command="{Binding ToggleCommand}">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border x:Name="Ring" Width="18" Height="18" CornerRadius="9"
+                                                            Background="Transparent" BorderBrush="#CBCED2" BorderThickness="1.5"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Path x:Name="Check" Data="{StaticResource IconCheck}" Width="11" Height="11"
+                                                              Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6"
+                                                              Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Ring" Property="Background" Value="{StaticResource GoodBrush}"/>
+                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                            <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="Ring" Property="Opacity" Value="0.58"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+                                        </ToggleButton>
+                                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                                   MaxWidth="{StaticResource TextMaxWidth}" VerticalAlignment="Center"
+                                                   FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink2Brush}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <!-- 补全面板（F3：未闭环 issue/task；与「确认入账」弹窗共用面板控件） -->
                 <Border Margin="0,14,0,0" Background="{StaticResource SideBrush}" CornerRadius="8"
                         Padding="14,10"
@@ -110,6 +177,12 @@
                                                      Visibility="{Binding IsCompletionExpanded, Converter={StaticResource BoolToVisibility}}"/>
                     </StackPanel>
                 </Border>
+
+                <!-- CR-009：终止不受未完成分条约束，但仍复用 result 必填与二次确认。 -->
+                <Button Content="终止闭环" Style="{StaticResource Btn}" Foreground="{StaticResource CritBrush}"
+                        HorizontalAlignment="Left" Margin="0,12,0,0"
+                        Command="{Binding TerminateCommand}"
+                        Visibility="{Binding CanTerminate, Converter={StaticResource BoolToVisibility}}"/>
 
                 <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
 

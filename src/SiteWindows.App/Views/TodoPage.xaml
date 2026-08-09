@@ -182,7 +182,9 @@
                                                                            FontSize="{StaticResource FontTitle}"
                                                                            FontWeight="SemiBold"/>
                                                             </StackPanel>
-                                                            <Grid Margin="0,8,0,0">
+                                                            <!-- 单条兼容模式：沿用 next_action 文本。 -->
+                                                            <Grid Margin="0,8,0,0"
+                                                                  Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibilityInvert}}">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="42"/>
                                                                     <ColumnDefinition Width="*"/>
@@ -205,6 +207,93 @@
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
                                                             </Grid>
+
+                                                            <!-- CR-009 分条模式：进度徽标点击展开，逐条勾选。 -->
+                                                            <StackPanel Margin="0,8,0,0"
+                                                                        Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibility}}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="42"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="下一步" FontSize="{StaticResource FontTiny}"
+                                                                               Foreground="{StaticResource Ink4Brush}"/>
+                                                                    <Button Grid.Column="1" Style="{StaticResource Btn}" MinWidth="56"
+                                                                            Padding="10,0" Content="{Binding NextStepProgressText}"
+                                                                            ToolTip="展开并勾选分条清单"
+                                                                            Command="{Binding ToggleChecklistCommand}"/>
+                                                                    <TextBlock Grid.Column="2" Text="分条清单" Margin="8,0,0,0"
+                                                                               VerticalAlignment="Center" FontSize="{StaticResource FontCaption}"
+                                                                               Foreground="{StaticResource Ink3Brush}"/>
+                                                                </Grid>
+                                                                <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource Hair2Brush}"
+                                                                        BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="42,6,0,0"
+                                                                        Visibility="{Binding IsChecklistExpanded, Converter={StaticResource BoolToVisibility}}">
+                                                                    <StackPanel>
+                                                                        <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="8,5" Margin="0,0,0,4"
+                                                                                Visibility="{Binding ChecklistErrorText, Converter={StaticResource EmptyToCollapsed}}">
+                                                                            <TextBlock Text="{Binding ChecklistErrorText}" TextWrapping="Wrap"
+                                                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+                                                                        </Border>
+                                                                        <ItemsControl ItemsSource="{Binding ChecklistSteps}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <Grid Margin="0,1,0,0">
+                                                                                        <Grid.ColumnDefinitions>
+                                                                                            <ColumnDefinition Width="40"/>
+                                                                                            <ColumnDefinition Width="*"/>
+                                                                                        </Grid.ColumnDefinitions>
+                                                                                        <ToggleButton Width="40" Height="40" Padding="0" Background="Transparent" BorderThickness="0"
+                                                                                                      IsChecked="{Binding IsDone, Mode=OneWay}"
+                                                                                                      IsEnabled="{Binding CanToggle}"
+                                                                                                      Command="{Binding ToggleCommand}">
+                                                                                            <ToggleButton.Template>
+                                                                                                <ControlTemplate TargetType="ToggleButton">
+                                                                                                    <Border x:Name="Ring" Width="18" Height="18" CornerRadius="9"
+                                                                                                            Background="Transparent" BorderBrush="#CBCED2" BorderThickness="1.5"
+                                                                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                                                        <Path x:Name="Check" Data="{StaticResource IconCheck}" Width="11" Height="11"
+                                                                                                              Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6"
+                                                                                                              Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                                                    </Border>
+                                                                                                    <ControlTemplate.Triggers>
+                                                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                                                            <Setter TargetName="Ring" Property="Background" Value="{StaticResource GoodBrush}"/>
+                                                                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                                                                            <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                                                                                        </Trigger>
+                                                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                                                                        </Trigger>
+                                                                                                        <Trigger Property="IsEnabled" Value="False">
+                                                                                                            <Setter TargetName="Ring" Property="Opacity" Value="0.58"/>
+                                                                                                        </Trigger>
+                                                                                                    </ControlTemplate.Triggers>
+                                                                                                </ControlTemplate>
+                                                                                            </ToggleButton.Template>
+                                                                                        </ToggleButton>
+                                                                                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                                                                                   MaxWidth="{StaticResource TextMaxWidth}" VerticalAlignment="Center"
+                                                                                                   FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink2Brush}">
+                                                                                            <TextBlock.Style>
+                                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                                                    <Style.Triggers>
+                                                                                                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                                                            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+                                                                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                                                        </DataTrigger>
+                                                                                                    </Style.Triggers>
+                                                                                                </Style>
+                                                                                            </TextBlock.Style>
+                                                                                        </TextBlock>
+                                                                                    </Grid>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </StackPanel>
                                                         </StackPanel>
 
                                                         <!-- 状态下拉（F3 行内写；选「已闭环」转闭环弹窗） -->

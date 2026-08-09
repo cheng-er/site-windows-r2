@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using SiteWindows.App.Services;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -45,8 +46,8 @@ public sealed class PhotoViewModel
 /// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
 /// 状态口径（02 数据字典）：全库仅 未处理/跟进中/已闭环 三值；
 /// 闭环判定 = status=="已闭环" 或 closed_at 非空；跟进中给活跃色、未处理中性色、已闭环绿色。
-/// 待补全 = 未闭环且（issue 缺 category|site_area|next_action，task 缺 due_at|next_action）
-/// （01 定稿 F6 + 02§五 2026-08-08 澄清：仅未闭环生效）。
+/// 待补全 = 未闭环且（issue 缺 category|site_area|下一步，task 缺 due_at|下一步）；
+/// CR-009 后「下一步」由 next_action 或 next_steps 任一承载。
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
 {
@@ -80,12 +81,18 @@ public sealed class ItemCardViewModel : ViewModelBase
         IsClosable = IsIssue || IsTask;
         IsClosed = item.Status == "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
 
-        HasNextAction = !string.IsNullOrWhiteSpace(item.NextAction);
-        // 02§五（2026-08-08 澄清）：下一步空缺警示仅对未闭环生效；
+        NextSteps = NextStepList.Parse(item.NextSteps);
+        HasNextSteps = NextSteps.Count > 0;
+        (CompletedNextStepCount, NextStepCount) = NextStepList.Progress(item.NextSteps);
+        NextStepProgressText = HasNextSteps ? $"{CompletedNextStepCount}/{NextStepCount}" : "";
+        HasNextAction = NextStepList.HasAnyNext(item.NextAction, item.NextSteps);
+        // CR-009：有分条时以清单为准；旧 next_action 保留作单条兼容模式。
         // 已闭环卷宗下一步空缺显示中性「—」，不标红。
-        NextActionText = HasNextAction
-            ? item.NextAction
-            : IsClosed ? "—" : "未填写 —— 写清由谁、在何时、完成什么";
+        NextActionText = HasNextSteps
+            ? $"{NextStepProgressText} 项已完成"
+            : HasNextAction
+                ? item.NextAction
+                : IsClosed ? "—" : "未填写 —— 写清由谁、在何时、完成什么";
         NextActionIsWarning = !HasNextAction && !IsClosed && IsClosable;
 
         NeedsCompletion = !IsClosed && (IsIssue
@@ -131,9 +138,16 @@ public sealed class ItemCardViewModel : ViewModelBase
     public bool IsNote { get; }
     public bool IsClosable { get; }
     public bool IsClosed { get; }
+    /// <summary>兼容既有绑定：单条 next_action 或 CR-009 分条任一存在即为 true。</summary>
     public bool HasNextAction { get; }
+    public IReadOnlyList<NextStepEntry> NextSteps { get; }
+    public bool HasNextSteps { get; }
+    public int CompletedNextStepCount { get; }
+    public int NextStepCount { get; }
+    public int IncompleteNextStepCount => NextStepCount - CompletedNextStepCount;
+    public string NextStepProgressText { get; }
     public string NextActionText { get; }
-    /// <summary>下一步空缺且未闭环（警示色的唯一条件，02§五 2026-08-08 澄清）。</summary>
+    /// <summary>下一步（单条/分条）均空且未闭环时警示。</summary>
     public bool NextActionIsWarning { get; }
     public bool NeedsCompletion { get; }
     public string StatusText { get; }

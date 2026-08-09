@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.App.Services;
@@ -25,6 +26,8 @@ public sealed class NewItemDialogViewModel : ViewModelBase
         });
         SubmitCommand = new RelayCommand(async _ => await SubmitAsync());
         CancelCommand = new RelayCommand(_ => _dismiss(false));
+        AddStepCommand = new RelayCommand(_ => Steps.Add(NewStep()));
+        Steps.Add(NewStep()); // 初始一行空行
     }
 
     public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
@@ -121,12 +124,25 @@ public sealed class NewItemDialogViewModel : ViewModelBase
         set => Set(ref _tagsText, value);
     }
 
-    private string _nextAction = "";
-    public string NextAction
+    /// <summary>下一步分条（CR-009 输入侧）：初始一行空行；提交时去空白，0/1/≥2 条分档处理。</summary>
+    public ObservableCollection<NextStepInputViewModel> Steps { get; } = [];
+
+    private NextStepInputViewModel NewStep(string text = "", bool done = false, string doneAt = "") =>
+        new(text, done, doneAt, MoveStepUp, MoveStepDown, RemoveStep);
+
+    private void MoveStepUp(NextStepInputViewModel row)
     {
-        get => _nextAction;
-        set => Set(ref _nextAction, value);
+        var i = Steps.IndexOf(row);
+        if (i > 0) Steps.Move(i, i - 1);
     }
+
+    private void MoveStepDown(NextStepInputViewModel row)
+    {
+        var i = Steps.IndexOf(row);
+        if (i >= 0 && i < Steps.Count - 1) Steps.Move(i, i + 1);
+    }
+
+    private void RemoveStep(NextStepInputViewModel row) => Steps.Remove(row);
 
     private string _dueAtText = "";
     public string DueAtText
@@ -178,6 +194,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase
     public ICommand SelectTypeCommand { get; }
     public ICommand SubmitCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand AddStepCommand { get; }
 
     /// <summary>创建提交：成功 toast + 全量刷新 + 关弹窗；失败红条原样显示。</summary>
     public async Task<bool> SubmitAsync()
@@ -205,6 +222,11 @@ public sealed class NewItemDialogViewModel : ViewModelBase
                 .Split([',', '，', ';', '；', '、', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
 
+            var stepTexts = Steps
+                .Select(s => s.Text.Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .ToList();
+
             var draft = new ItemDraft
             {
                 ItemType = SelectedType,
@@ -219,7 +241,8 @@ public sealed class NewItemDialogViewModel : ViewModelBase
                 draft = draft with
                 {
                     Priority = SelectedPriority,
-                    NextAction = NextAction.Trim(),
+                    // CR-009 兼容分档：仅一条时沿用 next_action；两条及以上在创建后写 next_steps。
+                    NextAction = stepTexts.Count == 1 ? stepTexts[0] : "",
                     DueAt = due is { } d ? TimeText.ToIso(d) : "",
                     RemindAt = remind is { } r ? TimeText.ToIso(r) : "",
                     Category = IsIssue ? SelectedCategory : "",
@@ -227,7 +250,14 @@ public sealed class NewItemDialogViewModel : ViewModelBase
                 };
             }
 
-            await _host.Writer.CreateAsync(draft);
+            var created = await _host.Writer.CreateAsync(draft);
+            if (!IsNote && stepTexts.Count >= 2)
+            {
+                await _host.Writer.PatchAsync(created.Id, new ItemPatch(new Dictionary<string, object?>
+                {
+                    ["next_steps"] = NextStepList.Serialize(stepTexts),
+                }));
+            }
             _host.ShowToast($"已创建·{TypeLabel}");
             await _host.RefreshAllAsync();
             _dismiss(true);

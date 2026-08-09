@@ -299,6 +299,15 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         if (_query is not null) _ = Dossier.LoadAsync(_query, card);
     }
 
+    /// <summary>CR-009 正常闭环预检：列表尚有未勾项目时，卷宗展示完整清单与 Core 同款拒绝文案。</summary>
+    public async Task OpenDossierWithChecklistGuardAsync(ItemCardViewModel card, int incompleteCount)
+    {
+        IsDrawerOpen = true;
+        if (_query is null) return;
+        await Dossier.LoadAsync(_query, card);
+        Dossier.ShowUnfinishedStepsError(incompleteCount);
+    }
+
     /// <summary>
     /// 启动流程：Core 迁移器把库幂等升到 v1.2（读库前提）→ 只读打开 →
     /// 计数角标 → 时间流 / 日历数据。

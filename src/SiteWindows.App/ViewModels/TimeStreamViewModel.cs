@@ -104,9 +104,15 @@ public sealed class TimeStreamViewModel : ViewModelBase
     });
 
     private ICommand? _ringCommand;
-    public ICommand RingCommand => _ringCommand ??= new RelayCommand(p =>
+    public ICommand RingCommand => _ringCommand ??= new RelayCommand(async p =>
     {
-        if (p is ItemCardViewModel card) CloseItemDialog.Show(_host, card);
+        if (p is not ItemCardViewModel card) return;
+        if (card.IncompleteNextStepCount > 0)
+        {
+            await _host.OpenDossierWithChecklistGuardAsync(card, card.IncompleteNextStepCount);
+            return;
+        }
+        CloseItemDialog.Show(_host, card);
     });
 
     private ICommand? _promoteCommand;
@@ -168,10 +174,11 @@ public sealed class TimeStreamViewModel : ViewModelBase
             (typeKey is null || c.Model.ItemType == typeKey) &&
             (CategoryFilter == All || c.Model.Category == CategoryFilter) &&
             (AreaFilter == All || c.Model.SiteArea == AreaFilter) &&
-            (TagFilter == All || c.Tags.Contains(TagFilter)) &&
-            (search.Length == 0 ||
-             c.Text.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-             c.Model.NextAction.Contains(search, StringComparison.OrdinalIgnoreCase)));
+              (TagFilter == All || c.Tags.Contains(TagFilter)) &&
+              (search.Length == 0 ||
+              c.Text.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+              c.Model.NextAction.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+              c.NextSteps.Any(step => step.Text.Contains(search, StringComparison.OrdinalIgnoreCase))));
 
         var sections = filtered
             .Where(c => c.CreatedDay is not null)

@@ -26,6 +26,8 @@ public sealed class TodoRowViewModel : ViewModelBase
     private string _selectedStatus;
     private string _selectedPriority;
     private bool _suppressCombo;
+    private bool _isChecklistExpanded;
+    private string _checklistErrorText = "";
 
     public TodoRowViewModel(
         TodoViewModel owner,
@@ -34,7 +36,8 @@ public sealed class TodoRowViewModel : ViewModelBase
         string remindText,
         string dueText,
         bool isLate,
-        DateOnly today)
+        DateOnly today,
+        bool isChecklistExpanded)
     {
         _owner = owner;
         Card = card;
@@ -48,6 +51,18 @@ public sealed class TodoRowViewModel : ViewModelBase
         _selectedStatus = card.Model.Status;
         _selectedPriority = card.Model.Priority;
         StatusDot = DotOf(_selectedStatus);
+        _isChecklistExpanded = isChecklistExpanded;
+        ChecklistSteps = card.NextSteps
+            .Select((step, index) => new ChecklistStepViewModel(
+                index,
+                step,
+                checklistStep => _owner.HandleChecklistStepToggleAsync(this, checklistStep)))
+            .ToList();
+        ToggleChecklistCommand = new RelayCommand(_ =>
+        {
+            IsChecklistExpanded = !IsChecklistExpanded;
+            if (!IsChecklistExpanded) ChecklistErrorText = "";
+        });
     }
 
     public ItemCardViewModel Card { get; }
@@ -55,6 +70,44 @@ public sealed class TodoRowViewModel : ViewModelBase
     public string TypeLabel { get; }
     public string NextActionText { get; }
     public bool NextActionIsWarning { get; }
+    public bool HasChecklist => Card.HasNextSteps;
+    public IReadOnlyList<ChecklistStepViewModel> ChecklistSteps { get; }
+    public string NextStepProgressText => Card.NextStepProgressText;
+    public string ChecklistToggleText => IsChecklistExpanded ? "收起" : "展开";
+
+    public bool IsChecklistExpanded
+    {
+        get => _isChecklistExpanded;
+        private set
+        {
+            if (Set(ref _isChecklistExpanded, value))
+            {
+                _owner.SetChecklistExpanded(Card.Id, value);
+                Raise(nameof(ChecklistToggleText));
+            }
+        }
+    }
+
+    /// <summary>正常闭环被 Core 硬拦时原样显示，并强制展开行内清单。</summary>
+    public string ChecklistErrorText
+    {
+        get => _checklistErrorText;
+        private set => Set(ref _checklistErrorText, value);
+    }
+
+    public ICommand ToggleChecklistCommand { get; }
+
+    public void ShowChecklistGuard(int incompleteCount)
+    {
+        IsChecklistExpanded = true;
+        ChecklistErrorText = $"还有 {incompleteCount} 条下一步未完成";
+    }
+
+    public void SetChecklistError(string message)
+    {
+        IsChecklistExpanded = true;
+        ChecklistErrorText = message;
+    }
     /// <summary>提醒列：remind_at「8-8 08:00」，空显「—」。</summary>
     public string RemindText { get; }
     /// <summary>截止列：due_at「8-12」，空显「—」；逾期红色。</summary>
@@ -181,6 +234,7 @@ public sealed class TodoViewModel : ViewModelBase
     private readonly Action<ItemCardViewModel> _openDossier;
     private List<SiteItem> _open = [];
     private List<SiteItem> _closed = [];
+    private readonly HashSet<string> _expandedChecklistItemIds = [];
     private bool _loaded;
 
     public TodoViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
@@ -305,7 +359,7 @@ public sealed class TodoViewModel : ViewModelBase
     private ICommand? _ringCommand;
     public ICommand RingCommand => _ringCommand ??= new RelayCommand(p =>
     {
-        if (p is TodoRowViewModel r) CloseItemDialog.Show(_host, r.Card);
+        if (p is TodoRowViewModel r) RequestClose(r);
     });
 
     private ICommand? _applyBatchCommand;
@@ -331,7 +385,7 @@ public sealed class TodoViewModel : ViewModelBase
         if (value == "已闭环")
         {
             row.RevertCombos(previous, row.Card.Model.Priority);
-            CloseItemDialog.Show(_host, row.Card);
+            RequestClose(row);
             return;
         }
 
@@ -369,6 +423,36 @@ public sealed class TodoViewModel : ViewModelBase
             row.RevertCombos(row.Card.Model.Status, previous);
             PlaceholderWindow.Show("操作失败", ex.Message);
         }
+    }
+
+    /// <summary>CR-009 行内逐条勾选：写后重建待办行，并在最后一条完成时自动弹正常闭环框。</summary>
+    internal async Task HandleChecklistStepToggleAsync(TodoRowViewModel row, ChecklistStepViewModel step)
+    {
+        var markingDone = !step.IsDone;
+        try
+        {
+            var written = await _host.Writer.SetStepDoneAsync(row.Card.Id, step.Index, markingDone);
+            ReplaceOpen(written);
+            _expandedChecklistItemIds.Add(written.Id);
+            ApplyFilters();
+            _host.ShowToast(markingDone ? "已完成下一步" : "已取消勾选下一步");
+            await _host.RefreshOthersAsync();
+
+            // CR-009：勾完最后一条即自动进入正常闭环，结果仍由用户填写。
+            if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
+                CloseItemDialog.Show(_host, new ItemCardViewModel(written));
+        }
+        catch (Exception ex)
+        {
+            step.RestoreVisual();
+            row.SetChecklistError(ex.Message); // Core 文案原样透出
+        }
+    }
+
+    internal void SetChecklistExpanded(string itemId, bool expanded)
+    {
+        if (expanded) _expandedChecklistItemIds.Add(itemId);
+        else _expandedChecklistItemIds.Remove(itemId);
     }
 
     public async Task ApplyBatchAsync()
@@ -412,6 +496,17 @@ public sealed class TodoViewModel : ViewModelBase
     }
 
     private IEnumerable<TodoRowViewModel> AllRows() => Groups.SelectMany(g => g.Rows);
+
+    private void RequestClose(TodoRowViewModel row)
+    {
+        // 结果框前先透出 Core 的硬拦语义；否则 CloseAsync 会先要求 result，用户看不到真正阻因。
+        if (row.Card.IncompleteNextStepCount > 0)
+        {
+            row.ShowChecklistGuard(row.Card.IncompleteNextStepCount);
+            return;
+        }
+        CloseItemDialog.Show(_host, row.Card);
+    }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -488,7 +583,8 @@ public sealed class TodoViewModel : ViewModelBase
             Services.TimeText.Parse(i.RemindAt) is { } r ? $"{r.Month}-{r.Day} {r:HH:mm}" : "—",
             dueDay is { } d ? $"{d.Month}-{d.Day}" : "—",
             dueDay is { } dd && dd < today,
-            today)
+            today,
+            _expandedChecklistItemIds.Contains(i.Id))
         {
             RingCommand = RingCommand,
             OpenCommand = OpenCommand,

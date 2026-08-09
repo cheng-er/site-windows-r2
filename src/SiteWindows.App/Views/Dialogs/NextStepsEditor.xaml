@@ -1,0 +1,57 @@
+<UserControl x:Class="SiteWindows.App.Views.Dialogs.NextStepsEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+      CR-009 下一步分条编辑（输入侧）：DataContext 继承父 VM，
+      需父 VM 提供 Steps（ObservableCollection&lt;NextStepInputViewModel&gt;）与 AddStepCommand。
+      行命令挂行 VM；「+ 添加一条」为链接式按钮（强调色第三处用法）。
+    -->
+    <UserControl.Resources>
+        <!-- 行内小按钮：遵循 U10 点击目标 ≥40px。 -->
+        <Style x:Key="StepRowBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinWidth" Value="40"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <ItemsControl ItemsSource="{Binding Steps}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 输入框 + 占位提示（空时叠加显示，不抢焦点） -->
+                        <Grid>
+                            <TextBox x:Name="Tb" Style="{StaticResource InputBox}" MinHeight="40"
+                                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="一条下一步…" IsHitTestVisible="False" Margin="13,0,0,0"
+                                       VerticalAlignment="Center"
+                                       FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink4Brush}"
+                                       Visibility="{Binding Text, ElementName=Tb, Converter={StaticResource EmptyToVisible}}"/>
+                        </Grid>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0"
+                                    VerticalAlignment="Center">
+                            <Button Content="↑" Style="{StaticResource StepRowBtn}"
+                                    ToolTip="上移" Command="{Binding MoveUpCommand}"/>
+                            <Button Content="↓" Style="{StaticResource StepRowBtn}" Margin="4,0,0,0"
+                                    ToolTip="下移" Command="{Binding MoveDownCommand}"/>
+                            <Button Content="×" Style="{StaticResource StepRowBtn}" Margin="4,0,0,0"
+                                    ToolTip="删除" Command="{Binding RemoveCommand}"/>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Content="+ 添加一条" Style="{StaticResource BtnLink}" MinHeight="40" HorizontalAlignment="Left"
+                Command="{Binding AddStepCommand}"/>
+    </StackPanel>
+</UserControl>

@@ -201,9 +201,15 @@ public sealed class WorkbenchViewModel : ViewModelBase
     });
 
     private ICommand? _completeCommand;
-    public ICommand CompleteCommand => _completeCommand ??= new RelayCommand(p =>
+    public ICommand CompleteCommand => _completeCommand ??= new RelayCommand(async p =>
     {
-        if (p is ReminderItemViewModel r) CloseItemDialog.Show(_host, r.Card);
+        if (p is not ReminderItemViewModel r) return;
+        if (r.Card.IncompleteNextStepCount > 0)
+        {
+            await _host.OpenDossierWithChecklistGuardAsync(r.Card, r.Card.IncompleteNextStepCount);
+            return;
+        }
+        CloseItemDialog.Show(_host, r.Card);
     });
 
     private ICommand? _confirmCommand;
@@ -263,9 +269,10 @@ public sealed class WorkbenchViewModel : ViewModelBase
         HasReminders = ReminderGroups.Count > 0;
 
         // ② 焦点行 + 指标带
-        var noNext = open.Count(i => string.IsNullOrWhiteSpace(i.NextAction));
+        var noNext = open.Count(i => NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false));
         var overdueNoNext = open.Count(i =>
-            DayOf(i.DueAt) is { } d && d < today && string.IsNullOrWhiteSpace(i.NextAction));
+            DayOf(i.DueAt) is { } d && d < today &&
+            NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false));
         if (overdue.Count > 0)
         {
             FocusMain = $"{overdue.Count} 件逾期";
@@ -358,12 +365,12 @@ public sealed class WorkbenchViewModel : ViewModelBase
         {
             if (string.IsNullOrWhiteSpace(i.Category)) list.Add(("分类", "分类 → 安全（默认）"));
             if (string.IsNullOrWhiteSpace(i.SiteArea)) list.Add(("部位", "部位 → —"));
-            if (string.IsNullOrWhiteSpace(i.NextAction)) list.Add(("下一步", "下一步 → —"));
+            if (NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false)) list.Add(("下一步", "下一步 → —"));
         }
         else if (i.ItemType == "task")
         {
             if (string.IsNullOrWhiteSpace(i.DueAt)) list.Add(("截止", "截止 → —"));
-            if (string.IsNullOrWhiteSpace(i.NextAction)) list.Add(("下一步", "下一步 → —"));
+            if (NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false)) list.Add(("下一步", "下一步 → —"));
         }
         return list;
     }

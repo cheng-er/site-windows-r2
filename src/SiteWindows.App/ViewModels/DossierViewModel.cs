@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels.Dialogs;
+using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
@@ -45,6 +46,9 @@ public sealed class DossierViewModel : ViewModelBase
                 Raise(nameof(HasLinkedNode));
                 Raise(nameof(HasPhotos));
                 Raise(nameof(CanAppendSection));
+                Raise(nameof(HasChecklist));
+                Raise(nameof(CanToggleChecklist));
+                Raise(nameof(CanTerminate));
             }
         }
     }
@@ -64,6 +68,15 @@ public sealed class DossierViewModel : ViewModelBase
     public bool HasPhotos => Item?.HasPhotos is true;
     /// <summary>补充说明输入框：已归档（升格）随手记只读，不显示。</summary>
     public bool CanAppendSection => Item is not null && Item.Model.Archived == 0;
+
+    // ══ CR-009 分条清单（卷宗内完整展示、可逐条勾选） ══
+    public ObservableCollection<ChecklistStepViewModel> ChecklistSteps { get; } = [];
+    public bool HasChecklist => ChecklistSteps.Count > 0;
+    public bool CanToggleChecklist => Host is not null && Item is { IsClosable: true, IsClosed: false };
+    public bool CanTerminate => Host is not null && Item is { IsClosable: true, IsClosed: false };
+
+    private ICommand? _terminateCommand;
+    public ICommand TerminateCommand => _terminateCommand ??= new RelayCommand(_ => Terminate());
 
     // ══ 补全面板（F3；未闭环 issue/task 显示） ══
     private CompletionPanelViewModel? _completion;
@@ -131,6 +144,7 @@ public sealed class DossierViewModel : ViewModelBase
         Item = card;
         ErrorText = "";
         AppendText = "";
+        BuildChecklist(card);
         // 补全面板：未闭环的 issue/task 显示；待补全的默认展开
         Completion = Host is not null && card.IsClosable && !card.IsClosed
             ? new CompletionPanelViewModel(Host, card)
@@ -138,6 +152,13 @@ public sealed class DossierViewModel : ViewModelBase
         IsCompletionExpanded = card.NeedsCompletion;
         Raise(nameof(CompletionToggleText));
         await ReloadTimelineAsync(query, card.Id, cancellationToken);
+    }
+
+    /// <summary>完成圈被未勾完分条拦下时，统一使用 Core 的精确拒绝文案。</summary>
+    public void ShowUnfinishedStepsError(int incompleteCount)
+    {
+        if (incompleteCount <= 0) return;
+        ErrorText = $"还有 {incompleteCount} 条下一步未完成";
     }
 
     /// <summary>F3 写后重载：取最新事项重建卡片与面板，时间线刷新；事项消失则报错。</summary>
@@ -172,6 +193,44 @@ public sealed class DossierViewModel : ViewModelBase
         {
             ErrorText = ex.Message; // Core 错误文案原样透出
         }
+    }
+
+    private void BuildChecklist(ItemCardViewModel card)
+    {
+        ChecklistSteps.Clear();
+        foreach (var (step, index) in card.NextSteps.Select((step, index) => (step, index)))
+            ChecklistSteps.Add(new ChecklistStepViewModel(index, step, ToggleChecklistStepAsync));
+        Raise(nameof(HasChecklist));
+        Raise(nameof(CanToggleChecklist));
+    }
+
+    private async Task ToggleChecklistStepAsync(ChecklistStepViewModel step)
+    {
+        if (Host is null || Item is null || Item.IsClosed) return;
+
+        var markingDone = !step.IsDone;
+        ErrorText = "";
+        try
+        {
+            var written = await Host.Writer.SetStepDoneAsync(Item.Id, step.Index, markingDone);
+            Host.ShowToast(markingDone ? "已完成下一步" : "已取消勾选下一步");
+            await Host.RefreshAllAsync();
+
+            // 最后一条完成后自动进入正常闭环框；result 仍由用户必填。
+            if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
+                CloseItemDialog.Show(Host, new ItemCardViewModel(written), CloseMode.Normal);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = ex.Message; // Core 拒绝文案原样透出
+            step.RestoreVisual();
+        }
+    }
+
+    private void Terminate()
+    {
+        if (Host is null || Item is null || !CanTerminate) return;
+        CloseItemDialog.Show(Host, Item, CloseMode.Terminate);
     }
 
     private async Task ReloadTimelineAsync(

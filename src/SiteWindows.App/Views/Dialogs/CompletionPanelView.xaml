@@ -1,6 +1,7 @@
 <UserControl x:Class="SiteWindows.App.Views.Dialogs.CompletionPanelView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dialogs="clr-namespace:SiteWindows.App.Views.Dialogs">
     <!-- 补全面板（F3）：「确认入账」弹窗与卷宗抽屉共用，字段行与按钮全部自带 -->
     <StackPanel>
         <!-- 分类（仅问题） -->
@@ -25,15 +26,14 @@
                      Text="{Binding SiteArea, UpdateSourceTrigger=PropertyChanged}"/>
         </Grid>
 
-        <!-- 下一步动作 -->
+        <!-- 下一步分条（CR-009：单条兼容 next_action，多条使用 next_steps） -->
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="64"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <TextBlock Text="下一步" Style="{StaticResource MetaText}"/>
-            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
-                     Text="{Binding NextAction, UpdateSourceTrigger=PropertyChanged}"/>
+            <dialogs:NextStepsEditor Grid.Column="1"/>
         </Grid>
 
         <!-- 截止（仅任务） -->
@@ -79,7 +79,7 @@
         <!-- 软提醒黄条：下一步留空（02§五 口径） -->
         <Border Background="{StaticResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
                 Visibility="{Binding IsSoftWarning, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="还没写下一步动作——写清由谁、在何时、完成什么" TextWrapping="Wrap"
+            <TextBlock Text="还没写下一步——写清由谁、在何时、完成什么" TextWrapping="Wrap"
                        FontSize="{StaticResource FontCaption}" Foreground="{StaticResource WarnBrush}"/>
         </Border>
 

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
 using SiteWindows.Core.Models;
@@ -7,8 +8,8 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// <summary>
 /// F3「确认入账（待补全）」补全面板 VM（WPF 无关）。
 /// 被「确认入账」弹窗与卷宗抽屉共用：抽屉用时不传 dismiss。
-/// 缺失口径（02§五，2026-08-08 澄清）：issue 缺 分类|部位|下一步动作，task 缺 截止|下一步动作。
-/// 保存只上送与库内原值不同且非空的字段；下一步留空先给软提醒，可「仍要入账」。
+/// 缺失口径（CR-009）：issue 缺 分类|部位|下一步，task 缺 截止|下一步；
+/// 下一步由 next_action（单条）或 next_steps（分条）任一承载。
 /// </summary>
 public sealed class CompletionPanelViewModel : ViewModelBase
 {
@@ -30,21 +31,27 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         // 预填（05 界面规格）：分类空则默认「安全」；时间转录入格式 yyyy-MM-dd HH:mm
         _selectedCategory = string.IsNullOrWhiteSpace(model.Category) ? "安全" : model.Category;
         _siteArea = model.SiteArea;
-        _nextAction = model.NextAction;
         _dueAtText = FormatInput(model.DueAt);
         _remindAtText = FormatInput(model.RemindAt);
         _linkedNode = model.LinkedNode;
+
+        // CR-009：已有分条完整带回并保留完成态；旧单条则以一行编辑器呈现。
+        foreach (var step in NextStepList.Parse(model.NextSteps))
+            Steps.Add(NewStep(step.Text, step.Done, step.DoneAt));
+        if (Steps.Count == 0) Steps.Add(NewStep(model.NextAction));
 
         MissingText = ComputeMissing(model);
 
         SaveCommand = new RelayCommand(async _ =>
         {
-            // 下一步留空 → 软提醒（02§五：写清由谁、在何时、完成什么），不硬拦
-            if (string.IsNullOrWhiteSpace(NextAction)) IsSoftWarning = true;
+            // 下一步留空 → 软提醒（CR-009：单条 / 分条都为空才触发），不硬拦。
+            var next = BuildNextRepresentation();
+            if (!NextStepList.HasAnyNext(next.NextAction, next.NextSteps)) IsSoftWarning = true;
             else await SubmitAsync();
         });
         SoftConfirmCommand = new RelayCommand(async _ => await SubmitAsync());
         SoftBackCommand = new RelayCommand(_ => IsSoftWarning = false);
+        AddStepCommand = new RelayCommand(_ => Steps.Add(NewStep()));
     }
 
     public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
@@ -72,12 +79,25 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         set => Set(ref _siteArea, value);
     }
 
-    private string _nextAction;
-    public string NextAction
+    /// <summary>分条编辑器（单条也使用同一输入控件，保存时回落到 next_action）。</summary>
+    public ObservableCollection<NextStepInputViewModel> Steps { get; } = [];
+
+    private NextStepInputViewModel NewStep(string text = "", bool done = false, string doneAt = "") =>
+        new(text, done, doneAt, MoveStepUp, MoveStepDown, RemoveStep);
+
+    private void MoveStepUp(NextStepInputViewModel row)
     {
-        get => _nextAction;
-        set => Set(ref _nextAction, value);
+        var index = Steps.IndexOf(row);
+        if (index > 0) Steps.Move(index, index - 1);
     }
+
+    private void MoveStepDown(NextStepInputViewModel row)
+    {
+        var index = Steps.IndexOf(row);
+        if (index >= 0 && index < Steps.Count - 1) Steps.Move(index, index + 1);
+    }
+
+    private void RemoveStep(NextStepInputViewModel row) => Steps.Remove(row);
 
     private string _dueAtText;
     public string DueAtText
@@ -131,8 +151,9 @@ public sealed class CompletionPanelViewModel : ViewModelBase
     public ICommand SaveCommand { get; }
     public ICommand SoftConfirmCommand { get; }
     public ICommand SoftBackCommand { get; }
+    public ICommand AddStepCommand { get; }
 
-    /// <summary>入账提交：只上送有变化且非空的字段；空变更 / 写失败红条原样显示。</summary>
+    /// <summary>入账提交：普通字段仅补非空值；分条的增删改会完整写回 next_steps。</summary>
     public async Task<bool> SubmitAsync()
     {
         if (IsBusy) return false;
@@ -153,14 +174,19 @@ public sealed class CompletionPanelViewModel : ViewModelBase
             return false;
         }
 
-        // 收集与库内原值不同且非空的字段（04§四 PATCH 白名单键名）
+        var next = BuildNextRepresentation();
+
+        // 收集与库内原值不同的字段（04§四 PATCH 白名单键名）。
+        // 下一步允许清空，以落实分条的删除与「仍要入账」软提醒。
         var fields = new Dictionary<string, object?>();
         if (IsIssue && SelectedCategory != model.Category)
             fields["category"] = SelectedCategory;
         if (!string.IsNullOrWhiteSpace(SiteArea) && SiteArea.Trim() != model.SiteArea)
             fields["site_area"] = SiteArea.Trim();
-        if (!string.IsNullOrWhiteSpace(NextAction) && NextAction.Trim() != model.NextAction)
-            fields["next_action"] = NextAction.Trim();
+        if (!string.Equals(next.NextAction, model.NextAction, StringComparison.Ordinal))
+            fields["next_action"] = next.NextAction;
+        if (!string.Equals(next.NextSteps, model.NextSteps, StringComparison.Ordinal))
+            fields["next_steps"] = next.NextSteps;
         if (IsTask && due is { } d && DueAtText.Trim() != FormatInput(model.DueAt))
             fields["due_at"] = TimeText.ToIso(d);
         if (remind is { } r && RemindAtText.Trim() != FormatInput(model.RemindAt))
@@ -207,13 +233,29 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         {
             if (string.IsNullOrWhiteSpace(model.Category)) names.Add("分类");
             if (string.IsNullOrWhiteSpace(model.SiteArea)) names.Add("部位");
-            if (string.IsNullOrWhiteSpace(model.NextAction)) names.Add("下一步动作");
+            if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false)) names.Add("下一步动作");
         }
         else if (IsTask)
         {
             if (string.IsNullOrWhiteSpace(model.DueAt)) names.Add("截止");
-            if (string.IsNullOrWhiteSpace(model.NextAction)) names.Add("下一步动作");
+            if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false)) names.Add("下一步动作");
         }
         return names.Count == 0 ? "" : $"缺：{string.Join("、", names)}";
+    }
+
+    /// <summary>CR-009 存储分档：0 条清空；1 条保持旧 next_action；2 条以上使用 next_steps。</summary>
+    private (string NextAction, string NextSteps) BuildNextRepresentation()
+    {
+        var entries = Steps
+            .Select(s => s.ToEntry())
+            .Where(s => !string.IsNullOrWhiteSpace(s.Text))
+            .ToList();
+
+        return entries.Count switch
+        {
+            0 => ("", "[]"),
+            1 => (entries[0].Text.Trim(), "[]"),
+            _ => ("", NextStepList.SerializeEntries(entries)),
+        };
     }
 }
