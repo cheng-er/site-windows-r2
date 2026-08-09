@@ -61,6 +61,23 @@ public sealed class ReadOnlyQueryTests
             calendar.Remind.Items.Select(item => item.Id).ToArray());
     }
 
+    [TestMethod]
+    public async Task DailyLogQuery_ReturnsTheSingleLogForItsDate()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO daily_logs(date, front, sections, src_mtime, imported_at)
+            VALUES('2026-08-08', '{"weather":"晴"}', '{"现场记录":[]}', 1.0, '2026-08-08T18:00:00+08:00')
+            """);
+
+        var log = await OpenQueries(database).GetByDateAsync(new DateOnly(2026, 8, 8));
+
+        Assert.IsNotNull(log);
+        Assert.AreEqual("2026-08-08", log.Date);
+        Assert.AreEqual("{\"weather\":\"晴\"}", log.Front);
+    }
+
     private static IQueryService OpenQueries(TemporaryV11Database database) =>
         new SiteWindows.Core.SiteWindowsCoreFactory().OpenReadOnly(database.Path);
 

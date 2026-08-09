@@ -54,6 +54,22 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
               content TEXT NOT NULL DEFAULT '',
               FOREIGN KEY(item_id) REFERENCES items(id)
             );
+            CREATE TABLE edit_log (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
+              source TEXT NOT NULL, tbl TEXT NOT NULL, item_id TEXT NOT NULL,
+              field TEXT NOT NULL DEFAULT '', op TEXT NOT NULL DEFAULT 'update',
+              old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '',
+              result TEXT NOT NULL DEFAULT 'success'
+            );
+            CREATE TABLE sync_outbox (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
+              event TEXT NOT NULL, item_id TEXT NOT NULL,
+              payload TEXT NOT NULL DEFAULT '{}', delivered INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE daily_logs (
+              date TEXT PRIMARY KEY, front TEXT NOT NULL, sections TEXT NOT NULL,
+              src_mtime REAL NOT NULL, imported_at TEXT NOT NULL
+            );
             CREATE TABLE progress_nodes (
               id TEXT PRIMARY KEY, sequence TEXT NOT NULL DEFAULT '',
               title TEXT NOT NULL DEFAULT '', level1 TEXT NOT NULL DEFAULT '',
@@ -142,6 +158,66 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
         command.CommandText = "PRAGMA journal_mode";
         return (string)(await command.ExecuteScalarAsync() ?? "");
     }
+
+    public async Task<IReadOnlyList<OutboxRow>> GetOutboxAsync()
+    {
+        await using var connection = new SqliteConnection($"Data Source={Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, event, item_id, payload FROM sync_outbox ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<OutboxRow>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new OutboxRow(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3)));
+        }
+
+        return rows;
+    }
+
+    public async Task<IReadOnlyList<EditLogRow>> GetEditLogsAsync()
+    {
+        await using var connection = new SqliteConnection($"Data Source={Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, source, tbl, item_id, field, op, old_value, new_value
+            FROM edit_log
+            ORDER BY id
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<EditLogRow>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new EditLogRow(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7)));
+        }
+
+        return rows;
+    }
+
+    internal sealed record OutboxRow(long Id, string Event, string ItemId, string Payload);
+
+    internal sealed record EditLogRow(
+        long Id,
+        string Source,
+        string Table,
+        string ItemId,
+        string Field,
+        string Operation,
+        string OldValue,
+        string NewValue);
 
     public ValueTask DisposeAsync()
     {

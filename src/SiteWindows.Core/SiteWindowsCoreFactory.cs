@@ -10,6 +10,11 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
         return new SqliteQueryService(new SqliteConnectionFactory(databasePath));
     }
 
+    public IItemWriter OpenWriter(string databasePath)
+    {
+        return new SqliteItemWriter(new SqliteConnectionFactory(databasePath));
+    }
+
     public ISchemaMigrator CreateMigrator(string databasePath)
     {
         return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath));

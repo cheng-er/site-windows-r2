@@ -33,6 +33,11 @@ internal sealed class SqliteConnectionFactory
 
     public async Task<SqliteConnection> OpenForMigrationAsync(CancellationToken cancellationToken)
     {
+        return await OpenForWriteAsync(cancellationToken);
+    }
+
+    public async Task<SqliteConnection> OpenForWriteAsync(CancellationToken cancellationToken)
+    {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = _databasePath,

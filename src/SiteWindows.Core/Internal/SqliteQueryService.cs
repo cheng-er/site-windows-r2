@@ -154,6 +154,34 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
             new CalendarItemGroup(remind));
     }
 
+    public async Task<DailyLog?> GetByDateAsync(
+        DateOnly day,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT date, front, sections, src_mtime, imported_at
+            FROM daily_logs
+            WHERE date=$date
+            """;
+        command.Parameters.AddWithValue("$date", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new DailyLog
+        {
+            Date = GetString(reader, 0),
+            Front = GetString(reader, 1),
+            Sections = GetString(reader, 2),
+            SourceModifiedTime = reader.IsDBNull(3) ? 0 : reader.GetDouble(3),
+            ImportedAt = GetString(reader, 4),
+        };
+    }
+
     private static async Task<IReadOnlyList<SiteItem>> ReadItemsAsync(
         SqliteConnection connection,
         string sql,
