@@ -243,6 +243,16 @@ public interface ISchemaMigrator
     Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default);
 }
 
+/// <summary>R1-补遗新增：edit_log 只读审计查询与导出。只读，不经写门。</summary>
+public interface IAuditLogStore
+{
+    Task<IReadOnlyList<AuditLogEntry>> QueryAsync(
+        AuditLogFilter filter, CancellationToken cancellationToken = default);
+
+    Task<string> ExportJsonlAsync(
+        AuditLogFilter filter, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// 冻结于 B2：Core 组合根；应用层只保存接口实例。后续新增或变更能力须经设计方裁决。
 /// </summary>
@@ -273,4 +283,6 @@ public interface ISiteWindowsCoreFactory
     ISyncService CreateSyncServiceFromConfig(string databasePath, string configPath);
 
     ISyncScheduler CreateSyncScheduler(ISyncService syncService, TimeSpan? interval = null);
+
+    IAuditLogStore OpenAuditLogStore(string databasePath);
 }

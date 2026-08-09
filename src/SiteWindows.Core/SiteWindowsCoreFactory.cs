@@ -74,4 +74,7 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
         ArgumentNullException.ThrowIfNull(syncService);
         return new SyncScheduler(syncService, interval ?? TimeSpan.FromMinutes(2));
     }
+
+    public IAuditLogStore OpenAuditLogStore(string databasePath)
+        => new SqliteAuditLogStore(new SqliteConnectionFactory(databasePath));
 }

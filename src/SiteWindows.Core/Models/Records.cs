@@ -103,6 +103,31 @@ public sealed record EditLogEntry
     [JsonPropertyName("result")] public string Result { get; init; } = "";
 }
 
+/// <summary>R1-补遗新增：edit_log 只读审计视图。</summary>
+public sealed record AuditLogEntry
+{
+    [JsonPropertyName("id")] public long Id { get; init; }
+    [JsonPropertyName("at")] public string At { get; init; } = "";
+    [JsonPropertyName("source")] public string Source { get; init; } = "";
+    [JsonPropertyName("tbl")] public string Table { get; init; } = "";
+    [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
+    [JsonPropertyName("field")] public string Field { get; init; } = "";
+    [JsonPropertyName("op")] public string Operation { get; init; } = "";
+    [JsonPropertyName("old_value")] public string OldValue { get; init; } = "";
+    [JsonPropertyName("new_value")] public string NewValue { get; init; } = "";
+    [JsonPropertyName("result")] public string Result { get; init; } = "";
+}
+
+/// <summary>R1-补遗新增：edit_log 查询过滤条件。</summary>
+public sealed record AuditLogFilter
+{
+    public string? FromDate { get; init; }
+    public string? ToDate { get; init; }
+    public string? ItemId { get; init; }
+    public string? Source { get; init; }
+    public int? Limit { get; init; }
+}
+
 public sealed record SyncOutboxEntry
 {
     [JsonPropertyName("id")] public long Id { get; init; }
