@@ -54,6 +54,7 @@ public sealed class CalendarViewModel : ViewModelBase
     private readonly Action<ItemCardViewModel> _openDossier;
     private readonly Dictionary<DateOnly, CalendarDay> _dayCache = [];
     private DateOnly _month;
+    private DateOnly _selectedDay;
     private bool _initialized;
 
     public CalendarViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
@@ -212,6 +213,7 @@ public sealed class CalendarViewModel : ViewModelBase
 
     private async Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default)
     {
+        _selectedDay = day;
         foreach (var cell in Cells) cell.IsSelected = cell.Day == day;
         SelectedDayTitle = Services.TimeText.DayTitle(day) +
                            (day == DateOnly.FromDateTime(DateTime.Today) ? " · 今天" : "");
@@ -349,4 +351,15 @@ public sealed class CalendarViewModel : ViewModelBase
     public string CreatedCountText => $"{CreatedItems.Count} 条";
     public string ClosedCountText => $"{ClosedItems.Count} 条";
     public string DueRemindCountText => $"{DueRemindItems.Count} 条";
+
+    /// <summary>F3 写后刷新：清日缓存，重载当前月与当前选中日。</summary>
+    public async Task ReloadAsync()
+    {
+        if (!_initialized) return;
+        _dayCache.Clear();
+        await LoadMonthAsync(_month, CancellationToken.None);
+        await SelectDayAsync(_selectedDay == default
+            ? DateOnly.FromDateTime(DateTime.Today)
+            : _selectedDay, CancellationToken.None);
+    }
 }

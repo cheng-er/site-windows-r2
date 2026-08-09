@@ -1,0 +1,253 @@
+using System.Text.Json;
+using System.Windows.Input;
+using SiteWindows.App.Services;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.App.ViewModels.Dialogs;
+
+/// <summary>
+/// F3「新建事项」弹窗 VM（WPF 无关，可被无界面 harness 直接驱动）。
+/// 校验口径（02§四）：Core 是最终裁判，这里只做体验预校验（内容必填、时间可解析）。
+/// note 不允许 status/due/remind/priority 等字段，只带 内容/部位/关联节点/标签。
+/// </summary>
+public sealed class NewItemDialogViewModel : ViewModelBase
+{
+    private readonly IWriteHost _host;
+    private readonly Action<bool> _dismiss;
+
+    public NewItemDialogViewModel(IWriteHost host, Action<bool> dismiss)
+    {
+        _host = host;
+        _dismiss = dismiss;
+        SelectTypeCommand = new RelayCommand(p =>
+        {
+            if (p is string t) SelectedType = t;
+        });
+        SubmitCommand = new RelayCommand(async _ => await SubmitAsync());
+        CancelCommand = new RelayCommand(_ => _dismiss(false));
+    }
+
+    public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
+    public IReadOnlyList<string> Severities { get; } = ["一般", "较大", "重大"];
+    public IReadOnlyList<string> Priorities { get; } = ["督办", "跟进", "记录"];
+
+    private string _selectedType = "issue";
+    /// <summary>事项类型：issue / task / note；非法值忽略（保持当前类型）。</summary>
+    public string SelectedType
+    {
+        get => _selectedType;
+        set
+        {
+            if (value is not ("issue" or "task" or "note")) return;
+            if (Set(ref _selectedType, value))
+            {
+                Raise(nameof(IsIssue));
+                Raise(nameof(IsTask));
+                Raise(nameof(IsNote));
+                Raise(nameof(ShowDueHint));
+            }
+        }
+    }
+
+    // 单选钮两路绑定用：勾选时切类型（同组互斥由 RadioButton GroupName 保证）
+    public bool IsIssue
+    {
+        get => SelectedType == "issue";
+        set { if (value) SelectedType = "issue"; }
+    }
+
+    public bool IsTask
+    {
+        get => SelectedType == "task";
+        set { if (value) SelectedType = "task"; }
+    }
+
+    public bool IsNote
+    {
+        get => SelectedType == "note";
+        set { if (value) SelectedType = "note"; }
+    }
+
+    private string _text = "";
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (Set(ref _text, value)) Raise(nameof(CanSubmit));
+        }
+    }
+
+    private string _selectedCategory = "安全";
+    public string SelectedCategory
+    {
+        get => _selectedCategory;
+        set => Set(ref _selectedCategory, value);
+    }
+
+    private string _selectedSeverity = "一般";
+    public string SelectedSeverity
+    {
+        get => _selectedSeverity;
+        set => Set(ref _selectedSeverity, value);
+    }
+
+    private string _selectedPriority = "跟进";
+    public string SelectedPriority
+    {
+        get => _selectedPriority;
+        set => Set(ref _selectedPriority, value);
+    }
+
+    private string _siteArea = "";
+    public string SiteArea
+    {
+        get => _siteArea;
+        set => Set(ref _siteArea, value);
+    }
+
+    private string _linkedNode = "";
+    public string LinkedNode
+    {
+        get => _linkedNode;
+        set => Set(ref _linkedNode, value);
+    }
+
+    private string _tagsText = "";
+    /// <summary>标签录入框原文（逗号/分号/顿号/空格分隔）。</summary>
+    public string TagsText
+    {
+        get => _tagsText;
+        set => Set(ref _tagsText, value);
+    }
+
+    private string _nextAction = "";
+    public string NextAction
+    {
+        get => _nextAction;
+        set => Set(ref _nextAction, value);
+    }
+
+    private string _dueAtText = "";
+    public string DueAtText
+    {
+        get => _dueAtText;
+        set
+        {
+            if (Set(ref _dueAtText, value)) Raise(nameof(ShowDueHint));
+        }
+    }
+
+    private string _remindAtText = "";
+    public string RemindAtText
+    {
+        get => _remindAtText;
+        set => Set(ref _remindAtText, value);
+    }
+
+    /// <summary>task 且截止留空 → 待补全提示条（02§五 待补全队列口径）。</summary>
+    public bool ShowDueHint => IsTask && string.IsNullOrWhiteSpace(DueAtText);
+
+    private string _errorText = "";
+    /// <summary>写失败 / 预校验失败原样消息（红条展示，不关弹窗）。</summary>
+    public string ErrorText
+    {
+        get => _errorText;
+        private set => Set(ref _errorText, value);
+    }
+
+    private bool _isBusy;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (Set(ref _isBusy, value))
+            {
+                Raise(nameof(CanSubmit));
+                Raise(nameof(IsIdle));
+            }
+        }
+    }
+
+    /// <summary>取消钮可用态（IsEnabled 需 bool，不能复用 Visibility 转换器）。</summary>
+    public bool IsIdle => !IsBusy;
+
+    public bool CanSubmit => !IsBusy && !string.IsNullOrWhiteSpace(Text);
+
+    public ICommand SelectTypeCommand { get; }
+    public ICommand SubmitCommand { get; }
+    public ICommand CancelCommand { get; }
+
+    /// <summary>创建提交：成功 toast + 全量刷新 + 关弹窗；失败红条原样显示。</summary>
+    public async Task<bool> SubmitAsync()
+    {
+        if (IsBusy) return false;
+        ErrorText = "";
+
+        DateTimeOffset? due;
+        DateTimeOffset? remind;
+        try
+        {
+            due = TimeText.ParseInput(DueAtText);
+            remind = TimeText.ParseInput(RemindAtText);
+        }
+        catch (FormatException ex)
+        {
+            ErrorText = ex.Message;
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var tags = TagsText
+                .Split([',', '，', ';', '；', '、', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var draft = new ItemDraft
+            {
+                ItemType = SelectedType,
+                Text = Text.Trim(),
+                SiteArea = SiteArea.Trim(),
+                LinkedNode = LinkedNode.Trim(),
+                Tags = JsonSerializer.Serialize(tags),
+            };
+            // 02§四：note 不允许状态/截止/提醒/优先级等字段，只带上面的公共字段
+            if (!IsNote)
+            {
+                draft = draft with
+                {
+                    Priority = SelectedPriority,
+                    NextAction = NextAction.Trim(),
+                    DueAt = due is { } d ? TimeText.ToIso(d) : "",
+                    RemindAt = remind is { } r ? TimeText.ToIso(r) : "",
+                    Category = IsIssue ? SelectedCategory : "",
+                    Severity = IsIssue ? SelectedSeverity : "",
+                };
+            }
+
+            await _host.Writer.CreateAsync(draft);
+            _host.ShowToast($"已创建·{TypeLabel}");
+            await _host.RefreshAllAsync();
+            _dismiss(true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = ex.Message;
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private string TypeLabel => SelectedType switch
+    {
+        "task" => "任务",
+        "note" => "随手记",
+        _ => "问题",
+    };
+}

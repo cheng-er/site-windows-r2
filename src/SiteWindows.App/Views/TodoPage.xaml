@@ -9,10 +9,11 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 筛选行：类型/状态/优先级 + 批量改优先级（写操作占位） -->
+        <!-- 筛选行：类型/状态/优先级 -->
         <Grid Grid.Row="0" Margin="0,0,0,16">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <ComboBox Style="{StaticResource FilterCombo}" Margin="0,0,10,0"
@@ -21,42 +22,63 @@
                           ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding StatusFilter, Mode=TwoWay}"/>
                 <ComboBox Style="{StaticResource FilterCombo}" Margin="0,0,10,0"
                           ItemsSource="{Binding PriorityOptions}" SelectedItem="{Binding PriorityFilter, Mode=TwoWay}"/>
-                <Button Style="{StaticResource Btn}" Content="批量改优先级"
-                        Command="{Binding BatchCommand}"/>
             </StackPanel>
             <TextBlock Style="{StaticResource MetaText}" HorizontalAlignment="Right"
                        Text="{Binding SummaryText}" Typography.NumeralAlignment="Tabular"/>
         </Grid>
 
+        <!-- 批量条（勾选行后出现；F3 批量改优先级接真） -->
+        <Border Grid.Row="1" Style="{StaticResource CardPanel}" Padding="14,8" Margin="0,0,0,16"
+                Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding SelectedCountText}" FontSize="{StaticResource FontSmall}"
+                           FontWeight="SemiBold" VerticalAlignment="Center"
+                           Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="批量改优先级" Style="{StaticResource MetaText}" Margin="16,0,10,0"/>
+                <ComboBox Style="{StaticResource FilterCombo}" MinWidth="104" Height="36"
+                          ItemsSource="{Binding BatchPriorityOptions}"
+                          SelectedItem="{Binding SelectedBatchPriority, Mode=TwoWay}"/>
+                <Button Style="{StaticResource BtnPrimary}" Content="应用" MinHeight="36" Margin="10,0,0,0"
+                        Command="{Binding ApplyBatchCommand}"
+                        IsEnabled="{Binding CanApplyBatch}"/>
+                <Button Style="{StaticResource BtnLink}" Content="清除选择" MinHeight="36" Margin="14,0,0,0"
+                        Command="{Binding ClearSelectionCommand}"/>
+            </StackPanel>
+        </Border>
+
         <!-- 读取失败横幅 -->
-        <Border Grid.Row="1" Background="{StaticResource CritBgBrush}" CornerRadius="8"
+        <Border Grid.Row="2" Background="{StaticResource CritBgBrush}" CornerRadius="8"
                 BorderBrush="#21C0392F" BorderThickness="1" Padding="14,10" Margin="0,0,0,16"
                 Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
             <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
                        FontSize="{StaticResource FontSmall}"/>
         </Border>
 
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <!-- 列头：完成圈｜标题+下一步｜状态｜提醒｜截止｜操作 -->
+                <!-- 列头：勾选｜完成圈｜标题+下一步｜状态｜提醒｜截止｜优先级｜操作 -->
                 <Grid Margin="2,0,0,8">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="32"/>
                         <ColumnDefinition Width="26"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="110"/>
                         <ColumnDefinition Width="110"/>
                         <ColumnDefinition Width="90"/>
-                        <ColumnDefinition Width="76"/>
+                        <ColumnDefinition Width="104"/>
+                        <ColumnDefinition Width="64"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="1" Text="标题 / 下一步"
+                    <TextBlock Grid.Column="2" Text="标题 / 下一步"
                                FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
-                    <TextBlock Grid.Column="2" Text="状态"
+                    <TextBlock Grid.Column="3" Text="状态"
                                FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
-                    <TextBlock Grid.Column="3" Text="提醒"
+                    <TextBlock Grid.Column="4" Text="提醒"
                                FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
-                    <TextBlock Grid.Column="4" Text="截止"
+                    <TextBlock Grid.Column="5" Text="截止"
                                FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
-                    <TextBlock Grid.Column="5" Text="操作"
+                    <TextBlock Grid.Column="6" Text="优先级"
+                               FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                    <TextBlock Grid.Column="7" Text="操作"
                                FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
                 </Grid>
 
@@ -102,19 +124,27 @@
                                                     </Border.Style>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="32"/>
                                                             <ColumnDefinition Width="26"/>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="110"/>
                                                             <ColumnDefinition Width="110"/>
                                                             <ColumnDefinition Width="90"/>
-                                                            <ColumnDefinition Width="76"/>
+                                                            <ColumnDefinition Width="104"/>
+                                                            <ColumnDefinition Width="64"/>
                                                         </Grid.ColumnDefinitions>
 
-                                                        <!-- 完成圈（本页行均可闭环，圈恒显；闭环占位） -->
-                                                        <Button Grid.Column="0" Width="26" Height="40" Padding="0"
+                                                        <!-- 勾选（批量改优先级用） -->
+                                                        <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                                                  HorizontalAlignment="Left" MinHeight="40"
+                                                                  IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+
+                                                        <!-- 完成圈（本页行均可闭环，圈恒显；F3 接闭环弹窗） -->
+                                                        <Button Grid.Column="1" Width="26" Height="40" Padding="0"
                                                                 VerticalAlignment="Top" Background="Transparent"
                                                                 BorderThickness="0" Cursor="Hand"
-                                                                Command="{Binding RingCommand}">
+                                                                Command="{Binding RingCommand}"
+                                                                CommandParameter="{Binding}">
                                                             <Border Width="16" Height="16" CornerRadius="8"
                                                                     BorderThickness="1.5"
                                                                     HorizontalAlignment="Left" Margin="0,2,0,0">
@@ -138,7 +168,7 @@
                                                         </Button>
 
                                                         <!-- 标题 + 下一步 -->
-                                                        <StackPanel Grid.Column="1">
+                                                        <StackPanel Grid.Column="2">
                                                             <StackPanel Orientation="Horizontal">
                                                                 <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding TypeLabel}"
@@ -177,22 +207,41 @@
                                                             </Grid>
                                                         </StackPanel>
 
-                                                        <!-- 状态（行内改状态占位） -->
-                                                        <Button Grid.Column="2" Command="{Binding StatusCommand}"
-                                                                Background="Transparent" BorderThickness="0"
-                                                                Cursor="Hand" MinHeight="40" HorizontalAlignment="Left">
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <Ellipse Width="5" Height="5" Fill="{Binding StatusDot}"
-                                                                         VerticalAlignment="Center"/>
-                                                                <TextBlock Text="{Binding StatusText}" Margin="6,0,0,0"
-                                                                           FontSize="{StaticResource FontCaption}"
-                                                                           Foreground="{StaticResource Ink2Brush}"
-                                                                           VerticalAlignment="Center"/>
-                                                            </StackPanel>
-                                                        </Button>
+                                                        <!-- 状态下拉（F3 行内写；选「已闭环」转闭环弹窗） -->
+                                                        <ComboBox Grid.Column="3" Style="{StaticResource FilterCombo}"
+                                                                  MinWidth="0" Width="96" Height="36" Margin="0,0,8,0"
+                                                                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                  ItemsSource="{Binding StatusChoices}"
+                                                                  SelectedItem="{Binding SelectedStatus, Mode=TwoWay}">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Ellipse Width="5" Height="5" VerticalAlignment="Center">
+                                                                            <Ellipse.Style>
+                                                                                <Style TargetType="Ellipse">
+                                                                                    <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding}" Value="跟进中">
+                                                                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                                                                        </DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding}" Value="已闭环">
+                                                                                            <Setter Property="Fill" Value="{StaticResource GoodBrush}"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Ellipse.Style>
+                                                                        </Ellipse>
+                                                                        <TextBlock Text="{Binding}" Margin="6,0,0,0"
+                                                                                   FontSize="{StaticResource FontCaption}"
+                                                                                   Foreground="{StaticResource Ink2Brush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
 
                                                         <!-- 提醒 -->
-                                                        <TextBlock Grid.Column="3" Text="{Binding RemindText}"
+                                                        <TextBlock Grid.Column="4" Text="{Binding RemindText}"
                                                                    FontSize="{StaticResource FontCaption}"
                                                                    Typography.NumeralAlignment="Tabular"
                                                                    VerticalAlignment="Center">
@@ -209,7 +258,7 @@
                                                         </TextBlock>
 
                                                         <!-- 截止（逾期红；无值灰） -->
-                                                        <TextBlock Grid.Column="4" Text="{Binding DueText}"
+                                                        <TextBlock Grid.Column="5" Text="{Binding DueText}"
                                                                    FontSize="{StaticResource FontCaption}"
                                                                    Typography.NumeralAlignment="Tabular"
                                                                    VerticalAlignment="Center">
@@ -229,8 +278,15 @@
                                                             </TextBlock.Style>
                                                         </TextBlock>
 
+                                                        <!-- 优先级下拉（F3 行内写） -->
+                                                        <ComboBox Grid.Column="6" Style="{StaticResource FilterCombo}"
+                                                                  MinWidth="0" Width="88" Height="36" Margin="0,0,8,0"
+                                                                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                  ItemsSource="{Binding PriorityChoices}"
+                                                                  SelectedItem="{Binding SelectedPriority, Mode=TwoWay}"/>
+
                                                         <!-- 打开卷宗 -->
-                                                        <Button Grid.Column="5" Style="{StaticResource BtnLink}"
+                                                        <Button Grid.Column="7" Style="{StaticResource BtnLink}"
                                                                 Content="打开 →" MinHeight="40"
                                                                 Command="{Binding OpenCommand}"
                                                                 CommandParameter="{Binding}"/>

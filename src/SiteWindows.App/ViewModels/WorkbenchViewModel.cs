@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
-using SiteWindows.App.Views;
-using SiteWindows.Core.Contracts;
+using SiteWindows.App.Services;
+using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -80,19 +80,19 @@ public sealed class KvRowViewModel
 
 /// <summary>
 /// 今日工作台（U2 四区）：置顶提醒栏 / 焦点行+指标带 / 待补全队列 / 底部三卡。
-/// 只读渲染；推迟/完成/确认入账等写路径一律占位弹窗（F3 接入）。
+/// F3：推迟（三档预设）、完成（闭环弹窗）、确认入账（补全面板）均经 IWriteHost 接真。
 /// 断流红条预留控件默认隐藏（W2 同步接入后才做真实判断）。
 /// </summary>
 public sealed class WorkbenchViewModel : ViewModelBase
 {
     private static readonly string[] CategoryOrder = ["安全", "质量", "进度", "协调"];
 
-    private readonly IQueryService _query;
+    private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;
 
-    public WorkbenchViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    public WorkbenchViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
     {
-        _query = query;
+        _host = host;
         _openDossier = openDossier;
     }
 
@@ -186,7 +186,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
         private set => Set(ref _errorText, value);
     }
 
-    // ══ 命令（写路径全部占位，F3 接入） ══
+    // ══ 命令（F3 写路径：推迟 / 完成闭环 / 确认入账） ══
     private ICommand? _openCommand;
     public ICommand OpenCommand => _openCommand ??= new RelayCommand(p =>
     {
@@ -195,24 +195,30 @@ public sealed class WorkbenchViewModel : ViewModelBase
     });
 
     private ICommand? _postponeCommand;
-    public ICommand PostponeCommand => _postponeCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("推迟提醒", "推迟（1小时后 · 今晚8点 · 明早8点）为写操作，将在 F3 录入与闭环弹窗一并交付，本阶段仅占位。"));
+    public ICommand PostponeCommand => _postponeCommand ??= new RelayCommand(p =>
+    {
+        if (p is ReminderItemViewModel r) PostponeDialog.Show(_host, r.Card);
+    });
 
     private ICommand? _completeCommand;
-    public ICommand CompleteCommand => _completeCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("完成闭环", "完成闭环需填 result（含「不办了」），闭环弹窗将在 F3 交付，本阶段仅占位。"));
+    public ICommand CompleteCommand => _completeCommand ??= new RelayCommand(p =>
+    {
+        if (p is ReminderItemViewModel r) CloseItemDialog.Show(_host, r.Card);
+    });
 
     private ICommand? _confirmCommand;
-    public ICommand ConfirmCommand => _confirmCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("确认入账", "待补全确认入账（预填面板 + 逐字段改 + 走 timeline 补全，AI 预填 W4 接入）将在 F3 交付，本阶段仅占位。"));
+    public ICommand ConfirmCommand => _confirmCommand ??= new RelayCommand(p =>
+    {
+        if (p is CompletionItemViewModel c) CompleteItemDialog.Show(_host, c.Card);
+    });
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         ErrorText = "";
         try
         {
-            var items = await _query.GetAllAsync(cancellationToken);
-            var nodes = await _query.GetProgressNodesAsync(cancellationToken);
+            var items = await _host.Query.GetAllAsync(cancellationToken);
+            var nodes = await _host.Query.GetProgressNodesAsync(cancellationToken);
             Build(items, nodes);
         }
         catch (Exception ex)

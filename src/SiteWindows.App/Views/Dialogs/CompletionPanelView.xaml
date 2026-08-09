@@ -1,0 +1,101 @@
+<UserControl x:Class="SiteWindows.App.Views.Dialogs.CompletionPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 补全面板（F3）：「确认入账」弹窗与卷宗抽屉共用，字段行与按钮全部自带 -->
+    <StackPanel>
+        <!-- 分类（仅问题） -->
+        <Grid Visibility="{Binding IsIssue, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="分类" Style="{StaticResource MetaText}"/>
+            <ComboBox Grid.Column="1" Style="{StaticResource FilterCombo}" HorizontalAlignment="Left"
+                      ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"/>
+        </Grid>
+
+        <!-- 部位 -->
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="部位" Style="{StaticResource MetaText}"/>
+            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                     Text="{Binding SiteArea, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- 下一步动作 -->
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="下一步" Style="{StaticResource MetaText}"/>
+            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                     Text="{Binding NextAction, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- 截止（仅任务） -->
+        <Grid Margin="0,8,0,0" Visibility="{Binding IsTask, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="截止" Style="{StaticResource MetaText}"/>
+            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                     Text="{Binding DueAtText, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- 提醒 -->
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="提醒" Style="{StaticResource MetaText}"/>
+            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                     Text="{Binding RemindAtText, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- 关联节点 -->
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="关联节点" Style="{StaticResource MetaText}"/>
+            <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                     Text="{Binding LinkedNode, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- 错误条：写失败 / 空变更原样显示 -->
+        <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+                Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
+            <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+        </Border>
+
+        <!-- 软提醒黄条：下一步留空（02§五 口径） -->
+        <Border Background="{StaticResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+                Visibility="{Binding IsSoftWarning, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="还没写下一步动作——写清由谁、在何时、完成什么" TextWrapping="Wrap"
+                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource WarnBrush}"/>
+        </Border>
+
+        <!-- 常态按钮行 -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0"
+                    Visibility="{Binding IsSoftWarning, Converter={StaticResource BoolToVisibilityInvert}}">
+            <Button Content="确认入账" Style="{StaticResource BtnPrimary}"
+                    Command="{Binding SaveCommand}" IsEnabled="{Binding IsIdle}"/>
+        </StackPanel>
+
+        <!-- 软提醒态按钮行 -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0"
+                    Visibility="{Binding IsSoftWarning, Converter={StaticResource BoolToVisibility}}">
+            <Button Content="返回补写" Style="{StaticResource Btn}" Command="{Binding SoftBackCommand}"/>
+            <Button Content="仍要入账" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                    Command="{Binding SoftConfirmCommand}" IsEnabled="{Binding IsIdle}"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

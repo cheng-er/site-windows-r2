@@ -43,6 +43,7 @@
     <SolidColorBrush x:Key="CritBrush" Color="#C0392F"/>
     <SolidColorBrush x:Key="CritBgBrush" Color="#0FC0392F"/>
     <SolidColorBrush x:Key="WarnBrush" Color="#B57D15"/>
+    <SolidColorBrush x:Key="WarnBgBrush" Color="#14B57D15"/>   <!-- rgba(181,125,21,.08) 警示黄底 -->
     <SolidColorBrush x:Key="GoodBrush" Color="#2B8A3E"/>
     <SolidColorBrush x:Key="NeutralBrush" Color="#9AA0A6"/>
     <SolidColorBrush x:Key="TrackBrush" Color="#EEEFEF"/>
@@ -124,6 +125,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
                         </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -143,6 +147,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="#5260C4"/>
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#5260C4"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -342,6 +349,42 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- ══ 弹窗录入控件（F3）：单行输入 / 多行文本域 ══ -->
+    <Style x:Key="InputBox" TargetType="TextBox">
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
+                            CornerRadius="6">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                      VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="InputArea" TargetType="TextBox" BasedOn="{StaticResource InputBox}">
+        <Setter Property="MinHeight" Value="96"/>
+        <Setter Property="AcceptsReturn" Value="True"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <Setter Property="Padding" Value="12,9"/>
     </Style>
 
     <!-- ══ 杂项 ══ -->

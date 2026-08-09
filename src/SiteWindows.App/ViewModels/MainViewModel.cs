@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Net.Sockets;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SiteWindows.App.Services;
 using SiteWindows.App.Views;
+using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core;
 using SiteWindows.Core.Contracts;
 
@@ -60,9 +63,10 @@ public sealed class PlaceholderPageViewModel
 
 /// <summary>
 /// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
-/// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方。
+/// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
+/// F3 起兼作 IWriteHost：唯一写入口门面 + 写后整站刷新 + 回执 Toast + 双轨防撞探测。
 /// </summary>
-public sealed class MainViewModel : ViewModelBase
+public sealed class MainViewModel : ViewModelBase, IWriteHost
 {
     private static readonly SolidColorBrush NeutralDot = Frozen("#9AA0A6");
     private static readonly SolidColorBrush CritDot = Frozen("#C0392F");
@@ -76,7 +80,9 @@ public sealed class MainViewModel : ViewModelBase
 
     private readonly Dictionary<string, object> _pages;
     private readonly Dictionary<string, NavItemViewModel> _navByKey;
+    private readonly DispatcherTimer _toastTimer;
     private IQueryService? _query;
+    private IItemWriter? _writer;
 
     public MainViewModel()
     {
@@ -106,8 +112,20 @@ public sealed class MainViewModel : ViewModelBase
         SyncDot = NeutralDot;
         SyncStatusText = "同步未接入 · W2 交付";
 
-        NewItemCommand = new RelayCommand(_ => PlaceholderWindow.Show(
-            "新建事项（Ctrl+M）", "录入弹窗将在 F3 交付：先选类型、字段随类型变、必填仅 2~3 项、AI 嗅探旁路建议，本阶段仅占位。"));
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            IsToastVisible = false;
+        };
+
+        NewItemCommand = new RelayCommand(_ =>
+        {
+            if (_writer is null)
+                PlaceholderWindow.Show("新建事项", "数据库尚未就绪，暂不能录入。");
+            else
+                NewItemDialog.Show(this);
+        });
         SyncNowCommand = new RelayCommand(_ => PlaceholderWindow.Show(
             "立即同步", "云盘同步通道（WebDAV、每 2 分钟自动拉取、顶栏 + 托盘双入口）将在 W2 交付，本阶段仅占位。"));
         CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
@@ -182,9 +200,73 @@ public sealed class MainViewModel : ViewModelBase
         private set => Set(ref _databaseError, value);
     }
 
+    /// <summary>F3 双轨防撞：探测到旧版平台（127.0.0.1:8766）运行时顶栏黄条文案。</summary>
+    private string _legacyWarning = "";
+    public string LegacyWarning
+    {
+        get => _legacyWarning;
+        private set => Set(ref _legacyWarning, value);
+    }
+
+    /// <summary>写成功右下角轻提示回执（01 U10 通用底线）。</summary>
+    private string _toastText = "";
+    public string ToastText
+    {
+        get => _toastText;
+        private set => Set(ref _toastText, value);
+    }
+
+    private bool _isToastVisible;
+    public bool IsToastVisible
+    {
+        get => _isToastVisible;
+        private set => Set(ref _isToastVisible, value);
+    }
+
     public ICommand NewItemCommand { get; }
     public ICommand SyncNowCommand { get; }
     public ICommand CloseDrawerCommand { get; }
+
+    // ══ IWriteHost（F3 唯一写入口门面） ══
+    IQueryService IWriteHost.Query => _query
+        ?? throw new InvalidOperationException("数据库尚未就绪。");
+    IItemWriter IWriteHost.Writer => _writer
+        ?? throw new InvalidOperationException("数据库尚未就绪，暂不能写入。");
+
+    void IWriteHost.ShowToast(string message) => ShowToast(message);
+
+    private void ShowToast(string message)
+    {
+        ToastText = message;
+        IsToastVisible = true;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    /// <summary>写后整站刷新：计数角标 + 各页数据 + 打开的卷宗。</summary>
+    public async Task RefreshAllAsync() => await RefreshCoreAsync(includeTodo: true);
+
+    /// <summary>写后刷新除待办页外的页面（待办行内写已就地更新，无需整页重载）。</summary>
+    public async Task RefreshOthersAsync() => await RefreshCoreAsync(includeTodo: false);
+
+    private async Task RefreshCoreAsync(bool includeTodo)
+    {
+        if (_query is null) return;
+        try
+        {
+            await LoadCountsAsync(CancellationToken.None);
+            if (Workbench is not null) await Workbench.LoadAsync(CancellationToken.None);
+            if (Stream is not null) await Stream.LoadAsync(CancellationToken.None);
+            if (Calendar is not null) await Calendar.ReloadAsync();
+            if (Issues is not null) await Issues.LoadAsync(CancellationToken.None);
+            if (includeTodo && Todo is not null) await Todo.LoadAsync(CancellationToken.None);
+            if (IsDrawerOpen && Dossier.HasItem) await Dossier.ReloadAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = $"写后刷新失败：{ex.Message}";
+        }
+    }
 
     private void OnNavSelected(NavItemViewModel item) => ShowPage(item.Key);
 
@@ -237,11 +319,13 @@ public sealed class MainViewModel : ViewModelBase
             var factory = new SiteWindowsCoreFactory();
             await factory.CreateMigrator(AppEnvironment.DatabasePath).MigrateAsync(cancellationToken);
             _query = factory.OpenReadOnly(AppEnvironment.DatabasePath);
+            _writer = factory.OpenWriter(AppEnvironment.DatabasePath);
+            Dossier.Host = this;
 
-            Stream = new TimeStreamViewModel(_query, OpenDossier);
+            Stream = new TimeStreamViewModel(this, OpenDossier);
             Calendar = new CalendarViewModel(_query, OpenDossier);
-            Workbench = new WorkbenchViewModel(_query, OpenDossier);
-            Todo = new TodoViewModel(_query, OpenDossier);
+            Workbench = new WorkbenchViewModel(this, OpenDossier);
+            Todo = new TodoViewModel(this, OpenDossier);
             Issues = new IssuesViewModel(_query, OpenDossier);
             _pages["stream"] = Stream;
             _pages["calendar"] = Calendar;
@@ -273,10 +357,79 @@ public sealed class MainViewModel : ViewModelBase
 
         SelectPage(AppEnvironment.InitialPage ?? "workbench");
 
+        // F3 双轨防撞：旧版 Python 平台（默认 127.0.0.1:8766）在跑则顶栏黄条
+        _ = ProbeLegacyPlatformAsync();
+
         // 验收辅助：--open-first 在页面选定后自动打开首条卷宗
         if (AppEnvironment.OpenFirstCard &&
             Stream?.Sections.FirstOrDefault()?.Items.FirstOrDefault() is { } first)
             OpenDossier(first);
+
+        // 验收辅助（F3 截图）：--dialog 自动打开指定写弹窗
+        if (AppEnvironment.InitialDialog is { } dialog) _ = OpenDialogForCaptureAsync(dialog);
+    }
+
+    /// <summary>F3 双轨防撞探测：8766 被占用即视为旧版平台在跑（只探测不写入）。</summary>
+    private async Task ProbeLegacyPlatformAsync()
+    {
+        try
+        {
+            using var client = new TcpClient();
+            var connect = client.ConnectAsync("127.0.0.1", 8766);
+            var finished = await Task.WhenAny(connect, Task.Delay(600));
+            if (finished == connect && client.Connected)
+                LegacyWarning = "检测到旧版平台正在运行，请勿两边同时写入";
+        }
+        catch
+        {
+            // 探测失败一律视为未运行，不打扰主流程
+        }
+    }
+
+    /// <summary>验收截图钩子：取一条真实数据弹写弹窗（仅 --db 副本库使用）。</summary>
+    private async Task OpenDialogForCaptureAsync(string dialog)
+    {
+        if (_query is null || _writer is null) return;
+        try
+        {
+            await OpenDialogForCaptureCoreAsync(dialog);
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = $"验收弹窗打开失败：{ex.GetType().Name}: {ex.Message}";
+        }
+    }
+
+    private async Task OpenDialogForCaptureCoreAsync(string dialog)
+    {
+        await Task.Delay(400); // 等首页渲染稳定
+
+        var items = await _query!.GetAllAsync();
+        ItemCardViewModel? Pick(Func<Core.Models.SiteItem, bool> pred) =>
+            items.Where(pred).Select(i => new ItemCardViewModel(i)).FirstOrDefault();
+
+        switch (dialog)
+        {
+            case "new":
+                NewItemDialog.Show(this, AppEnvironment.DialogType);
+                break;
+            case "close":
+                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c1)
+                    CloseItemDialog.Show(this, c1);
+                break;
+            case "promote":
+                if (Pick(i => i.ItemType == "note" && i.Archived == 0 && i.PromotedTo == "") is { } c2)
+                    PromoteDialog.Show(this, c2);
+                break;
+            case "complete":
+                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c3)
+                    CompleteItemDialog.Show(this, c3);
+                break;
+            case "postpone":
+                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c4)
+                    PostponeDialog.Show(this, c4);
+                break;
+        }
     }
 
     private async Task LoadCountsAsync(CancellationToken cancellationToken)

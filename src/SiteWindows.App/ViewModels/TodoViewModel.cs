@@ -1,32 +1,145 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
+using SiteWindows.App.Services;
 using SiteWindows.App.Views;
-using SiteWindows.Core.Contracts;
+using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
 
-/// <summary>待办网格行：完成圈｜标题+下一步｜状态｜提醒｜截止｜操作（写操作均占位）。</summary>
-public sealed class TodoRowViewModel
+/// <summary>待办网格行（F3）：完成圈｜标题+下一步｜状态下拉｜提醒｜截止｜优先级下拉｜打开；首列勾选供批量改优先级。</summary>
+public sealed class TodoRowViewModel : ViewModelBase
 {
-    public required ItemCardViewModel Card { get; init; }
-    public required string Title { get; init; }
-    public required string TypeLabel { get; init; }
-    public required string NextActionText { get; init; }
-    public required bool NextActionIsWarning { get; init; }
-    public required string StatusText { get; init; }
-    public required Brush StatusDot { get; init; }
+    private static readonly SolidColorBrush GoodDot = Make("#2B8A3E");
+    private static readonly SolidColorBrush AccentDot = Make("#5E6AD2");
+    private static readonly SolidColorBrush NeutralDot = Make("#9AA0A6");
+
+    private static SolidColorBrush Make(string hex)
+    {
+        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        b.Freeze();
+        return b;
+    }
+
+    private readonly TodoViewModel _owner;
+    private string _selectedStatus;
+    private string _selectedPriority;
+    private bool _suppressCombo;
+
+    public TodoRowViewModel(
+        TodoViewModel owner,
+        ItemCardViewModel card,
+        string title,
+        string remindText,
+        string dueText,
+        bool isLate,
+        DateOnly today)
+    {
+        _owner = owner;
+        Card = card;
+        Title = title;
+        TypeLabel = card.TypeLabel;
+        NextActionText = card.NextActionText;
+        NextActionIsWarning = card.NextActionIsWarning;
+        RemindText = remindText;
+        DueText = dueText;
+        IsLate = isLate;
+        _selectedStatus = card.Model.Status;
+        _selectedPriority = card.Model.Priority;
+        StatusDot = DotOf(_selectedStatus);
+    }
+
+    public ItemCardViewModel Card { get; }
+    public string Title { get; }
+    public string TypeLabel { get; }
+    public string NextActionText { get; }
+    public bool NextActionIsWarning { get; }
     /// <summary>提醒列：remind_at「8-8 08:00」，空显「—」。</summary>
-    public required string RemindText { get; init; }
+    public string RemindText { get; }
     /// <summary>截止列：due_at「8-12」，空显「—」；逾期红色。</summary>
-    public required string DueText { get; init; }
-    public bool IsLate { get; init; }
-    public required string PriorityText { get; init; }
-    public bool HasPriority => PriorityText.Length > 0;
+    public string DueText { get; }
+    public bool IsLate { get; }
+
+    public static IReadOnlyList<string> StatusChoices { get; } = ["未处理", "跟进中", "已闭环"];
+    public static IReadOnlyList<string> PriorityChoices { get; } = ["督办", "跟进", "记录"];
+
+    /// <summary>行内状态下拉（F3）：选择变更即走 PatchAsync；选「已闭环」转入闭环弹窗。</summary>
+    public string SelectedStatus
+    {
+        get => _selectedStatus;
+        set
+        {
+            if (_suppressCombo || value == _selectedStatus) return;
+            var previous = _selectedStatus;
+            _selectedStatus = value;
+            Raise();
+            _ = _owner.HandleStatusChangeAsync(this, value, previous);
+        }
+    }
+
+    /// <summary>行内优先级下拉（F3）：选择变更即走 PatchAsync。</summary>
+    public string SelectedPriority
+    {
+        get => _selectedPriority;
+        set
+        {
+            if (_suppressCombo || value == _selectedPriority) return;
+            var previous = _selectedPriority;
+            _selectedPriority = value;
+            Raise();
+            _ = _owner.HandlePriorityChangeAsync(this, value, previous);
+        }
+    }
+
+    private Brush _statusDot = NeutralDot;
+    public Brush StatusDot
+    {
+        get => _statusDot;
+        private set => Set(ref _statusDot, value);
+    }
+
+    private bool _isChecked;
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (Set(ref _isChecked, value)) _owner.RowCheckChanged();
+        }
+    }
+
+    /// <summary>写入成功后就地刷新行显示（不触发下拉变更处理）。</summary>
+    public void ApplyWritten(SiteItem item)
+    {
+        _suppressCombo = true;
+        _selectedStatus = item.Status;
+        _selectedPriority = item.Priority;
+        _suppressCombo = false;
+        Raise(nameof(SelectedStatus));
+        Raise(nameof(SelectedPriority));
+        StatusDot = DotOf(item.Status);
+    }
+
+    /// <summary>写失败 / 转弹窗时把下拉显示拨回原值。</summary>
+    public void RevertCombos(string status, string priority)
+    {
+        _suppressCombo = true;
+        _selectedStatus = status;
+        _selectedPriority = priority;
+        _suppressCombo = false;
+        Raise(nameof(SelectedStatus));
+        Raise(nameof(SelectedPriority));
+    }
+
+    private static Brush DotOf(string status) => status switch
+    {
+        "已闭环" => GoodDot,
+        "跟进中" => AccentDot,
+        _ => NeutralDot,
+    };
+
     public ICommand? RingCommand { get; set; }
-    public ICommand? StatusCommand { get; set; }
-    public ICommand? PriorityCommand { get; set; }
     public ICommand? OpenCommand { get; set; }
 }
 
@@ -56,22 +169,23 @@ public sealed class CompletedRowViewModel
 }
 
 /// <summary>
-/// 待办管理（U4）：四时间分组网格 + 提醒列 + 类型/状态/优先级筛选 +
-/// 底部已完成折叠区。行内改状态/优先级、完成圈、批量操作全部占位弹窗（写路径 F3 接入）。
+/// 待办管理（U4）：四时间分组网格 + 提醒列 + 类型/状态/优先级筛选 + 底部已完成折叠区。
+/// F3 行内快捷写：状态/优先级下拉、勾选批量改优先级，全部经 IWriteHost.Writer 接真；
+/// 操作后行内即时刷新（就地更新或内存重筛），其余页面经 RefreshOthersAsync。
 /// </summary>
 public sealed class TodoViewModel : ViewModelBase
 {
     private const string All = "全部";
 
-    private readonly IQueryService _query;
+    private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;
     private List<SiteItem> _open = [];
     private List<SiteItem> _closed = [];
     private bool _loaded;
 
-    public TodoViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    public TodoViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
     {
-        _query = query;
+        _host = host;
         _openDossier = openDossier;
     }
 
@@ -145,7 +259,42 @@ public sealed class TodoViewModel : ViewModelBase
         private set => Set(ref _completedCountText, value);
     }
 
-    // ══ 命令：打开卷宗真实；写路径全部占位（F3） ══
+    // ══ 批量改优先级（勾选行后出现批量条） ══
+    public ObservableCollection<string> BatchPriorityOptions { get; } = ["督办", "跟进", "记录"];
+
+    private string? _selectedBatchPriority;
+    public string? SelectedBatchPriority
+    {
+        get => _selectedBatchPriority;
+        set
+        {
+            if (Set(ref _selectedBatchPriority, value)) Raise(nameof(CanApplyBatch));
+        }
+    }
+
+    private int _selectedCount;
+    public int SelectedCount
+    {
+        get => _selectedCount;
+        private set
+        {
+            if (Set(ref _selectedCount, value))
+            {
+                Raise(nameof(HasSelection));
+                Raise(nameof(SelectedCountText));
+                Raise(nameof(CanApplyBatch));
+            }
+        }
+    }
+
+    public bool HasSelection => SelectedCount > 0;
+    public string SelectedCountText => $"已选 {SelectedCount} 条";
+    public bool CanApplyBatch => HasSelection && !string.IsNullOrEmpty(SelectedBatchPriority);
+
+    internal void RowCheckChanged() =>
+        SelectedCount = AllRows().Count(r => r.IsChecked);
+
+    // ══ 命令 ══
     private ICommand? _openCommand;
     public ICommand OpenCommand => _openCommand ??= new RelayCommand(p =>
     {
@@ -154,20 +303,19 @@ public sealed class TodoViewModel : ViewModelBase
     });
 
     private ICommand? _ringCommand;
-    public ICommand RingCommand => _ringCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("完成闭环", "完成圈闭环（闭环必填 result，含「不办了」）将在 F3 交付，本阶段仅占位。"));
+    public ICommand RingCommand => _ringCommand ??= new RelayCommand(p =>
+    {
+        if (p is TodoRowViewModel r) CloseItemDialog.Show(_host, r.Card);
+    });
 
-    private ICommand? _statusCommand;
-    public ICommand StatusCommand => _statusCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("行内改状态", "行内状态下拉（未处理/跟进中/已闭环，走 timeline 追加）将在 F3 交付，本阶段仅占位。"));
+    private ICommand? _applyBatchCommand;
+    public ICommand ApplyBatchCommand => _applyBatchCommand ??= new RelayCommand(async _ => await ApplyBatchAsync());
 
-    private ICommand? _priorityCommand;
-    public ICommand PriorityCommand => _priorityCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("行内改优先级", "行内优先级下拉（督办/跟进/记录）将在 F3 交付，本阶段仅占位。"));
-
-    private ICommand? _batchCommand;
-    public ICommand BatchCommand => _batchCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("批量改优先级", "勾选多条后批量改优先级将在 F3 交付，本阶段仅占位。"));
+    private ICommand? _clearSelectionCommand;
+    public ICommand ClearSelectionCommand => _clearSelectionCommand ??= new RelayCommand(_ =>
+    {
+        foreach (var row in AllRows()) row.IsChecked = false;
+    });
 
     private ICommand? _toggleCompletedCommand;
     public ICommand ToggleCompletedCommand => _toggleCompletedCommand ??= new RelayCommand(_ =>
@@ -176,12 +324,101 @@ public sealed class TodoViewModel : ViewModelBase
         CompletedToggleText = IsCompletedExpanded ? "收起" : "展开";
     });
 
+    // ══ 行内快捷写（F3）：状态 / 优先级下拉 ══
+    public async Task HandleStatusChangeAsync(TodoRowViewModel row, string value, string previous)
+    {
+        // 选「已闭环」必须有 result（02§四）→ 转入闭环弹窗，下拉拨回原值
+        if (value == "已闭环")
+        {
+            row.RevertCombos(previous, row.Card.Model.Priority);
+            CloseItemDialog.Show(_host, row.Card);
+            return;
+        }
+
+        try
+        {
+            var written = await _host.Writer.PatchAsync(
+                row.Card.Id, new ItemPatch(new Dictionary<string, object?> { ["status"] = value }));
+            ReplaceOpen(written);
+            row.ApplyWritten(written);
+            _host.ShowToast($"状态已改为「{value}」");
+            if (StatusFilter != All) ApplyFilters(); // 过滤态下行可能不再命中
+            await _host.RefreshOthersAsync();
+        }
+        catch (Exception ex)
+        {
+            row.RevertCombos(previous, row.Card.Model.Priority);
+            PlaceholderWindow.Show("操作失败", ex.Message); // Core 错误文案原样透出
+        }
+    }
+
+    public async Task HandlePriorityChangeAsync(TodoRowViewModel row, string value, string previous)
+    {
+        try
+        {
+            var written = await _host.Writer.PatchAsync(
+                row.Card.Id, new ItemPatch(new Dictionary<string, object?> { ["priority"] = value }));
+            ReplaceOpen(written);
+            row.ApplyWritten(written);
+            _host.ShowToast($"优先级已改为「{value}」");
+            if (PriorityFilter != All) ApplyFilters();
+            await _host.RefreshOthersAsync();
+        }
+        catch (Exception ex)
+        {
+            row.RevertCombos(row.Card.Model.Status, previous);
+            PlaceholderWindow.Show("操作失败", ex.Message);
+        }
+    }
+
+    public async Task ApplyBatchAsync()
+    {
+        if (SelectedBatchPriority is not { } priority) return;
+        var targets = AllRows().Where(r => r.IsChecked).ToList();
+        var done = 0;
+        foreach (var row in targets)
+        {
+            if (row.Card.Model.Priority == priority)
+            {
+                row.IsChecked = false;
+                continue;
+            }
+            try
+            {
+                var written = await _host.Writer.PatchAsync(
+                    row.Card.Id, new ItemPatch(new Dictionary<string, object?> { ["priority"] = priority }));
+                ReplaceOpen(written);
+                done++;
+            }
+            catch (Exception ex)
+            {
+                PlaceholderWindow.Show("操作失败", ex.Message); // Core 错误文案原样透出；中止剩余
+                break;
+            }
+        }
+
+        if (done > 0)
+        {
+            _host.ShowToast($"已将 {done} 条优先级改为「{priority}」");
+            ApplyFilters(); // 就地重筛刷新各行
+            await _host.RefreshOthersAsync();
+        }
+    }
+
+    private void ReplaceOpen(SiteItem written)
+    {
+        var index = _open.FindIndex(i => i.Id == written.Id);
+        if (index >= 0) _open[index] = written;
+    }
+
+    private IEnumerable<TodoRowViewModel> AllRows() => Groups.SelectMany(g => g.Rows);
+
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         ErrorText = "";
         try
         {
-            var items = await _query.GetAllAsync(cancellationToken);
+            var items = await _host.Query.GetAllAsync(cancellationToken);
             _open = items
                 .Where(i => i.ItemType is "issue" or "task" &&
                             i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt))
@@ -226,6 +463,7 @@ public sealed class TodoViewModel : ViewModelBase
         var shown = Groups.Sum(g => g.Count);
         SummaryText = shown == _open.Count ? $"共 {_open.Count} 条未闭环" : $"筛选出 {shown} / {_open.Count} 条";
         IsEmpty = shown == 0;
+        RowCheckChanged();
 
         void AddGroup(string title, List<SiteItem> rows, bool isLateGroup)
         {
@@ -243,22 +481,16 @@ public sealed class TodoViewModel : ViewModelBase
     {
         var card = new ItemCardViewModel(i);
         var dueDay = Services.TimeText.DayOf(i.DueAt);
-        return new TodoRowViewModel
+        return new TodoRowViewModel(
+            this,
+            card,
+            card.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "",
+            Services.TimeText.Parse(i.RemindAt) is { } r ? $"{r.Month}-{r.Day} {r:HH:mm}" : "—",
+            dueDay is { } d ? $"{d.Month}-{d.Day}" : "—",
+            dueDay is { } dd && dd < today,
+            today)
         {
-            Card = card,
-            Title = card.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "",
-            TypeLabel = card.TypeLabel,
-            NextActionText = card.NextActionText,
-            NextActionIsWarning = card.NextActionIsWarning,
-            StatusText = card.StatusText,
-            StatusDot = card.StatusDot,
-            RemindText = Services.TimeText.Parse(i.RemindAt) is { } r ? $"{r.Month}-{r.Day} {r:HH:mm}" : "—",
-            DueText = dueDay is { } d ? $"{d.Month}-{d.Day}" : "—",
-            IsLate = dueDay is { } dd && dd < today,
-            PriorityText = i.Priority,
             RingCommand = RingCommand,
-            StatusCommand = StatusCommand,
-            PriorityCommand = PriorityCommand,
             OpenCommand = OpenCommand,
         };
     }

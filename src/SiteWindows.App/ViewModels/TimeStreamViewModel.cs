@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using SiteWindows.App.Views;
-using SiteWindows.Core.Contracts;
+using SiteWindows.App.Services;
+using SiteWindows.App.Views.Dialogs;
 
 namespace SiteWindows.App.ViewModels;
 
@@ -17,19 +17,20 @@ public sealed class DaySectionViewModel
 /// <summary>
 /// 时间流页（U3）：按天分节倒序卡片流 + 筛选行（类型/类别/部位/标签/搜索）。
 /// 数据经 Core 只读接口一次取全量，筛选在内存进行。
+/// 完成圈 / 升格按钮（F3）：分别弹闭环弹窗与升格弹窗，写路径经 IWriteHost。
 /// </summary>
 public sealed class TimeStreamViewModel : ViewModelBase
 {
     private const string All = "全部";
 
-    private readonly IQueryService _query;
+    private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;
     private List<ItemCardViewModel> _all = [];
     private bool _loaded;
 
-    public TimeStreamViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    public TimeStreamViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
     {
-        _query = query;
+        _host = host;
         _openDossier = openDossier;
     }
 
@@ -103,19 +104,23 @@ public sealed class TimeStreamViewModel : ViewModelBase
     });
 
     private ICommand? _ringCommand;
-    public ICommand RingCommand => _ringCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("完成闭环", "完成圈闭环弹窗（闭环必填 result，含「不办了」）将在 F3 交付，本阶段仅占位。"));
+    public ICommand RingCommand => _ringCommand ??= new RelayCommand(p =>
+    {
+        if (p is ItemCardViewModel card) CloseItemDialog.Show(_host, card);
+    });
 
     private ICommand? _promoteCommand;
-    public ICommand PromoteCommand => _promoteCommand ??= new RelayCommand(_ =>
-        PlaceholderWindow.Show("note 升格", "升格预览小窗（可补截止，确认后原 note 归档只读留回链、单向不可逆）将在 F3 交付，本阶段仅占位。"));
+    public ICommand PromoteCommand => _promoteCommand ??= new RelayCommand(p =>
+    {
+        if (p is ItemCardViewModel card) PromoteDialog.Show(_host, card);
+    });
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         ErrorText = "";
         try
         {
-            var items = await _query.GetAllAsync(cancellationToken);
+            var items = await _host.Query.GetAllAsync(cancellationToken);
             _all = items.Select(i => new ItemCardViewModel(i)).ToList();
             foreach (var card in _all)
             {

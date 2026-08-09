@@ -1,5 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
+using SiteWindows.App.Services;
+using SiteWindows.App.ViewModels.Dialogs;
 using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
 
@@ -19,11 +23,15 @@ public sealed class TimelineDaySectionViewModel
 }
 
 /// <summary>
-/// 右侧卷宗抽屉（U3）：原文 + 照片 + 按天分节时间线，只读。
-/// 补全面板与闭环操作属 F3，不在本阶段。
+/// 右侧卷宗抽屉（U3）：原文 + 照片 + 按天分节时间线。
+/// F3：未闭环事项带补全面板（PatchAsync，与「确认入账」弹窗共用 CompletionPanelViewModel）；
+/// 「补充说明」输入框（AppendTimelineAsync append_text），写后时间线即时追加显示。
 /// </summary>
 public sealed class DossierViewModel : ViewModelBase
 {
+    /// <summary>F3 写宿主（MainViewModel 初始化后注入）。</summary>
+    public IWriteHost? Host { get; set; }
+
     private ItemCardViewModel? _item;
     public ItemCardViewModel? Item
     {
@@ -36,6 +44,7 @@ public sealed class DossierViewModel : ViewModelBase
                 Raise(nameof(TitleText));
                 Raise(nameof(HasLinkedNode));
                 Raise(nameof(HasPhotos));
+                Raise(nameof(CanAppendSection));
             }
         }
     }
@@ -53,6 +62,53 @@ public sealed class DossierViewModel : ViewModelBase
 
     public bool HasLinkedNode => !string.IsNullOrWhiteSpace(Item?.LinkedNode);
     public bool HasPhotos => Item?.HasPhotos is true;
+    /// <summary>补充说明输入框：已归档（升格）随手记只读，不显示。</summary>
+    public bool CanAppendSection => Item is not null && Item.Model.Archived == 0;
+
+    // ══ 补全面板（F3；未闭环 issue/task 显示） ══
+    private CompletionPanelViewModel? _completion;
+    public CompletionPanelViewModel? Completion
+    {
+        get => _completion;
+        private set
+        {
+            if (Set(ref _completion, value)) Raise(nameof(HasCompletion));
+        }
+    }
+
+    public bool HasCompletion => Completion is not null;
+
+    private bool _isCompletionExpanded;
+    public bool IsCompletionExpanded
+    {
+        get => _isCompletionExpanded;
+        set
+        {
+            if (Set(ref _isCompletionExpanded, value)) Raise(nameof(CompletionToggleText));
+        }
+    }
+
+    private ICommand? _toggleCompletionCommand;
+    public ICommand ToggleCompletionCommand => _toggleCompletionCommand ??= new RelayCommand(_ =>
+        IsCompletionExpanded = !IsCompletionExpanded);
+
+    public string CompletionToggleText => IsCompletionExpanded ? "收起" : "展开";
+
+    // ══ 补充说明（F3，AppendTimelineAsync append_text） ══
+    private string _appendText = "";
+    public string AppendText
+    {
+        get => _appendText;
+        set
+        {
+            if (Set(ref _appendText, value)) Raise(nameof(CanAppend));
+        }
+    }
+
+    public bool CanAppend => !string.IsNullOrWhiteSpace(AppendText);
+
+    private ICommand? _appendCommand;
+    public ICommand AppendCommand => _appendCommand ??= new RelayCommand(async _ => await AppendAsync());
 
     public ObservableCollection<TimelineDaySectionViewModel> TimelineSections { get; } = [];
 
@@ -74,13 +130,60 @@ public sealed class DossierViewModel : ViewModelBase
     {
         Item = card;
         ErrorText = "";
+        AppendText = "";
+        // 补全面板：未闭环的 issue/task 显示；待补全的默认展开
+        Completion = Host is not null && card.IsClosable && !card.IsClosed
+            ? new CompletionPanelViewModel(Host, card)
+            : null;
+        IsCompletionExpanded = card.NeedsCompletion;
+        Raise(nameof(CompletionToggleText));
+        await ReloadTimelineAsync(query, card.Id, cancellationToken);
+    }
+
+    /// <summary>F3 写后重载：取最新事项重建卡片与面板，时间线刷新；事项消失则报错。</summary>
+    public async Task ReloadAsync(IQueryService query)
+    {
+        if (Item is null) return;
+        var id = Item.Id;
+        var fresh = (await query.GetAllAsync()).FirstOrDefault(i => i.Id == id);
+        if (fresh is null)
+        {
+            ErrorText = "事项已不存在。";
+            return;
+        }
+        await LoadAsync(query, new ItemCardViewModel(fresh));
+    }
+
+    /// <summary>补充说明追加（F3）：AppendTimelineAsync append_text，写后时间线即时刷新。</summary>
+    public async Task AppendAsync()
+    {
+        if (Host is null || Item is null || string.IsNullOrWhiteSpace(AppendText)) return;
+        ErrorText = "";
+        try
+        {
+            await Host.Writer.AppendTimelineAsync(
+                Item.Id, new TimelineAppendRequest("append_text", AppendText.Trim()));
+            AppendText = "";
+            Host.ShowToast("已追加补充说明");
+            await ReloadTimelineAsync(Host.Query, Item.Id);
+            await Host.RefreshOthersAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorText = ex.Message; // Core 错误文案原样透出
+        }
+    }
+
+    private async Task ReloadTimelineAsync(
+        IQueryService query, string itemId, CancellationToken cancellationToken = default)
+    {
         TimelineSections.Clear();
         TimelineEmpty = true;
 
-        IReadOnlyList<Core.Models.TimelineEntry> entries;
+        IReadOnlyList<TimelineEntry> entries;
         try
         {
-            entries = await query.GetTimelineAsync(card.Id, cancellationToken);
+            entries = await query.GetTimelineAsync(itemId, cancellationToken);
         }
         catch (Exception ex)
         {

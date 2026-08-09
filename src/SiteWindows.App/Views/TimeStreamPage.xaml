@@ -75,11 +75,12 @@
                                                             <ColumnDefinition Width="*"/>
                                                         </Grid.ColumnDefinitions>
 
-                                                        <!-- 左缘完成圈（闭环类；本阶段点击仅弹占位） -->
+                                                        <!-- 左缘完成圈（闭环类；F3 接闭环弹窗） -->
                                                         <Button Grid.Column="0" Width="26" Height="40" Padding="0"
                                                                 VerticalAlignment="Top" Background="Transparent"
                                                                 BorderThickness="0" Cursor="Hand"
                                                                 Command="{Binding RingCommand}"
+                                                                CommandParameter="{Binding}"
                                                                 Visibility="{Binding IsClosable, Converter={StaticResource BoolToVisibility}}">
                                                             <Border x:Name="Ring" Width="16" Height="16" CornerRadius="8"
                                                                     BorderThickness="1.5"
@@ -206,9 +207,10 @@
                                                                                Text="{Binding SourceText}"
                                                                                Visibility="{Binding SourceText, Converter={StaticResource EmptyToCollapsed}}"/>
                                                                 </StackPanel>
-                                                                <!-- note 右缘升格按钮（占位） -->
+                                                                <!-- note 右缘升格按钮（F3 接升格弹窗） -->
                                                                 <Button Style="{StaticResource BtnLink}" HorizontalAlignment="Right"
-                                                                        Command="{Binding PromoteCommand}" Content="升格 →"
+                                                                        Command="{Binding PromoteCommand}" CommandParameter="{Binding}"
+                                                                        Content="升格 →"
                                                                         Visibility="{Binding IsNote, Converter={StaticResource BoolToVisibility}}"/>
                                                             </Grid>
                                                         </StackPanel>

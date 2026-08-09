@@ -19,6 +19,12 @@ public static class AppEnvironment
     public static string? InitialSearch { get; }
     public static string? InitialDay { get; }
     public static bool OpenFirstCard { get; }
+    /// <summary>验收截图（F3）：初始化后自动打开指定弹窗（new/close/promote/complete/postpone）。</summary>
+    public static string? InitialDialog { get; }
+    /// <summary>验收截图（F3）：配合 --dialog new 预选类型（issue/task/note）。</summary>
+    public static string? DialogType { get; }
+    /// <summary>验收截图：初始化后把当前页滚到底部（工作台底部三卡）。</summary>
+    public static bool ScrollBottom { get; }
 
     static AppEnvironment()
     {
@@ -36,6 +42,9 @@ public static class AppEnvironment
                 case "--search" when next is not null: InitialSearch = next; i++; break;
                 case "--day" when next is not null: InitialDay = next; i++; break;
                 case "--open-first": OpenFirstCard = true; break;
+                case "--dialog" when next is not null: InitialDialog = next; i++; break;
+                case "--dialog-type" when next is not null: DialogType = next; i++; break;
+                case "--scroll-bottom": ScrollBottom = true; break;
             }
         }
 
@@ -57,6 +66,33 @@ public static class AppEnvironment
 public static class TimeText
 {
     private static readonly string[] WeekdayNames = ["日", "一", "二", "三", "四", "五", "六"];
+
+    /// <summary>现场墙钟偏移（+08:00）：写库时间与「今天」判定一律用现场时间，与本机时区无关。</summary>
+    public static readonly TimeSpan SiteOffset = TimeSpan.FromHours(8);
+
+    /// <summary>现场时间的现在（写路径计算推迟档位等用）。</summary>
+    public static DateTimeOffset SiteNow() => DateTimeOffset.UtcNow.ToOffset(SiteOffset);
+
+    /// <summary>与 Core 写路径一致的 ISO 格式（yyyy-MM-ddTHH:mm:ss.fff+08:00）。</summary>
+    public static string ToIso(DateTimeOffset dto) =>
+        dto.ToOffset(SiteOffset).ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+
+    /// <summary>录入框时间解析（如 2026-08-09 20:00 / 2026-08-09），按现场墙钟 +08:00；空 → null，无法识别 → FormatException。</summary>
+    public static DateTimeOffset? ParseInput(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        raw = raw.Trim();
+        string[] formats =
+        [
+            "yyyy-MM-dd HH:mm", "yyyy-M-d H:mm", "yyyy-MM-dd H:mm", "yyyy-M-d HH:mm",
+            "yyyy-MM-dd", "yyyy-M-d",
+            "yyyy/MM/dd HH:mm", "yyyy/M/d H:mm", "yyyy/MM/dd", "yyyy/M/d",
+        ];
+        if (DateTime.TryParseExact(raw, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) ||
+            DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
+            return new DateTimeOffset(dt, SiteOffset);
+        throw new FormatException($"时间格式无法识别：{raw}（示例 2026-08-09 20:00，可省略时分）");
+    }
 
     public static DateTimeOffset? Parse(string? raw)
     {
