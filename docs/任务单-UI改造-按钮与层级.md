@@ -263,3 +263,12 @@ CR-009 分条模式的徽标行不动。
 ### 8.4 后续维护约束
 
 后续逐页修改时，只编辑上表中的正式文件；如果需要比较方案，方案图留在验收输出目录，不创建平行 XAML。页面确认后先完成源码提交和构建验证，再生成带新版本号的发布包，并在总说明中记录包名、源代码提交和 SHA256。
+
+### 8.5 v1.4 源码与发布包对应关系
+
+- 正式 UI 源码提交：`6cbbd4726628a46176d0979140fc1b310cbd2273`（`[UI] 行内按钮形状化 + 区段层级收紧`）。
+- 发布包：`发布/工程管理-v1.4-2026-08-09.exe`。
+- 发布方式：Release / win-x64 / self-contained / single-file；独立发布目录内只有一个 `SiteWindows.App.exe`。
+- SHA256：`85219CF358AC23DB0E666E7636B46C58B2F13EAF525BF76FC8DEA5D294A3E776`。
+- 验证：`dotnet build SiteWindows.sln` 为 0 警告、0 错误；`dotnet test SiteWindows.sln --no-build` 为 83/83 通过；实机烟测只使用 `site-console/data/验收副本/console.db`。
+- v1.3 及更早包保留作历史回退，不代表当前页面源码；后续不得在旧包基础上继续修改或覆盖当前源码。
