@@ -209,6 +209,29 @@ public sealed class ProgressGroupViewModel
     public string LeafCountText => $"{Nodes.Count(n => n.IsLeaf)} 个叶子节点";
 }
 
+/// <summary>R1-补遗：甘特图扁平行，用于左列标签与右列时间轴同步滚动。</summary>
+public abstract class GanttRowViewModel : ViewModelBase
+{
+    public abstract bool IsGroupHeader { get; }
+    public abstract double RowHeight { get; }
+}
+
+public sealed class GanttGroupRowViewModel(ProgressGroupViewModel group) : GanttRowViewModel
+{
+    public override bool IsGroupHeader => true;
+    public override double RowHeight => 36;
+    public string Title => group.Title;
+    public string CountText => group.CountText;
+    public string LeafCountText => group.LeafCountText;
+}
+
+public sealed class GanttNodeRowViewModel(ProgressNodeRowViewModel node) : GanttRowViewModel
+{
+    public override bool IsGroupHeader => false;
+    public override double RowHeight => 52;
+    public ProgressNodeRowViewModel Node => node;
+}
+
 public sealed class ProgressRelatedItemViewModel
 {
     public required ItemCardViewModel Card { get; init; }
@@ -257,8 +280,24 @@ public sealed class ProgressViewModel : ViewModelBase
 
     public IReadOnlyList<string> StatusOptions { get; } = ["全部状态", "滞后", "正常推进", "未开始", "已完成"];
     public ObservableCollection<ProgressGroupViewModel> Groups { get; } = [];
+    public ObservableCollection<GanttRowViewModel> Rows { get; } = [];
     public ObservableCollection<ProgressRelatedItemViewModel> RelatedItems { get; } = [];
     public ObservableCollection<ProgressTimeTickViewModel> TimeTicks { get; } = [];
+
+    private const double GanttTickWidth = 76;
+    private const double MinTrackWidth = 640;
+
+    private double _timelineTrackWidth;
+    public double TimelineTrackWidth
+    {
+        get => _timelineTrackWidth;
+        private set => Set(ref _timelineTrackWidth, value);
+    }
+
+    public void UpdateTimelineTrackWidth(double viewportWidth)
+    {
+        TimelineTrackWidth = Math.Max(viewportWidth, TimeTicks.Count * GanttTickWidth);
+    }
 
     public ICommand SelectNodeCommand { get; }
     public ICommand OpenRelatedCommand { get; }
@@ -407,6 +446,7 @@ public sealed class ProgressViewModel : ViewModelBase
         TodayFraction = ShowTodayLine
             ? Math.Clamp((double)(today.DayNumber - rangeStart.DayNumber) / totalDays, 0, 1)
             : 0;
+        TimelineTrackWidth = Math.Max(MinTrackWidth, TimeTicks.Count * GanttTickWidth);
     }
 
     private void BuildSummary()
@@ -428,6 +468,7 @@ public sealed class ProgressViewModel : ViewModelBase
         if (_allNodes.Count == 0)
         {
             Groups.Clear();
+            Rows.Clear();
             HasRows = false;
             VisibleCountText = "显示 0 / 0";
             SelectNode(null, openDetail: false);
@@ -441,10 +482,15 @@ public sealed class ProgressViewModel : ViewModelBase
             .ToList();
 
         Groups.Clear();
+        Rows.Clear();
         foreach (var group in filtered.GroupBy(node => node.Level1))
         {
             var rows = group.ToList();
-            Groups.Add(new ProgressGroupViewModel { Title = group.Key, Nodes = rows });
+            var groupVm = new ProgressGroupViewModel { Title = group.Key, Nodes = rows };
+            Groups.Add(groupVm);
+            Rows.Add(new GanttGroupRowViewModel(groupVm));
+            foreach (var node in rows)
+                Rows.Add(new GanttNodeRowViewModel(node));
         }
 
         HasRows = filtered.Count > 0;

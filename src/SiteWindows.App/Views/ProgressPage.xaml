@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:svc="clr-namespace:SiteWindows.App.Services"
+             xmlns:vm="clr-namespace:SiteWindows.App.ViewModels"
              d:DesignHeight="720" d:DesignWidth="1100"
              mc:Ignorable="d">
     <UserControl.Resources>
@@ -44,6 +45,201 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+        </DataTemplate>
+        <DataTemplate x:Key="GanttLabelRowTemplate" DataType="{x:Type vm:GanttRowViewModel}">
+            <Border Height="{Binding RowHeight}" Background="Transparent"
+                    BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid x:Name="GroupHeader" Margin="13,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding LeafCountText}" Style="{StaticResource MetaText}"/>
+                            <TextBlock Text=" · " Style="{StaticResource MetaText}"/>
+                            <TextBlock Text="{Binding CountText}" Style="{StaticResource MetaText}"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="NodeRow" Margin="12,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="72"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Node.Sequence}" VerticalAlignment="Center"
+                                   FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource Ink3Brush}"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <StackPanel Grid.Column="1" Margin="{Binding Node.TitleIndent}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Node.Title}" FontSize="{StaticResource FontSmall}"
+                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Node.LocationText}" Margin="0,2,8,0"
+                                       FontSize="{StaticResource FontTiny}"
+                                       Foreground="{StaticResource Ink3Brush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <Border x:Name="StatusChip" Grid.Column="2" HorizontalAlignment="Right"
+                                Background="{StaticResource SideBrush}" CornerRadius="5"
+                                Padding="7,3" VerticalAlignment="Center">
+                            <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
+                                       FontSize="{StaticResource FontTiny}"
+                                       Foreground="{StaticResource Ink3Brush}"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+                <Border.InputBindings>
+                    <MouseBinding MouseAction="LeftClick"
+                                  Command="{Binding DataContext.SelectNodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding Node}"/>
+                </Border.InputBindings>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Node.IsSelected}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="BorderThickness" Value="3,0,0,1"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsGroupHeader}" Value="True">
+                    <Setter TargetName="GroupHeader" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="NodeRow" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsGroupHeader}" Value="False">
+                    <Setter TargetName="GroupHeader" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="NodeRow" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Node.IsActive}" Value="True">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Node.IsCompleted}" Value="True">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource GoodBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Node.IsLate}" Value="True">
+                    <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource CritBgBrush}"/>
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource CritBrush}"/>
+                    <Setter TargetName="StatusText" Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GanttTimelineRowTemplate" DataType="{x:Type vm:GanttRowViewModel}">
+            <Border Height="{Binding RowHeight}" Background="Transparent"
+                    BorderBrush="{StaticResource HairBrush}" BorderThickness="1,0,0,0">
+                <Grid>
+                    <Border x:Name="GroupBand" Background="{StaticResource SideBrush}"
+                            BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,0,0,1"
+                            Visibility="Collapsed"/>
+                    <Canvas x:Name="NodeTrack" ClipToBounds="True" Visibility="Collapsed"
+                            Width="{Binding DataContext.TimelineTrackWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Height="{Binding RowHeight}">
+                        <ItemsControl ItemsSource="{Binding DataContext.TimeTicks, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      Width="{Binding DataContext.TimelineTrackWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      Height="{Binding RowHeight}"
+                                      IsHitTestVisible="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                <Binding Path="OffsetFraction"/>
+                                                <Binding Path="DataContext.TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="1" Height="{Binding DataContext.RowHeight, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Background="{StaticResource Hair2Brush}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Width="1" Height="{Binding RowHeight}"
+                                Background="{StaticResource WarnBrush}"
+                                Visibility="{Binding DataContext.ShowTodayLine, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+                            <Canvas.Left>
+                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                    <Binding Path="DataContext.TodayFraction" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                    <Binding Path="DataContext.TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                </MultiBinding>
+                            </Canvas.Left>
+                        </Border>
+                        <Border x:Name="ScheduleBar" Height="14" MinWidth="3"
+                                Canvas.Top="19" CornerRadius="5"
+                                Background="{StaticResource NeutralBrush}"
+                                BorderBrush="Transparent" BorderThickness="1"
+                                Visibility="{Binding Node.HasSchedule, Converter={StaticResource BoolToVisibility}}">
+                            <Canvas.Left>
+                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                    <Binding Path="Node.StartFraction"/>
+                                    <Binding Path="DataContext.TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                </MultiBinding>
+                            </Canvas.Left>
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                    <Binding Path="Node.DurationFraction"/>
+                                    <Binding Path="DataContext.TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                </MultiBinding>
+                            </Border.Width>
+                            <Border.ToolTip>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Node.Title}" FontWeight="SemiBold"/>
+                                    <TextBlock Margin="0,4,0,0">
+                                        <Run Text="{Binding Node.PlannedStartText, Mode=OneWay}"/>
+                                        <Run Text=" — "/>
+                                        <Run Text="{Binding Node.TargetFinishText, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border.ToolTip>
+                        </Border>
+                        <Canvas.InputBindings>
+                            <MouseBinding MouseAction="LeftClick"
+                                          Command="{Binding DataContext.SelectNodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding Node}"/>
+                        </Canvas.InputBindings>
+                    </Canvas>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsGroupHeader}" Value="True">
+                        <Setter TargetName="GroupBand" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="NodeTrack" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsGroupHeader}" Value="False">
+                        <Setter TargetName="GroupBand" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="NodeTrack" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsSelected}" Value="True">
+                        <Setter TargetName="NodeTrack" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsSummary}" Value="True">
+                        <Setter TargetName="ScheduleBar" Property="Height" Value="6"/>
+                        <Setter TargetName="ScheduleBar" Property="Canvas.Top" Value="23"/>
+                        <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource Ink4Brush}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsActive}" Value="True">
+                        <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource AccentBrush}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsNotStarted}" Value="True">
+                        <Setter TargetName="ScheduleBar" Property="Opacity" Value="0.35"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsCompleted}" Value="True">
+                        <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource GoodBrush}"/>
+                        <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Node.IsLate}" Value="True">
+                        <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource CritBrush}"/>
+                        <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
+                        <Setter TargetName="ScheduleBar" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -173,7 +369,7 @@
                        VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
         </Grid>
 
-        <!-- 横道图：左侧节点层级，右侧统一时间轴 -->
+        <!-- 横道图：左侧节点层级冻结，右侧时间轴可横向滚动 -->
         <Border Grid.Row="3" Style="{StaticResource CardPanel}" ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions>
@@ -202,239 +398,75 @@
 
                 <Border Grid.Row="0" Grid.Column="1" Background="{StaticResource SideBrush}"
                         BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,0,1">
-                    <Canvas x:Name="TimelineHeaderTrack" ClipToBounds="True">
-                        <ItemsControl ItemsSource="{Binding TimeTicks}"
-                                      Width="{Binding ActualWidth, ElementName=TimelineHeaderTrack}"
-                                      Height="{Binding ActualHeight, ElementName=TimelineHeaderTrack}"
-                                      IsHitTestVisible="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Left">
-                                        <Setter.Value>
-                                            <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                <Binding Path="OffsetFraction"/>
-                                                <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                                            </MultiBinding>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Height="46" Width="76">
-                                        <Border Width="1" Background="{StaticResource HairBrush}"
-                                                HorizontalAlignment="Left"/>
-                                        <TextBlock Text="{Binding Label}" Margin="7,0,0,0"
-                                                   FontSize="{StaticResource FontTiny}"
-                                                   Foreground="{StaticResource Ink3Brush}"
-                                                   VerticalAlignment="Center"
-                                                   Typography.NumeralAlignment="Tabular"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Border Width="1" Background="{StaticResource WarnBrush}"
-                                Visibility="{Binding ShowTodayLine, Converter={StaticResource BoolToVisibility}}">
-                            <Canvas.Left>
-                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                    <Binding Path="TodayFraction"/>
-                                    <Binding Path="ActualWidth" ElementName="TimelineHeaderTrack"/>
-                                </MultiBinding>
-                            </Canvas.Left>
-                        </Border>
-                    </Canvas>
+                    <ScrollViewer x:Name="HeaderScroll" HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled">
+                        <Canvas x:Name="TimelineHeaderTrack" ClipToBounds="True"
+                                Width="{Binding TimelineTrackWidth}" Height="46">
+                            <ItemsControl ItemsSource="{Binding TimeTicks}"
+                                          Width="{Binding TimelineTrackWidth}"
+                                          Height="46"
+                                          IsHitTestVisible="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left">
+                                            <Setter.Value>
+                                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                                    <Binding Path="OffsetFraction"/>
+                                                    <Binding Path="DataContext.TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                                </MultiBinding>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Height="46" Width="76">
+                                            <Border Width="1" Background="{StaticResource HairBrush}"
+                                                    HorizontalAlignment="Left"/>
+                                            <TextBlock Text="{Binding Label}" Margin="7,0,0,0"
+                                                       FontSize="{StaticResource FontTiny}"
+                                                       Foreground="{StaticResource Ink3Brush}"
+                                                       VerticalAlignment="Center"
+                                                       Typography.NumeralAlignment="Tabular"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Width="1" Background="{StaticResource WarnBrush}"
+                                    Visibility="{Binding ShowTodayLine, Converter={StaticResource BoolToVisibility}}">
+                                <Canvas.Left>
+                                    <MultiBinding Converter="{StaticResource FractionWidth}">
+                                        <Binding Path="TodayFraction"/>
+                                        <Binding Path="TimelineTrackWidth" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                                    </MultiBinding>
+                                </Canvas.Left>
+                            </Border>
+                        </Canvas>
+                    </ScrollViewer>
                 </Border>
 
-                <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" VerticalScrollBarVisibility="Auto"
+                <ScrollViewer Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                              x:Name="BodyOuterScroll"
+                              VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding Groups}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel>
-                                    <Border Background="{StaticResource SideBrush}"
-                                            BorderBrush="{StaticResource Hair2Brush}"
-                                            BorderThickness="0,0,0,1" Height="36">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="380"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Grid Grid.Column="0" Margin="13,0"
-                                                  VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                                           FontWeight="SemiBold"/>
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <TextBlock Text="{Binding LeafCountText}" Style="{StaticResource MetaText}"/>
-                                                    <TextBlock Text=" · " Style="{StaticResource MetaText}"/>
-                                                    <TextBlock Text="{Binding CountText}" Style="{StaticResource MetaText}"/>
-                                                </StackPanel>
-                                            </Grid>
-                                            <Border Grid.Column="1" BorderBrush="{StaticResource HairBrush}"
-                                                    BorderThickness="1,0,0,0"/>
-                                        </Grid>
-                                    </Border>
-                                    <ItemsControl ItemsSource="{Binding Nodes}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Command="{Binding DataContext.SelectNodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                        CommandParameter="{Binding}" HorizontalContentAlignment="Stretch"
-                                                        Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand">
-                                                    <Button.Template>
-                                                        <ControlTemplate TargetType="Button">
-                                                            <Border x:Name="TimelineRow" Height="52" Background="{StaticResource PanelBrush}"
-                                                                    BorderBrush="{StaticResource Hair2Brush}"
-                                                                    BorderThickness="0,0,0,1">
-                                                                <Grid>
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="380"/>
-                                                                        <ColumnDefinition Width="*"/>
-                                                                    </Grid.ColumnDefinitions>
-                                                                    <Grid Grid.Column="0" Margin="12,0">
-                                                                        <Grid.ColumnDefinitions>
-                                                                            <ColumnDefinition Width="62"/>
-                                                                            <ColumnDefinition Width="*"/>
-                                                                            <ColumnDefinition Width="72"/>
-                                                                        </Grid.ColumnDefinitions>
-                                                                        <TextBlock Text="{Binding Sequence}" VerticalAlignment="Center"
-                                                                                   FontSize="{StaticResource FontCaption}"
-                                                                                   Foreground="{StaticResource Ink3Brush}"
-                                                                                   Typography.NumeralAlignment="Tabular"/>
-                                                                        <StackPanel Grid.Column="1" Margin="{Binding TitleIndent}"
-                                                                                    VerticalAlignment="Center">
-                                                                            <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                                                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                                            <TextBlock Text="{Binding LocationText}" Margin="0,2,8,0"
-                                                                                       FontSize="{StaticResource FontTiny}"
-                                                                                       Foreground="{StaticResource Ink3Brush}"
-                                                                                       TextTrimming="CharacterEllipsis"/>
-                                                                        </StackPanel>
-                                                                        <Border x:Name="StatusChip" Grid.Column="2" HorizontalAlignment="Right"
-                                                                                Background="{StaticResource SideBrush}" CornerRadius="5"
-                                                                                Padding="7,3" VerticalAlignment="Center">
-                                                                            <TextBlock x:Name="StatusText" Text="{Binding StatusText}"
-                                                                                       FontSize="{StaticResource FontTiny}"
-                                                                                       Foreground="{StaticResource Ink3Brush}"/>
-                                                                        </Border>
-                                                                    </Grid>
-
-                                                                    <Canvas x:Name="TimelineTrack" Grid.Column="1" ClipToBounds="True"
-                                                                            Background="Transparent">
-                                                                        <ItemsControl ItemsSource="{Binding DataContext.TimeTicks, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                                      Width="{Binding ActualWidth, ElementName=TimelineTrack}"
-                                                                                      Height="{Binding ActualHeight, ElementName=TimelineTrack}"
-                                                                                      IsHitTestVisible="False">
-                                                                            <ItemsControl.ItemsPanel>
-                                                                                <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
-                                                                            </ItemsControl.ItemsPanel>
-                                                                            <ItemsControl.ItemContainerStyle>
-                                                                                <Style TargetType="ContentPresenter">
-                                                                                    <Setter Property="Canvas.Left">
-                                                                                        <Setter.Value>
-                                                                                            <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                                                                <Binding Path="OffsetFraction"/>
-                                                                                                <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                                                                                            </MultiBinding>
-                                                                                        </Setter.Value>
-                                                                                    </Setter>
-                                                                                </Style>
-                                                                            </ItemsControl.ItemContainerStyle>
-                                                                            <ItemsControl.ItemTemplate>
-                                                                                <DataTemplate>
-                                                                                    <Border Width="1" Height="52"
-                                                                                            Background="{StaticResource Hair2Brush}"/>
-                                                                                </DataTemplate>
-                                                                            </ItemsControl.ItemTemplate>
-                                                                        </ItemsControl>
-                                                                        <Border Width="1" Height="52" Background="{StaticResource WarnBrush}"
-                                                                                Visibility="{Binding DataContext.ShowTodayLine, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
-                                                                            <Canvas.Left>
-                                                                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                                                    <Binding Path="DataContext.TodayFraction" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
-                                                                                    <Binding Path="ActualWidth" ElementName="TimelineTrack"/>
-                                                                                </MultiBinding>
-                                                                            </Canvas.Left>
-                                                                        </Border>
-                                                                        <Border x:Name="ScheduleBar" Height="14" MinWidth="3"
-                                                                                Canvas.Top="19" CornerRadius="5"
-                                                                                Background="{StaticResource NeutralBrush}"
-                                                                                BorderBrush="Transparent" BorderThickness="1"
-                                                                                Visibility="{Binding HasSchedule, Converter={StaticResource BoolToVisibility}}">
-                                                                            <Canvas.Left>
-                                                                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                                                    <Binding Path="StartFraction"/>
-                                                                                    <Binding Path="ActualWidth" ElementName="TimelineTrack"/>
-                                                                                </MultiBinding>
-                                                                            </Canvas.Left>
-                                                                            <Border.Width>
-                                                                                <MultiBinding Converter="{StaticResource FractionWidth}">
-                                                                                    <Binding Path="DurationFraction"/>
-                                                                                    <Binding Path="ActualWidth" ElementName="TimelineTrack"/>
-                                                                                </MultiBinding>
-                                                                            </Border.Width>
-                                                                            <Border.ToolTip>
-                                                                                <StackPanel>
-                                                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                                                                    <TextBlock Margin="0,4,0,0">
-                                                                                        <Run Text="{Binding PlannedStartText, Mode=OneWay}"/>
-                                                                                        <Run Text=" — "/>
-                                                                                        <Run Text="{Binding TargetFinishText, Mode=OneWay}"/>
-                                                                                    </TextBlock>
-                                                                                </StackPanel>
-                                                                            </Border.ToolTip>
-                                                                        </Border>
-                                                                    </Canvas>
-                                                                    <Border Grid.Column="1" BorderBrush="{StaticResource HairBrush}"
-                                                                            BorderThickness="1,0,0,0" IsHitTestVisible="False"/>
-                                                                </Grid>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="TimelineRow" Property="Background" Value="{StaticResource HoverBrush}"/>
-                                                                </Trigger>
-                                                                <DataTrigger Binding="{Binding IsSummary}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Height" Value="6"/>
-                                                                    <Setter TargetName="ScheduleBar" Property="Canvas.Top" Value="23"/>
-                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource Ink4Brush}"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource AccentBrush}"/>
-                                                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsNotStarted}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="0.35"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource GoodBrush}"/>
-                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
-                                                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource GoodBrush}"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsLate}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource CritBrush}"/>
-                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
-                                                                    <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource CritBgBrush}"/>
-                                                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource CritBrush}"/>
-                                                                    <Setter TargetName="StatusText" Property="FontWeight" Value="SemiBold"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                    <Setter TargetName="TimelineRow" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                                                    <Setter TargetName="TimelineRow" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                                    <Setter TargetName="TimelineRow" Property="BorderThickness" Value="3,0,0,1"/>
-                                                                    <Setter TargetName="ScheduleBar" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                                </DataTrigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Button.Template>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="380"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl Grid.Column="0" ItemsSource="{Binding Rows}"
+                                      ItemTemplate="{StaticResource GanttLabelRowTemplate}"/>
+                        <ScrollViewer x:Name="BodyScroll" Grid.Column="1"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      ScrollChanged="OnBodyScrollChanged">
+                            <ItemsControl ItemsSource="{Binding Rows}"
+                                          ItemTemplate="{StaticResource GanttTimelineRowTemplate}"/>
+                        </ScrollViewer>
+                    </Grid>
                 </ScrollViewer>
 
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -447,7 +479,7 @@
             </Grid>
         </Border>
 
-        <!-- 点击横道后，从右侧覆盖式打开节点详情 -->
+<!-- 点击横道后，从右侧覆盖式打开节点详情 -->
         <Border Grid.Row="3" Width="380" HorizontalAlignment="Right" Panel.ZIndex="20"
                 Style="{StaticResource CardPanel}" ClipToBounds="True"
                 Visibility="{Binding IsDetailOpen, Converter={StaticResource BoolToVisibility}}">
