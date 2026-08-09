@@ -9,9 +9,13 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <!-- 品牌图标：C2 品牌标（ink 圆角方块 + 白「工」），窗口/任务栏/exe 统一来源 -->
+    <!-- 品牌图标：靛蓝渐变圆角方块 + 白「工」几何笔画，窗口/任务栏/exe/托盘统一来源 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 托盘图标运行时经 pack URI 读取同一 app.ico，不再 GDI 手绘 -->
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>None</DebugType>
     <DebugSymbols>false</DebugSymbols>

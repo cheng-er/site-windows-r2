@@ -198,20 +198,15 @@ public sealed class TrayIconService : IDisposable
 
     private static Icon CreateIcon(bool attention)
     {
-        using var bitmap = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using var graphics = Graphics.FromImage(bitmap);
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.Clear(Color.Transparent);
-        // 与应用图标同款：C2 品牌标（ink 圆角方块 + 白「工」几何笔画，小尺寸不糊）
-        using var body = new SolidBrush(Color.FromArgb(25, 26, 27));
-        using var stroke = new SolidBrush(Color.White);
-        using var pen = new Pen(stroke, 3.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        FillRoundRect(graphics, body, 1, 1, 30, 30, 8);
-        graphics.DrawLine(pen, 8.5f, 9.5f, 23.5f, 9.5f);   // 上横
-        graphics.DrawLine(pen, 16f, 9.5f, 16f, 22.5f);     // 中竖
-        graphics.DrawLine(pen, 8.5f, 22.5f, 23.5f, 22.5f); // 下横
+        // 与应用图标同一来源：内嵌 app.ico 取 32px 帧；警示态叠加红点（保留原有语义）
+        var stream = System.Windows.Application.GetResourceStream(
+            new Uri("pack://application:,,,/Assets/app.ico"))!.Stream;
+        using var baseIcon = new Icon(stream, 32, 32);
+        using var bitmap = baseIcon.ToBitmap();
         if (attention)
         {
+            using var graphics = Graphics.FromImage(bitmap);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var red = new SolidBrush(Color.FromArgb(192, 57, 47));
             using var outline = new Pen(Color.White, 1.6f);
             graphics.FillEllipse(red, 21, 1, 10, 10);
@@ -228,18 +223,6 @@ public sealed class TrayIconService : IDisposable
         {
             DestroyIcon(handle);
         }
-    }
-
-    private static void FillRoundRect(Graphics g, Brush brush, float x, float y, float w, float h, float r)
-    {
-        using var path = new System.Drawing.Drawing2D.GraphicsPath();
-        var d = r * 2;
-        path.AddArc(x, y, d, d, 180, 90);
-        path.AddArc(x + w - d, y, d, d, 270, 90);
-        path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-        path.AddArc(x, y + h - d, d, d, 90, 90);
-        path.CloseFigure();
-        g.FillPath(brush, path);
     }
 
     [DllImport("user32.dll")]

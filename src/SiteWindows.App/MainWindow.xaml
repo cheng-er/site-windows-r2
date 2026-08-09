@@ -57,9 +57,17 @@
 
                 <!-- 品牌 -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,18,16,18">
-                    <Border Width="23" Height="23" CornerRadius="6" Background="{StaticResource InkBrush}">
-                        <TextBlock Text="工" Foreground="#FFFFFF" FontSize="{StaticResource FontTiny}"
-                                   FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border Width="23" Height="23" CornerRadius="6">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#6E77E2" Offset="0"/>
+                                <GradientStop Color="#4850C2" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Path Stroke="#FFFFFF" StrokeThickness="2.3"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M7.4,8.5 H15.6 M11.5,8.5 V14.8 M6.9,14.8 H16.1"
+                              Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Text="工程管理" Margin="9,0,0,0" FontSize="{StaticResource FontTitle}"
                                FontWeight="SemiBold" VerticalAlignment="Center"/>
