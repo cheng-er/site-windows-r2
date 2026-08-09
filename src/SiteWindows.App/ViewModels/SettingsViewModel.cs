@@ -15,19 +15,24 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly AppSettingsService _settings;
     private readonly AiConfigService _aiConfig;
     private readonly SyncConfigService _syncConfig;
+    private readonly SiteWindows.Core.Contracts.IAuditLogStore _auditLogStore;
 
-    public SettingsViewModel(MainViewModel host, AppSettingsService settings, SiteWindows.Core.Contracts.IRecurrenceService recurrenceService)
+    public SettingsViewModel(MainViewModel host, AppSettingsService settings,
+        SiteWindows.Core.Contracts.IRecurrenceService recurrenceService,
+        SiteWindows.Core.Contracts.IAuditLogStore auditLogStore)
     {
         _host = host;
         _settings = settings;
         _aiConfig = new AiConfigService(AppEnvironment.SyncConfigPath);
         _syncConfig = new SyncConfigService(AppEnvironment.SyncConfigPath);
+        _auditLogStore = auditLogStore;
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
         _syncConfigurationText = DescribeSyncConfiguration();
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
         OpenWebDavConfigCommand = new RelayCommand(_ => OpenWebDavConfig());
+        OpenAuditLogCommand = new RelayCommand(_ => AuditLogDialog.Show(_auditLogStore, _host));
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
         {
@@ -136,6 +141,7 @@ public sealed class SettingsViewModel : ViewModelBase
     public ICommand SyncNowCommand { get; }
     public ICommand BackupNowCommand { get; }
     public ICommand OpenWebDavConfigCommand { get; }
+    public ICommand OpenAuditLogCommand { get; }
 
     private void OpenWebDavConfig()
     {

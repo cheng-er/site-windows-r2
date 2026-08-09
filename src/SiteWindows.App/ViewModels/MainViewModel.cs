@@ -104,6 +104,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private IReminderService? _reminder;
     private IMaintenanceService? _maintenance;
     private IRecurrenceService? _recurrenceService;
+    private IAuditLogStore? _auditLogStore;
     private IAiClient? _aiClient;
     private readonly List<IAiClient> _retiredAiClients = [];
     private int _activeAiOperations;
@@ -519,6 +520,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _reminder = factory.OpenReminderService(AppEnvironment.DatabasePath);
             _maintenance = factory.OpenMaintenanceService(AppEnvironment.DatabasePath);
             _recurrenceService = factory.OpenRecurrenceService(AppEnvironment.DatabasePath);
+            _auditLogStore = factory.OpenAuditLogStore(AppEnvironment.DatabasePath);
             try
             {
                 await ReloadAiClientAsync(cancellationToken);
@@ -561,7 +563,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
-            Settings = new SettingsViewModel(this, _appSettings, _recurrenceService);
+            Settings = new SettingsViewModel(this, _appSettings, _recurrenceService, _auditLogStore!);
             _pages["settings"] = Settings;
             Raise(nameof(Stream));
             Raise(nameof(Workbench));

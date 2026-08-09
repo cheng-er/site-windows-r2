@@ -96,7 +96,7 @@
                                    Margin="11,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
                     </Grid>
-                    <TextBlock Text="已配置态保持输入框为空；只有重填才覆盖原密钥。"
+                    <TextBlock Text="留空保存＝保留原密钥"
                                Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
 
                     <Grid Margin="0,16,0,0">
@@ -185,9 +185,10 @@
                                                        Foreground="{StaticResource Ink2Brush}"/>
                                             <TextBlock Grid.Column="3" Text="{Binding NextDueText}" VerticalAlignment="Center"
                                                        FontFamily="Consolas, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular"/>
-                                            <CheckBox Grid.Column="4" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                            <CheckBox Grid.Column="4" Style="{StaticResource PillToggle}"
+                                                      IsChecked="{Binding IsEnabled, Mode=OneWay}"
                                                       Content="{Binding EnabledText}" Command="{Binding ToggleCommand}"
-                                                      VerticalAlignment="Center" MinHeight="40" VerticalContentAlignment="Center"/>
+                                                      VerticalAlignment="Center"/>
                                             <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Style="{StaticResource BtnSmall}" Content="编辑" MinHeight="40" Command="{Binding EditCommand}"/>
                                                 <Button Style="{StaticResource BtnSmall}" Content="删除" MinHeight="40"
@@ -253,6 +254,18 @@
                         </StackPanel>
                         <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Btn}"
                                 Command="{Binding BackupNowCommand}" Content="立即备份"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid MinHeight="48">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="审计" FontWeight="SemiBold"/>
+                            <TextBlock Text="查询 edit_log 编辑历史并导出 jsonl" Margin="0,4,0,0"
+                                       Style="{StaticResource MetaText}"/>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Btn}"
+                                Command="{Binding OpenAuditLogCommand}" Content="查询编辑日志"/>
                     </Grid>
 
                     <TextBlock Text="{Binding SystemMessage}" Margin="0,12,0,0" Foreground="{StaticResource CritBrush}"
