@@ -216,15 +216,22 @@
 
                     <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
 
-                    <!-- ④ 当天日报原文（Core 契约暂缺，占位） -->
+                    <!-- ④ 当天日报原文（IDailyLogStore 真实接入） -->
                     <StackPanel Margin="0,0,0,24">
                         <Grid Margin="0,0,0,6">
                             <TextBlock Text="当天日报原文" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
                         </Grid>
                         <Border Background="{StaticResource SideBrush}" CornerRadius="6" Padding="12,10">
-                            <TextBlock Text="{Binding DailyLogPlaceholder}" TextWrapping="Wrap"
-                                       FontSize="{StaticResource FontCaption}"
-                                       Foreground="{StaticResource Ink4Brush}" LineHeight="18"/>
+                            <Grid>
+                                <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
+                                           FontSize="{StaticResource FontCaption}"
+                                           Foreground="{StaticResource Ink4Brush}" LineHeight="18"
+                                           Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                                <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
+                                           FontSize="{StaticResource FontSmall}" LineHeight="20"
+                                           MaxWidth="{StaticResource TextMaxWidth}" HorizontalAlignment="Left"
+                                           Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibility}}"/>
+                            </Grid>
                         </Border>
                     </StackPanel>
                 </StackPanel>

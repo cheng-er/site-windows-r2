@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -44,7 +46,7 @@ public sealed class CalendarEntryViewModel
 
 /// <summary>
 /// 日历页（U6）：月历翻页 + 回今天 + 日期格概况标记 + 当日面板四段。
-/// 第四段「当天日报原文」Core 契约暂无读取能力，暂为占位（已向 Core 提需求）。
+/// 第四段「当天日报原文」经 IDailyLogStore（B1）读取真实日报，无记录时显中性文案。
 /// </summary>
 public sealed class CalendarViewModel : ViewModelBase
 {
@@ -94,9 +96,20 @@ public sealed class CalendarViewModel : ViewModelBase
     public ObservableCollection<CalendarEntryViewModel> ClosedItems { get; } = [];
     public ObservableCollection<CalendarEntryViewModel> DueRemindItems { get; } = [];
 
-    /// <summary>Core 契约未含日报读取 → 占位文案（待 Core 提供能力后接入真实日报）。</summary>
-    public string DailyLogPlaceholder =>
-        "Core 只读契约暂未提供日报（daily_logs）读取能力，本段待能力补齐后接入 —— 已向 Core 提需求。";
+    /// <summary>第四段日报渲染文本；无记录时为中性提示。</summary>
+    private string _dailyLogText = "";
+    public string DailyLogText
+    {
+        get => _dailyLogText;
+        private set => Set(ref _dailyLogText, value);
+    }
+
+    private bool _hasDailyLog;
+    public bool HasDailyLog
+    {
+        get => _hasDailyLog;
+        private set => Set(ref _hasDailyLog, value);
+    }
 
     public ICommand PrevMonthCommand => new RelayCommand(async _ => await ShiftMonthAsync(-1));
     public ICommand NextMonthCommand => new RelayCommand(async _ => await ShiftMonthAsync(1));
@@ -228,6 +241,66 @@ public sealed class CalendarViewModel : ViewModelBase
 
         Raise(nameof(HasCreated)); Raise(nameof(HasClosed)); Raise(nameof(HasDueRemind));
         Raise(nameof(CreatedCountText)); Raise(nameof(ClosedCountText)); Raise(nameof(DueRemindCountText));
+
+        // ④ 当天日报原文（IDailyLogStore，B1）：无记录显中性文案，解析失败降级显示原文
+        try
+        {
+            var log = await _query.GetByDateAsync(day, cancellationToken);
+            HasDailyLog = log is not null;
+            DailyLogText = log is null ? "当天无日报记录" : RenderDailyLog(log);
+        }
+        catch (Exception ex)
+        {
+            HasDailyLog = false;
+            DailyLogText = $"日报读取失败：{ex.Message}";
+        }
+    }
+
+    /// <summary>日报渲染：front 的平铺键值逐行（跳过 date）+ 各节「## 节名」与 raw 正文。</summary>
+    private static string RenderDailyLog(DailyLog log)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(log.Front))
+            {
+                using var front = JsonDocument.Parse(log.Front);
+                if (front.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in front.RootElement.EnumerateObject())
+                    {
+                        if (prop.Name == "date") continue;
+                        var value = prop.Value.ValueKind is JsonValueKind.String
+                            ? prop.Value.GetString()
+                            : prop.Value.GetRawText();
+                        if (!string.IsNullOrWhiteSpace(value)) sb.AppendLine($"{prop.Name}：{value}");
+                    }
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(log.Sections))
+            {
+                using var sections = JsonDocument.Parse(log.Sections);
+                if (sections.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var section in sections.RootElement.EnumerateObject())
+                    {
+                        if (sb.Length > 0) sb.AppendLine();
+                        sb.AppendLine($"## {section.Name}");
+                        if (section.Value.ValueKind == JsonValueKind.Object &&
+                            section.Value.TryGetProperty("raw", out var raw) &&
+                            raw.ValueKind == JsonValueKind.String)
+                            sb.AppendLine(raw.GetString());
+                    }
+                }
+            }
+            return sb.Length > 0 ? sb.ToString().TrimEnd() : "（日报内容为空）";
+        }
+        catch (Exception)
+        {
+            // 结构与预期不符时不硬解析到崩：降级原样显示
+            return string.Join("\n\n", new[] { log.Front, log.Sections }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
     }
 
     private static string DueText(ItemCardViewModel c)
