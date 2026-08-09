@@ -1,0 +1,293 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.Core.Internal;
+
+internal sealed class AiRuleFallback
+{
+    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly string[] ObligationWords =
+    {
+        "组织", "通知", "上报", "申报", "催", "提交", "汇报",
+    };
+
+    private static readonly IReadOnlyDictionary<char, DayOfWeek> ChineseWeekdays =
+        new Dictionary<char, DayOfWeek>
+        {
+            ['一'] = DayOfWeek.Monday,
+            ['二'] = DayOfWeek.Tuesday,
+            ['三'] = DayOfWeek.Wednesday,
+            ['四'] = DayOfWeek.Thursday,
+            ['五'] = DayOfWeek.Friday,
+            ['六'] = DayOfWeek.Saturday,
+            ['日'] = DayOfWeek.Sunday,
+            ['天'] = DayOfWeek.Sunday,
+        };
+
+    private static readonly IReadOnlyDictionary<char, string> WeekdayCodes =
+        new Dictionary<char, string>
+        {
+            ['一'] = "MON",
+            ['二'] = "TUE",
+            ['三'] = "WED",
+            ['四'] = "THU",
+            ['五'] = "FRI",
+            ['六'] = "SAT",
+            ['日'] = "SUN",
+            ['天'] = "SUN",
+        };
+
+    private readonly IReadOnlyList<AiSiteDictionaryEntry> _siteDictionary;
+
+    public AiRuleFallback(IReadOnlyList<AiSiteDictionaryEntry> siteDictionary)
+    {
+        _siteDictionary = siteDictionary
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.SiteArea))
+            .OrderByDescending(entry => entry.SiteArea.Length)
+            .ToArray();
+    }
+
+    public AiPrefillSuggestion Prefill(string text)
+    {
+        var timing = AnalyzeTiming(text);
+        var area = _siteDictionary.FirstOrDefault(entry =>
+            text.Contains(entry.SiteArea, StringComparison.Ordinal));
+        var obligation = FindObligation(text);
+        return new AiPrefillSuggestion(
+            InferCategory(text),
+            area?.SiteArea ?? "",
+            area?.LinkedNode ?? "",
+            obligation is null ? "" : text.Trim(),
+            timing.DueAt,
+            timing.RemindAt,
+            "rule");
+    }
+
+    public AiSniffSuggestion Sniff(string text)
+    {
+        var timing = AnalyzeTiming(text);
+        return new AiSniffSuggestion(
+            timing.DueAt,
+            timing.RemindAt,
+            timing.LeadDays,
+            timing.RecurrenceRule,
+            !string.IsNullOrWhiteSpace(timing.RecurrenceRule),
+            "rule");
+    }
+
+    public AiReviewSuggestion Review() => new("未配置 AI，仅数字统计", "rule");
+
+    public IReadOnlyList<ObligationSuggestion> ScanObligations(IReadOnlyList<DailyTextInput> texts)
+    {
+        var suggestions = new List<ObligationSuggestion>();
+        foreach (var input in texts)
+        {
+            var keyword = FindObligation(input.Text);
+            if (keyword is null)
+            {
+                continue;
+            }
+
+            suggestions.Add(new ObligationSuggestion(
+                input.Id,
+                input.Text,
+                keyword,
+                "疑似待办",
+                "rule"));
+        }
+
+        return suggestions;
+    }
+
+    private static TimingSuggestion AnalyzeTiming(string text)
+    {
+        var now = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
+        DateTimeOffset? dueAt = null;
+        string recurrenceRule = "";
+
+        var weekly = Regex.Match(text, @"每周([一二三四五六日天])");
+        if (weekly.Success)
+        {
+            var day = weekly.Groups[1].Value[0];
+            recurrenceRule = $"weekly:{WeekdayCodes[day]}";
+            dueAt = NextWeekday(now, ChineseWeekdays[day]);
+        }
+
+        var lastMonthly = Regex.Match(text, @"每月最后(?:一个)?周([一二三四五六日天])");
+        if (lastMonthly.Success)
+        {
+            var day = lastMonthly.Groups[1].Value[0];
+            recurrenceRule = $"monthly:last-{WeekdayCodes[day]}";
+            dueAt = NextLastWeekday(now, ChineseWeekdays[day]);
+        }
+
+        var monthly = Regex.Match(text, @"每月(\d{1,2})[日号]");
+        if (monthly.Success
+            && int.TryParse(monthly.Groups[1].Value, out var monthlyDay)
+            && monthlyDay is >= 1 and <= 31)
+        {
+            recurrenceRule = $"monthly:{monthlyDay}";
+            dueAt = NextMonthlyDay(now, monthlyDay);
+        }
+
+        if (dueAt is null)
+        {
+            var weekday = Regex.Match(text, @"(?:本|下)?周([一二三四五六日天])前?");
+            if (weekday.Success)
+            {
+                dueAt = NextWeekday(now, ChineseWeekdays[weekday.Groups[1].Value[0]]);
+            }
+            else if (text.Contains("后天", StringComparison.Ordinal))
+            {
+                dueAt = AtSixPm(now.AddDays(2));
+            }
+            else if (text.Contains("明天", StringComparison.Ordinal))
+            {
+                dueAt = AtSixPm(now.AddDays(1));
+            }
+        }
+
+        var leadDays = ParseLeadDays(text);
+        var remindAt = dueAt is not null && leadDays is > 0
+            ? dueAt.Value.AddDays(-leadDays.Value)
+            : (DateTimeOffset?)null;
+        return new TimingSuggestion(
+            dueAt is null ? "" : FormatTimestamp(dueAt.Value),
+            remindAt is null ? "" : FormatTimestamp(remindAt.Value),
+            leadDays,
+            recurrenceRule);
+    }
+
+    private static int? ParseLeadDays(string text)
+    {
+        var match = Regex.Match(text, @"提前\s*([0-9一二两三四五六七八九十]+)\s*天");
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var value = match.Groups[1].Value;
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var numeric))
+        {
+            return numeric;
+        }
+
+        return value switch
+        {
+            "一" => 1,
+            "二" or "两" => 2,
+            "三" => 3,
+            "四" => 4,
+            "五" => 5,
+            "六" => 6,
+            "七" => 7,
+            "八" => 8,
+            "九" => 9,
+            "十" => 10,
+            _ => null,
+        };
+    }
+
+    private static string? FindObligation(string text) => ObligationWords
+        .Select(word => (Word: word, Index: text.IndexOf(word, StringComparison.Ordinal)))
+        .Where(match => match.Index >= 0)
+        .OrderBy(match => match.Index)
+        .Select(match => match.Word)
+        .FirstOrDefault();
+
+    private static string InferCategory(string text)
+    {
+        if (text.Contains("安全", StringComparison.Ordinal))
+        {
+            return "安全";
+        }
+
+        if (text.Contains("质量", StringComparison.Ordinal))
+        {
+            return "质量";
+        }
+
+        if (text.Contains("进度", StringComparison.Ordinal))
+        {
+            return "进度";
+        }
+
+        if (text.Contains("协调", StringComparison.Ordinal))
+        {
+            return "协调";
+        }
+
+        return "";
+    }
+
+    private static DateTimeOffset NextWeekday(DateTimeOffset now, DayOfWeek weekday)
+    {
+        var difference = ((int)weekday - (int)now.DayOfWeek + 7) % 7;
+        var candidate = AtSixPm(now.AddDays(difference));
+        return candidate >= now ? candidate : candidate.AddDays(7);
+    }
+
+    private static DateTimeOffset NextMonthlyDay(DateTimeOffset now, int day)
+    {
+        var cursor = new DateTime(now.Year, now.Month, 1);
+        for (var guard = 0; guard < 120; guard++, cursor = cursor.AddMonths(1))
+        {
+            if (day > DateTime.DaysInMonth(cursor.Year, cursor.Month))
+            {
+                continue;
+            }
+
+            var candidate = new DateTimeOffset(cursor.Year, cursor.Month, day, 18, 0, 0, ChinaOffset);
+            if (candidate >= now)
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("无法解析月度时间表达式。");
+    }
+
+    private static DateTimeOffset NextLastWeekday(DateTimeOffset now, DayOfWeek weekday)
+    {
+        var cursor = new DateTime(now.Year, now.Month, 1);
+        for (var guard = 0; guard < 120; guard++, cursor = cursor.AddMonths(1))
+        {
+            var last = new DateTime(cursor.Year, cursor.Month, DateTime.DaysInMonth(cursor.Year, cursor.Month));
+            var difference = ((int)last.DayOfWeek - (int)weekday + 7) % 7;
+            var candidate = new DateTimeOffset(
+                cursor.Year,
+                cursor.Month,
+                last.Day - difference,
+                18,
+                0,
+                0,
+                ChinaOffset);
+            if (candidate >= now)
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("无法解析月末时间表达式。");
+    }
+
+    private static DateTimeOffset AtSixPm(DateTimeOffset value) => new(
+        value.Year,
+        value.Month,
+        value.Day,
+        18,
+        0,
+        0,
+        ChinaOffset);
+
+    private static string FormatTimestamp(DateTimeOffset value) => value
+        .ToOffset(ChinaOffset)
+        .ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+
+    private sealed record TimingSuggestion(
+        string DueAt,
+        string RemindAt,
+        int? LeadDays,
+        string RecurrenceRule);
+}

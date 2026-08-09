@@ -28,6 +28,23 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
             databasePath);
     }
 
+    public IRecurrenceService OpenRecurrenceService(string databasePath)
+    {
+        var connections = new SqliteConnectionFactory(databasePath);
+        return new SqliteRecurrenceService(connections, new SqliteItemWriter(connections));
+    }
+
+    public IAiClient CreateAiClientFromConfig(
+        string configPath,
+        IReadOnlyList<AiSiteDictionaryEntry>? siteDictionary = null,
+        HttpMessageHandler? httpMessageHandler = null)
+    {
+        return OpenAiCompatibleClient.FromConfig(
+            configPath,
+            siteDictionary ?? Array.Empty<AiSiteDictionaryEntry>(),
+            httpMessageHandler);
+    }
+
     public ISchemaMigrator CreateMigrator(string databasePath)
     {
         return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath));

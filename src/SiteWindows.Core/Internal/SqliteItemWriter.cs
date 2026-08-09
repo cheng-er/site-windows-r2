@@ -83,69 +83,87 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(
+            (connection, transaction, token) =>
+                CreateInTransactionAsync(connection, transaction, draft, token),
+            cancellationToken);
+    }
+
+    internal async Task<SiteItem> CreateInTransactionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ItemDraft draft,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(draft);
+
+        var at = Now();
+        var values = CreateValues(draft, at);
+        await InsertItemAsync(connection, transaction, values, cancellationToken);
+        await InsertTimelineAsync(
+            connection,
+            transaction,
+            GetString(values, "id"),
+            at,
+            "create",
+            GetString(values, "text"),
+            cancellationToken);
+        await InsertEditLogAsync(
+            connection,
+            transaction,
+            at,
+            "items",
+            GetString(values, "id"),
+            "",
+            "create",
+            "",
+            CreateAuditSummary(values),
+            cancellationToken);
+
+        var createEmitted = ShouldEmitCreate(values);
+        if (createEmitted)
         {
-            var at = Now();
-            var values = CreateValues(draft, at);
-            await InsertItemAsync(connection, transaction, values, token);
-            await InsertTimelineAsync(
-                connection,
-                transaction,
-                GetString(values, "id"),
-                at,
-                "create",
-                GetString(values, "text"),
-                token);
-            await InsertEditLogAsync(
+            await InsertOutboxAsync(
                 connection,
                 transaction,
                 at,
-                "items",
-                GetString(values, "id"),
-                "",
                 "create",
-                "",
-                CreateAuditSummary(values),
-                token);
+                GetString(values, "id"),
+                JsonSerializer.Serialize(new
+                {
+                    text = GetString(values, "text"),
+                    item_type = GetString(values, "item_type"),
+                    due_at = GetString(values, "due_at"),
+                    remind_at = GetString(values, "remind_at"),
+                }),
+                cancellationToken);
+        }
 
-            var createEmitted = ShouldEmitCreate(values);
-            if (createEmitted)
-            {
-                await InsertOutboxAsync(
-                    connection,
-                    transaction,
-                    at,
-                    "create",
-                    GetString(values, "id"),
-                    JsonSerializer.Serialize(new
-                    {
-                        text = GetString(values, "text"),
-                        item_type = GetString(values, "item_type"),
-                        due_at = GetString(values, "due_at"),
-                        remind_at = GetString(values, "remind_at"),
-                    }),
-                    token);
-            }
+        if (string.Equals(GetString(values, "status"), "已闭环", StringComparison.Ordinal)
+            && (createEmitted
+                || await HasPhoneCounterpartAsync(connection, transaction, values, cancellationToken)))
+        {
+            await InsertOutboxAsync(
+                connection,
+                transaction,
+                at,
+                "close",
+                GetDownlinkTargetId(values),
+                JsonSerializer.Serialize(new
+                {
+                    closed_at = GetString(values, "closed_at"),
+                    result = GetString(values, "result"),
+                }),
+                cancellationToken);
+        }
 
-            if (string.Equals(GetString(values, "status"), "已闭环", StringComparison.Ordinal)
-                && (createEmitted || await HasPhoneCounterpartAsync(connection, transaction, values, token)))
-            {
-                await InsertOutboxAsync(
-                    connection,
-                    transaction,
-                    at,
-                    "close",
-                    GetDownlinkTargetId(values),
-                    JsonSerializer.Serialize(new
-                    {
-                        closed_at = GetString(values, "closed_at"),
-                        result = GetString(values, "result"),
-                    }),
-                    token);
-            }
-
-            return await ReadItemAsync(connection, transaction, GetString(values, "id"), token);
-        }, cancellationToken);
+        return await ReadItemAsync(
+            connection,
+            transaction,
+            GetString(values, "id"),
+            cancellationToken);
     }
 
     public Task<SiteItem> PatchAsync(
@@ -571,6 +589,62 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         TimelineAppendRequest request,
         CancellationToken cancellationToken = default)
     {
+        ValidateTimelineAppend(itemId, request);
+
+        return ExecuteWriteAsync(
+            (connection, transaction, token) =>
+                AppendTimelineInTransactionAsync(connection, transaction, itemId, request, token),
+            cancellationToken);
+    }
+
+    internal async Task<TimelineEntry> AppendTimelineInTransactionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        TimelineAppendRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        ValidateTimelineAppend(itemId, request);
+
+        var existing = await ReadItemAsync(connection, transaction, itemId, cancellationToken);
+        EnsureMutable(existing);
+        var at = Now();
+        var values = ToValues(existing);
+        values["updated_at"] = at;
+        values["sync_rev"] = existing.SyncRev + 1;
+        await UpdateItemAsync(
+            connection,
+            transaction,
+            itemId,
+            values,
+            new[] { "updated_at", "sync_rev" },
+            cancellationToken);
+        var entry = await InsertTimelineAsync(
+            connection,
+            transaction,
+            itemId,
+            at,
+            request.Action,
+            request.Content,
+            cancellationToken);
+        await InsertEditLogAsync(
+            connection,
+            transaction,
+            at,
+            "timeline",
+            itemId,
+            request.Action,
+            "append",
+            "",
+            request.Content,
+            cancellationToken);
+        return entry;
+    }
+
+    private static void ValidateTimelineAppend(string itemId, TimelineAppendRequest request)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
         ArgumentNullException.ThrowIfNull(request);
         if (!TimelineAppendActions.Contains(request.Action))
@@ -582,43 +656,6 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         {
             throw new ArgumentException("时间线内容不能为空。", nameof(request));
         }
-
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
-        {
-            var existing = await ReadItemAsync(connection, transaction, itemId, token);
-            EnsureMutable(existing);
-            var at = Now();
-            var values = ToValues(existing);
-            values["updated_at"] = at;
-            values["sync_rev"] = existing.SyncRev + 1;
-            await UpdateItemAsync(
-                connection,
-                transaction,
-                itemId,
-                values,
-                new[] { "updated_at", "sync_rev" },
-                token);
-            var entry = await InsertTimelineAsync(
-                connection,
-                transaction,
-                itemId,
-                at,
-                request.Action,
-                request.Content,
-                token);
-            await InsertEditLogAsync(
-                connection,
-                transaction,
-                at,
-                "timeline",
-                itemId,
-                request.Action,
-                "append",
-                "",
-                request.Content,
-                token);
-            return entry;
-        }, cancellationToken);
     }
 
     public Task<PromotionResult> PromoteAsync(

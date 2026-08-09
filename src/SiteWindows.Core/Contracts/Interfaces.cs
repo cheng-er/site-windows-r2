@@ -117,6 +117,72 @@ public interface IMaintenanceService
 }
 
 /// <summary>
+/// Frozen in W4-B: computer-local recurrence CRUD and idempotent settlement capability.
+/// Recurrence definitions never enter the sync protocol; generated tasks use IItemWriter.
+/// </summary>
+public interface IRecurrenceService
+{
+    Task<IReadOnlyList<Recurrence>> GetAllAsync(CancellationToken cancellationToken = default);
+
+    Task<Recurrence?> GetByIdAsync(
+        string recurrenceId,
+        CancellationToken cancellationToken = default);
+
+    Task<Recurrence> CreateAsync(
+        RecurrenceDraft draft,
+        CancellationToken cancellationToken = default);
+
+    Task<Recurrence> UpdateAsync(
+        string recurrenceId,
+        RecurrenceUpdate update,
+        CancellationToken cancellationToken = default);
+
+    Task<Recurrence> SetEnabledAsync(
+        string recurrenceId,
+        bool enabled,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAsync(
+        string recurrenceId,
+        CancellationToken cancellationToken = default);
+
+    Task<RecurrenceSettlementResult> SettleAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Frozen in W4-B: OpenAI-compatible suggestions. Every method is advisory and must never write
+/// application data. When configuration is disabled or incomplete, rule fallback stays local.
+/// </summary>
+public interface IAiClient : IDisposable
+{
+    bool IsConfigured { get; }
+
+    Task<bool> TestAsync(CancellationToken cancellationToken = default);
+
+    Task<AiPrefillSuggestion> PrefillAsync(
+        string text,
+        CancellationToken cancellationToken = default);
+
+    Task<AiSniffSuggestion> SniffAsync(
+        string text,
+        CancellationToken cancellationToken = default);
+
+    Task<AiReviewSuggestion> ReviewAsync(
+        string statisticsSummary,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AiRecurrenceSuggestion>> SuggestRecurrenceAsync(
+        IReadOnlyList<RecentTaskSummary> recentTasks,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ObligationSuggestion>> ScanObligationsAsync(
+        IReadOnlyList<DailyTextInput> texts,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Transport abstraction used by synchronization. Implementations must never disclose credentials
 /// in exceptions, return values, or logs.
 /// </summary>
@@ -189,6 +255,13 @@ public interface ISiteWindowsCoreFactory
     IReminderService OpenReminderService(string databasePath);
 
     IMaintenanceService OpenMaintenanceService(string databasePath);
+
+    IRecurrenceService OpenRecurrenceService(string databasePath);
+
+    IAiClient CreateAiClientFromConfig(
+        string configPath,
+        IReadOnlyList<AiSiteDictionaryEntry>? siteDictionary = null,
+        HttpMessageHandler? httpMessageHandler = null);
 
     ISchemaMigrator CreateMigrator(string databasePath);
 
