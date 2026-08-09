@@ -6,16 +6,46 @@ using SiteWindows.App.Views.Dialogs;
 namespace SiteWindows.App.ViewModels;
 
 /// <summary>一天的分节：节头「8月8日·周五」，今天显「今天」（U3）。</summary>
-public sealed class DaySectionViewModel
+public sealed class DaySectionViewModel : ViewModelBase
 {
+    public required DateOnly Date { get; init; }
     public required string Header { get; init; }
     public required IReadOnlyList<ItemCardViewModel> Items { get; init; }
     public int Count => Items.Count;
     public string CountText => $"{Count} 条";
+
+    private string _dailyLogText = "";
+    public string DailyLogText
+    {
+        get => _dailyLogText;
+        set => Set(ref _dailyLogText, value);
+    }
+
+    private bool _hasDailyLog;
+    public bool HasDailyLog
+    {
+        get => _hasDailyLog;
+        set => Set(ref _hasDailyLog, value);
+    }
+
+    private bool _isDailyLogExpanded;
+    public bool IsDailyLogExpanded
+    {
+        get => _isDailyLogExpanded;
+        set => Set(ref _isDailyLogExpanded, value);
+    }
+
+    public bool IsDailyLogLoaded { get; set; }
+}
+
+public enum TimeStreamViewMode
+{
+    Calendar,
+    List,
 }
 
 /// <summary>
-/// 时间流页（U3）：按天分节倒序卡片流 + 筛选行（类型/类别/部位/标签/搜索）。
+/// 记录页（R1）：月历默认视图 + 列表第二视图。
 /// 数据经 Core 只读接口一次取全量，筛选在内存进行。
 /// 完成圈 / 升格按钮（F3）：分别弹闭环弹窗与升格弹窗，写路径经 IWriteHost。
 /// </summary>
@@ -32,7 +62,10 @@ public sealed class TimeStreamViewModel : ViewModelBase
     {
         _host = host;
         _openDossier = openDossier;
+        Calendar = new CalendarViewModel(_host.Query, _openDossier, OnDaySelected);
     }
+
+    public CalendarViewModel Calendar { get; }
 
     public ObservableCollection<DaySectionViewModel> Sections { get; } = [];
 
@@ -40,6 +73,32 @@ public sealed class TimeStreamViewModel : ViewModelBase
     public ObservableCollection<string> CategoryOptions { get; } = [All];
     public ObservableCollection<string> AreaOptions { get; } = [All];
     public ObservableCollection<string> TagOptions { get; } = [All];
+
+    private TimeStreamViewMode _viewMode = TimeStreamViewMode.Calendar;
+    public TimeStreamViewMode ViewMode
+    {
+        get => _viewMode;
+        set
+        {
+            if (Set(ref _viewMode, value))
+            {
+                Raise(nameof(IsCalendarMode));
+                Raise(nameof(IsListMode));
+            }
+        }
+    }
+
+    public bool IsCalendarMode
+    {
+        get => ViewMode == TimeStreamViewMode.Calendar;
+        set { if (value) ViewMode = TimeStreamViewMode.Calendar; }
+    }
+
+    public bool IsListMode
+    {
+        get => ViewMode == TimeStreamViewMode.List;
+        set { if (value) ViewMode = TimeStreamViewMode.List; }
+    }
 
     private string _typeFilter = All;
     public string TypeFilter
@@ -97,6 +156,12 @@ public sealed class TimeStreamViewModel : ViewModelBase
         private set => Set(ref _errorText, value);
     }
 
+    /// <summary>月历点击后要求列表滚动定位的目标日期。</summary>
+    public DateOnly? ScrollTargetDay { get; private set; }
+
+    /// <summary>通知 View 执行滚动定位。</summary>
+    public event Action? ScrollTargetRequested;
+
     private ICommand? _openCommand;
     public ICommand OpenCommand => _openCommand ??= new RelayCommand(p =>
     {
@@ -119,6 +184,30 @@ public sealed class TimeStreamViewModel : ViewModelBase
     public ICommand PromoteCommand => _promoteCommand ??= new RelayCommand(p =>
     {
         if (p is ItemCardViewModel card) PromoteDialog.Show(_host, card);
+    });
+
+    private ICommand? _toggleDailyLogCommand;
+    public ICommand ToggleDailyLogCommand => _toggleDailyLogCommand ??= new RelayCommand(async p =>
+    {
+        if (p is not DaySectionViewModel section) return;
+        if (!section.IsDailyLogLoaded)
+        {
+            try
+            {
+                var log = await _host.Query.GetByDateAsync(section.Date);
+                section.HasDailyLog = log is not null;
+                section.DailyLogText = log is null ? "当天无日报记录" : CalendarViewModel.RenderDailyLog(log);
+                section.IsDailyLogLoaded = true;
+            }
+            catch (Exception ex)
+            {
+                section.HasDailyLog = false;
+                section.DailyLogText = $"日报读取失败：{ex.Message}";
+                section.IsDailyLogLoaded = true;
+            }
+        }
+        if (section.HasDailyLog)
+            section.IsDailyLogExpanded = !section.IsDailyLogExpanded;
     });
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -186,6 +275,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
             .OrderByDescending(g => g.Key)
             .Select(g => new DaySectionViewModel
             {
+                Date = g.Key,
                 Header = Services.TimeText.SectionHeader(g.Key),
                 Items = g.ToList(),
             })
@@ -197,5 +287,28 @@ public sealed class TimeStreamViewModel : ViewModelBase
         var shown = sections.Sum(s => s.Count);
         SummaryText = shown == _all.Count ? $"共 {_all.Count} 条" : $"筛选出 {shown} / {_all.Count} 条";
         IsEmpty = shown == 0;
+    }
+
+    private void OnDaySelected(DateOnly day)
+    {
+        ViewMode = TimeStreamViewMode.List;
+        ApplyFilters();
+
+        var target = FindNearestDay(day);
+        if (target != day)
+            _host.ShowToast("该天无记录，已定位到最近一天");
+
+        ScrollTargetDay = target;
+        ScrollTargetRequested?.Invoke();
+    }
+
+    private DateOnly FindNearestDay(DateOnly day)
+    {
+        foreach (var section in Sections)
+        {
+            if (section.Date <= day)
+                return section.Date;
+        }
+        return Sections.FirstOrDefault()?.Date ?? day;
     }
 }

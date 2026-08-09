@@ -121,14 +121,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _navByKey = [];
         WorkNav = BuildGroup(null,
             ("workbench", "今日工作台", "IconHome"),
-            ("stream", "时间流", "IconClock"),
+            ("stream", "记录", "IconClock"),
             ("todo", "待办管理", "IconTodo"),
-            ("issues", "问题库", "IconIssue"),
-            ("calendar", "日历", "IconCalendar"));
+            ("issues", "问题库", "IconIssue"));
         ProjectNav = BuildGroup("工程",
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
-            ("recurrence", "周期规则", "IconRecurrence"),
             ("settings", "设置与同步", "IconSettings"));
 
         Dossier = new DossierViewModel();
@@ -136,7 +134,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _pages = new Dictionary<string, object>
         {
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
-            ["recurrence"] = new PlaceholderPageViewModel { Title = "周期规则", MilestoneNote = "数据库就绪后加载规则列表 / 新建表单 / AI 建议条" },
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
         };
 
@@ -154,9 +151,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         NewItemCommand = new RelayCommand(_ => OpenNewItem());
         SyncNowCommand = new RelayCommand(async _ => await SyncNowAsync());
         CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
-
-        Settings = new SettingsViewModel(this, _appSettings);
-        _pages["settings"] = Settings;
 
         _reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _reminderTimer.Tick += async (_, _) => await ScanRemindersAsync();
@@ -181,14 +175,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public ObservableCollection<NavItemViewModel> SystemNav { get; }
 
     public TimeStreamViewModel? Stream { get; private set; }
-    public CalendarViewModel? Calendar { get; private set; }
     public WorkbenchViewModel? Workbench { get; private set; }
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
     public ProgressViewModel? Progress { get; private set; }
-    public RecurrenceViewModel? Recurrence { get; private set; }
     public DossierViewModel Dossier { get; }
-    public SettingsViewModel Settings { get; }
+    public SettingsViewModel? Settings { get; private set; }
 
     public event Action? Initialized;
     public event Action<bool>? TrayAttentionChanged;
@@ -196,7 +188,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     public bool IsInitialized { get; private set; }
     public bool HasTrayAttention { get; private set; }
-    public bool ExitOnClose => Settings.ExitOnClose;
+    public bool ExitOnClose => Settings?.ExitOnClose ?? false;
 
     private object? _currentPage;
     public object? CurrentPage
@@ -401,7 +393,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             if (_isStopping) throw new OperationCanceledException("应用正在退出。", cancellationToken);
             ReloadAiClientCore();
-            refreshSurfaces = Recurrence is not null;
+            refreshSurfaces = true;
         }
         finally
         {
@@ -410,8 +402,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         if (refreshSurfaces)
             _ = RefreshAiSurfacesAsync(
                 CancellationToken.None,
-                waitForTurn: true,
-                resetRecurrence: true);
+                waitForTurn: true);
     }
 
     public async Task<bool> TestAiAsync(CancellationToken cancellationToken = default) =>
@@ -437,10 +428,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await LoadCountsAsync(CancellationToken.None);
             if (Workbench is not null) await Workbench.LoadAsync(CancellationToken.None, includeSuggestions: false);
             if (Stream is not null) await Stream.LoadAsync(CancellationToken.None);
-            if (Calendar is not null) await Calendar.ReloadAsync();
             if (Issues is not null) await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
             if (Progress is not null) await Progress.LoadAsync(CancellationToken.None);
-            if (Recurrence is not null) await Recurrence.LoadAsync(CancellationToken.None, includeSuggestion: false);
             if (includeTodo && Todo is not null) await Todo.LoadAsync(CancellationToken.None);
             if (IsDrawerOpen && Dossier.HasItem) await Dossier.ReloadAsync(_query);
             _ = RefreshAiSurfacesAsync(CancellationToken.None);
@@ -466,12 +455,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             PlaceholderPageViewModel p => p.Title,
             WorkbenchViewModel => "今日工作台",
-            TimeStreamViewModel => "时间流",
+            TimeStreamViewModel => "记录",
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
-            CalendarViewModel => "日历",
             ProgressViewModel => "工程进度",
-            RecurrenceViewModel => "周期规则",
             SettingsViewModel => "设置与同步",
             _ => "",
         };
@@ -565,35 +552,30 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             Dossier.Host = this;
 
             Stream = new TimeStreamViewModel(this, OpenDossier);
-            Calendar = new CalendarViewModel(_query, OpenDossier);
             Workbench = new WorkbenchViewModel(this, OpenDossier);
             Todo = new TodoViewModel(this, OpenDossier);
             Issues = new IssuesViewModel(this, OpenDossier);
             Progress = new ProgressViewModel(_query, OpenDossier);
-            Recurrence = new RecurrenceViewModel(this, _recurrenceService);
             _pages["stream"] = Stream;
-            _pages["calendar"] = Calendar;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
-            _pages["recurrence"] = Recurrence;
+            Settings = new SettingsViewModel(this, _appSettings, _recurrenceService);
+            _pages["settings"] = Settings;
             Raise(nameof(Stream));
-            Raise(nameof(Calendar));
             Raise(nameof(Workbench));
             Raise(nameof(Todo));
             Raise(nameof(Issues));
             Raise(nameof(Progress));
-            Raise(nameof(Recurrence));
+            Raise(nameof(Settings));
 
             await LoadCountsAsync(cancellationToken);
             await Stream.LoadAsync(cancellationToken);
-            await Calendar.InitializeAsync(cancellationToken);
             await Workbench.LoadAsync(cancellationToken, includeSuggestions: false);
             await Todo.LoadAsync(cancellationToken);
             await Issues.LoadAsync(cancellationToken, includeAiReview: false);
             await Progress.LoadAsync(cancellationToken);
-            await Recurrence.LoadAsync(cancellationToken, includeSuggestion: false);
 
             await EnsureDailyOperationsAsync(cancellationToken);
             if (!_isStopping)
@@ -659,8 +641,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     private async Task RefreshAiSurfacesAsync(
         CancellationToken cancellationToken,
-        bool waitForTurn = false,
-        bool resetRecurrence = false)
+        bool waitForTurn = false)
     {
         if (_isStopping) return;
         if (waitForTurn)
@@ -670,11 +651,9 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         try
         {
             if (_isStopping) return;
-            if (resetRecurrence) Recurrence?.ResetSuggestion();
             var tasks = new List<Task>();
             if (Workbench is not null) tasks.Add(Workbench.LoadPrefillSuggestionsAsync(cancellationToken));
             if (Issues is not null) tasks.Add(Issues.RefreshAiReviewAsync(cancellationToken));
-            if (Recurrence is not null) tasks.Add(Recurrence.LoadSuggestionIfNeededAsync(cancellationToken));
             await Task.WhenAll(tasks);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isStopping)
@@ -752,7 +731,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             reason,
             "");
         ApplySyncSnapshot(snapshot);
-        Settings.ApplySyncUnavailable(reason);
+        Settings?.ApplySyncUnavailable(reason);
     }
 
     private void OnSyncStatusChanged(SyncStatusSnapshot snapshot)
@@ -777,7 +756,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     private void ApplySyncSnapshot(SyncStatusSnapshot snapshot)
     {
-        Settings.ApplySyncStatus(snapshot);
+        Settings?.ApplySyncStatus(snapshot);
         CanSyncNow = !snapshot.IsSyncing;
         SyncButtonText = snapshot.IsSyncing ? "同步中…" : "立即同步";
         SyncStatusText = snapshot.StateText;
@@ -1033,11 +1012,11 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
             var result = await _maintenance.BackupAsync(cancellationToken);
             _lastBackupDay = DateOnly.FromDateTime(result.BackupAt.DateTime);
-            Settings.ApplyBackupResult(result);
+            Settings?.ApplyBackupResult(result);
         }
         catch (Exception ex)
         {
-            Settings.ApplyBackupFailure(ex.Message);
+            Settings?.ApplyBackupFailure(ex.Message);
         }
         finally
         {
@@ -1062,8 +1041,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 ShowToast($"已生成周期任务：{FirstLine(item.Text)}");
             if (result.GeneratedCount > 0)
                 await RefreshCoreAsync(includeTodo: true);
-            else if (Recurrence is not null)
-                await Recurrence.LoadAsync(cancellationToken, includeSuggestion: false);
         }
         catch (Exception ex)
         {

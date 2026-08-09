@@ -14,7 +14,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly AppSettingsService _settings;
     private readonly AiConfigService _aiConfig;
 
-    public SettingsViewModel(MainViewModel host, AppSettingsService settings)
+    public SettingsViewModel(MainViewModel host, AppSettingsService settings, SiteWindows.Core.Contracts.IRecurrenceService recurrenceService)
     {
         _host = host;
         _settings = settings;
@@ -24,8 +24,16 @@ public sealed class SettingsViewModel : ViewModelBase
         SyncConfigurationText = DescribeSyncConfiguration();
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
+        Recurrence = new RecurrenceViewModel(host, recurrenceService);
+        Recurrence.FormClosed += () =>
+        {
+            // 弹窗关闭后若 Settings 页已加载，刷新规则列表
+            _ = Recurrence.LoadAsync(System.Threading.CancellationToken.None, includeSuggestion: false);
+        };
         LoadAiConfiguration();
     }
+
+    public RecurrenceViewModel Recurrence { get; }
 
     private string _syncStateText = "同步未启动";
     public string SyncStateText { get => _syncStateText; private set => Set(ref _syncStateText, value); }

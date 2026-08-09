@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
-using SiteWindows.App.ViewModels.Dialogs;
 using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -24,9 +23,8 @@ public sealed class TimelineDaySectionViewModel
 }
 
 /// <summary>
-/// 右侧卷宗抽屉（U3）：原文 + 照片 + 按天分节时间线。
-/// F3：未闭环事项带补全面板（PatchAsync，与「确认入账」弹窗共用 CompletionPanelViewModel）；
-/// 「补充说明」输入框（AppendTimelineAsync append_text），写后时间线即时追加显示。
+/// 右侧卷宗抽屉（R1）：只读化，宽 480。
+/// 编辑走居中弹窗（复用确认入账弹窗形态），下一步清单仍可勾选（操作非编辑）。
 /// </summary>
 public sealed class DossierViewModel : ViewModelBase
 {
@@ -45,10 +43,11 @@ public sealed class DossierViewModel : ViewModelBase
                 Raise(nameof(TitleText));
                 Raise(nameof(HasLinkedNode));
                 Raise(nameof(HasPhotos));
-                Raise(nameof(CanAppendSection));
                 Raise(nameof(HasChecklist));
                 Raise(nameof(CanToggleChecklist));
+                Raise(nameof(CanClose));
                 Raise(nameof(CanTerminate));
+                Raise(nameof(IncompleteStepText));
             }
         }
     }
@@ -66,62 +65,40 @@ public sealed class DossierViewModel : ViewModelBase
 
     public bool HasLinkedNode => !string.IsNullOrWhiteSpace(Item?.LinkedNode);
     public bool HasPhotos => Item?.HasPhotos is true;
-    /// <summary>补充说明输入框：已归档（升格）随手记只读，不显示。</summary>
-    public bool CanAppendSection => Item is not null && Item.Model.Archived == 0;
 
     // ══ CR-009 分条清单（卷宗内完整展示、可逐条勾选） ══
     public ObservableCollection<ChecklistStepViewModel> ChecklistSteps { get; } = [];
     public bool HasChecklist => ChecklistSteps.Count > 0;
     public bool CanToggleChecklist => Host is not null && Item is { IsClosable: true, IsClosed: false };
+    public bool CanClose => Host is not null && Item is { IsClosable: true, IsClosed: false };
     public bool CanTerminate => Host is not null && Item is { IsClosable: true, IsClosed: false };
+    public string IncompleteStepText => Item is { IncompleteNextStepCount: > 0 } c
+        ? $"还有 {c.IncompleteNextStepCount} 条未完成"
+        : "";
+
+    private ICommand? _closeCommand;
+    public ICommand CloseCommand => _closeCommand ??= new RelayCommand(_ =>
+    {
+        if (Host is null || Item is null) return;
+        CloseItemDialog.Show(Host, Item, CloseMode.Normal);
+    });
 
     private ICommand? _terminateCommand;
-    public ICommand TerminateCommand => _terminateCommand ??= new RelayCommand(_ => Terminate());
-
-    // ══ 补全面板（F3；未闭环 issue/task 显示） ══
-    private CompletionPanelViewModel? _completion;
-    public CompletionPanelViewModel? Completion
+    public ICommand TerminateCommand => _terminateCommand ??= new RelayCommand(_ =>
     {
-        get => _completion;
-        private set
-        {
-            if (Set(ref _completion, value)) Raise(nameof(HasCompletion));
-        }
-    }
+        if (Host is null || Item is null || !CanTerminate) return;
+        CloseItemDialog.Show(Host, Item, CloseMode.Terminate);
+    });
 
-    public bool HasCompletion => Completion is not null;
-
-    private bool _isCompletionExpanded;
-    public bool IsCompletionExpanded
+    private ICommand? _editCommand;
+    public ICommand EditCommand => _editCommand ??= new RelayCommand(_ =>
     {
-        get => _isCompletionExpanded;
-        set
-        {
-            if (Set(ref _isCompletionExpanded, value)) Raise(nameof(CompletionToggleText));
-        }
-    }
+        if (Host is null || Item is null) return;
+        CompleteItemDialog.ShowEdit(Host, Item);
+    });
 
-    private ICommand? _toggleCompletionCommand;
-    public ICommand ToggleCompletionCommand => _toggleCompletionCommand ??= new RelayCommand(_ =>
-        IsCompletionExpanded = !IsCompletionExpanded);
-
-    public string CompletionToggleText => IsCompletionExpanded ? "收起" : "展开";
-
-    // ══ 补充说明（F3，AppendTimelineAsync append_text） ══
-    private string _appendText = "";
-    public string AppendText
-    {
-        get => _appendText;
-        set
-        {
-            if (Set(ref _appendText, value)) Raise(nameof(CanAppend));
-        }
-    }
-
-    public bool CanAppend => !string.IsNullOrWhiteSpace(AppendText);
-
-    private ICommand? _appendCommand;
-    public ICommand AppendCommand => _appendCommand ??= new RelayCommand(async _ => await AppendAsync());
+    // ══ 信息区（只读 kv） ══
+    public ObservableCollection<KvRowViewModel> InfoRows { get; } = [];
 
     public ObservableCollection<TimelineDaySectionViewModel> TimelineSections { get; } = [];
 
@@ -143,14 +120,8 @@ public sealed class DossierViewModel : ViewModelBase
     {
         Item = card;
         ErrorText = "";
-        AppendText = "";
         BuildChecklist(card);
-        // 补全面板：未闭环的 issue/task 显示；待补全的默认展开
-        Completion = Host is not null && card.IsClosable && !card.IsClosed
-            ? new CompletionPanelViewModel(Host, card)
-            : null;
-        IsCompletionExpanded = card.NeedsCompletion;
-        Raise(nameof(CompletionToggleText));
+        BuildInfoRows(card);
         await ReloadTimelineAsync(query, card.Id, cancellationToken);
     }
 
@@ -175,26 +146,6 @@ public sealed class DossierViewModel : ViewModelBase
         await LoadAsync(query, new ItemCardViewModel(fresh));
     }
 
-    /// <summary>补充说明追加（F3）：AppendTimelineAsync append_text，写后时间线即时刷新。</summary>
-    public async Task AppendAsync()
-    {
-        if (Host is null || Item is null || string.IsNullOrWhiteSpace(AppendText)) return;
-        ErrorText = "";
-        try
-        {
-            await Host.Writer.AppendTimelineAsync(
-                Item.Id, new TimelineAppendRequest("append_text", AppendText.Trim()));
-            AppendText = "";
-            Host.ShowToast("已追加补充说明");
-            await ReloadTimelineAsync(Host.Query, Item.Id);
-            await Host.RefreshOthersAsync();
-        }
-        catch (Exception ex)
-        {
-            ErrorText = ex.Message; // Core 错误文案原样透出
-        }
-    }
-
     private void BuildChecklist(ItemCardViewModel card)
     {
         ChecklistSteps.Clear();
@@ -202,6 +153,32 @@ public sealed class DossierViewModel : ViewModelBase
             ChecklistSteps.Add(new ChecklistStepViewModel(index, step, ToggleChecklistStepAsync));
         Raise(nameof(HasChecklist));
         Raise(nameof(CanToggleChecklist));
+    }
+
+    private void BuildInfoRows(ItemCardViewModel card)
+    {
+        InfoRows.Clear();
+        void Add(string key, string? value)
+        {
+            InfoRows.Add(new KvRowViewModel
+            {
+                Key = key,
+                Value = string.IsNullOrWhiteSpace(value) ? "—" : value,
+            });
+        }
+        Add("分类", card.Model.Category);
+        Add("部位", card.Model.SiteArea);
+        Add("严重度", card.Model.Severity);
+        Add("截止", FormatDate(card.Model.DueAt));
+        Add("提醒", FormatDate(card.Model.RemindAt));
+        Add("关联节点", card.Model.LinkedNode);
+    }
+
+    private static string FormatDate(string? iso)
+    {
+        if (string.IsNullOrWhiteSpace(iso)) return "";
+        var dto = Services.TimeText.Parse(iso);
+        return dto is null ? "" : $"{dto.Value.Month}-{dto.Value.Day} {dto.Value:HH:mm}";
     }
 
     private async Task ToggleChecklistStepAsync(ChecklistStepViewModel step)
@@ -225,12 +202,6 @@ public sealed class DossierViewModel : ViewModelBase
             ErrorText = ex.Message; // Core 拒绝文案原样透出
             step.RestoreVisual();
         }
-    }
-
-    private void Terminate()
-    {
-        if (Host is null || Item is null || !CanTerminate) return;
-        CloseItemDialog.Show(Host, Item, CloseMode.Terminate);
     }
 
     private async Task ReloadTimelineAsync(

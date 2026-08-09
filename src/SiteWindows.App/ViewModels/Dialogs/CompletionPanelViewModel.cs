@@ -22,11 +22,13 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         IWriteHost host,
         ItemCardViewModel card,
         Action<bool>? dismiss = null,
-        AiPrefillSuggestion? suggestion = null)
+        AiPrefillSuggestion? suggestion = null,
+        string title = "确认入账（待补全）")
     {
         _host = host;
         _card = card;
         _dismiss = dismiss;
+        Title = title;
         var model = card.Model;
 
         IsIssue = card.IsIssue;
@@ -68,6 +70,9 @@ public sealed class CompletionPanelViewModel : ViewModelBase
 
     public bool IsIssue { get; }
     public bool IsTask { get; }
+
+    /// <summary>弹窗标题。</summary>
+    public string Title { get; }
 
     /// <summary>弹窗副标题用：事项首行（抽屉忽略此属性）。</summary>
     public string Subtitle { get; }

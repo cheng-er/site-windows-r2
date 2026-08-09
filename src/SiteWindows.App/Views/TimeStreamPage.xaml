@@ -6,17 +6,52 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:svc="clr-namespace:SiteWindows.App.Services"
              mc:Ignorable="d">
+    <UserControl.Resources>
+        <Style x:Key="SegRadio" TargetType="RadioButton">
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PanelBrush}"/>
+                                <Setter TargetName="Bd" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#101214" Opacity="0.08" BlurRadius="4" ShadowDepth="1" Direction="270"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 筛选记录：字段名独立成行，避免五个无标签控件连续出现 -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,22">
-            <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
-                <TextBlock Style="{StaticResource SectionHeader}" Text="筛选记录"/>
+        <!-- 顶栏：页名 + 视图切换 -->
+        <Grid Grid.Row="0" Margin="2,0,0,16">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource SectionHeader}" Text="记录"/>
                 <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
                         Background="{StaticResource TrackBrush}" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource MetaText}"
@@ -24,6 +59,48 @@
                                Typography.NumeralAlignment="Tabular"/>
                 </Border>
             </StackPanel>
+            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Background="{StaticResource SideBrush}" CornerRadius="9" Padding="3">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Content="月历" Style="{StaticResource SegRadio}"
+                                 IsChecked="{Binding IsCalendarMode, Mode=TwoWay}"/>
+                    <RadioButton Content="列表" Style="{StaticResource SegRadio}"
+                                 IsChecked="{Binding IsListMode, Mode=TwoWay}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 月历顶栏 -->
+        <Grid Grid.Row="1" Margin="0,0,0,16"
+              Visibility="{Binding IsCalendarMode, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Calendar.MonthTitle}" FontSize="22" LineHeight="26"
+                           FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="按日期查看记录、闭环与提醒" Margin="0,5,0,0"
+                           FontSize="{StaticResource FontCaption}"
+                           Foreground="{StaticResource Ink3Brush}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Top">
+                <Button Style="{StaticResource BtnIcon}" Width="36" Height="36"
+                        Command="{Binding Calendar.PrevMonthCommand}">
+                    <Path Data="{StaticResource IconChevronLeft}" Width="13" Height="13"
+                          Stretch="Uniform" Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                </Button>
+                <Button Style="{StaticResource BtnSmall}" Content="回到今天"
+                        Height="36" Margin="4,0" VerticalAlignment="Center"
+                        Command="{Binding Calendar.TodayCommand}"/>
+                <Button Style="{StaticResource BtnIcon}" Width="36" Height="36"
+                        Command="{Binding Calendar.NextMonthCommand}">
+                    <Path Data="{StaticResource IconChevronRight}" Width="13" Height="13"
+                          Stretch="Uniform" Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- 筛选行：只在列表视图显示 -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,22"
+                    Visibility="{Binding IsListMode, Converter={StaticResource BoolToVisibility}}">
             <Border Style="{StaticResource CardPanel}" Padding="14,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -64,17 +141,141 @@
         </StackPanel>
 
         <!-- 读取失败横幅 -->
-        <Border Grid.Row="1" Background="{StaticResource CritBgBrush}" CornerRadius="8"
+        <Border Grid.Row="2" Background="{StaticResource CritBgBrush}" CornerRadius="8"
                 BorderBrush="#21C0392F" BorderThickness="1" Padding="14,10" Margin="0,0,0,16"
                 Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
             <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
                        FontSize="{StaticResource FontSmall}"/>
         </Border>
 
-        <!-- 按天分节倒序卡片流 -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <!-- 月历视图 -->
+        <Grid Grid.Row="3" Visibility="{Binding IsCalendarMode, Converter={StaticResource BoolToVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 星期头（周一起） -->
+            <Grid Grid.Row="0" Margin="0,0,0,9" Height="28">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="周一" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="周二" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="周三" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="周四" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="周五" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="周六" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="6" Text="周日" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
+            </Grid>
+
+            <!-- 日期格 6×7 -->
+            <Border Grid.Row="1" Style="{StaticResource CardPanel}"
+                    CornerRadius="12" ClipToBounds="True">
+                <ItemsControl ItemsSource="{Binding Calendar.Cells}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="7"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding SelectCommand}" CommandParameter="{Binding}"
+                                    IsEnabled="{Binding IsInMonth}" Cursor="Hand"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="CellBackground" Background="{StaticResource PanelBrush}"
+                                                BorderBrush="{StaticResource Hair2Brush}"
+                                                BorderThickness="0,0,1,1" MinHeight="96">
+                                            <Border x:Name="SelectionOutline" Margin="5" Padding="6,5"
+                                                    CornerRadius="8" BorderThickness="1"
+                                                    BorderBrush="Transparent" Background="Transparent">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid>
+                                                        <Border x:Name="DayBadge" Width="28" Height="28"
+                                                                CornerRadius="14" HorizontalAlignment="Left"
+                                                                Background="Transparent" BorderBrush="Transparent"
+                                                                BorderThickness="1">
+                                                            <TextBlock x:Name="DayNum" Text="{Binding DayNumberText}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{StaticResource Ink4Brush}"/>
+                                                        </Border>
+                                                        <TextBlock x:Name="TodayLabel" Text="今天"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                   FontSize="{StaticResource FontTiny}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource AccentBrush}"
+                                                                   Visibility="Collapsed"/>
+                                                    </Grid>
+                                                    <Border x:Name="MarkChip" Grid.Row="2"
+                                                            Background="{StaticResource SideBrush}"
+                                                            CornerRadius="5" Padding="8,4"
+                                                            Visibility="{Binding MarksText, Converter={StaticResource EmptyToCollapsed}}">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="10"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Ellipse x:Name="MarkDot" Width="5" Height="5"
+                                                                     Fill="{StaticResource Ink3Brush}"
+                                                                     VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding MarksText}"
+                                                                       FontSize="{StaticResource FontTiny}"
+                                                                       Foreground="{StaticResource Ink2Brush}"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="CellBackground" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsInMonth}" Value="True">
+                                                <Setter TargetName="DayNum" Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                <Setter TargetName="DayBadge" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayNum" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayNum" Property="FontWeight" Value="SemiBold"/>
+                                                <Setter TargetName="TodayLabel" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="CellBackground" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                <Setter TargetName="SelectionOutline" Property="BorderBrush" Value="#665E6AD2"/>
+                                                <Setter TargetName="DayBadge" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayBadge" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayNum" Property="Foreground" Value="White"/>
+                                                <Setter TargetName="DayNum" Property="FontWeight" Value="SemiBold"/>
+                                                <Setter TargetName="MarkChip" Property="Background" Value="{StaticResource PanelBrush}"/>
+                                                <Setter TargetName="MarkDot" Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </Grid>
+
+        <!-- 列表视图 -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsListMode, Converter={StaticResource BoolToVisibility}}">
             <Grid>
-                <ItemsControl ItemsSource="{Binding Sections}">
+                <ItemsControl x:Name="SectionsList" ItemsSource="{Binding Sections}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,0,0,22">
@@ -89,8 +290,29 @@
                                                        Text="{Binding CountText}"
                                                        Typography.NumeralAlignment="Tabular"/>
                                         </Border>
+                                        <Button Style="{StaticResource BtnSmall}" Content="📄 当天日报"
+                                                Margin="10,0,0,0" VerticalAlignment="Center"
+                                                Command="{Binding DataContext.ToggleDailyLogCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Visibility>
+                                                <Binding Path="HasDailyLog">
+                                                    <Binding.Converter>
+                                                        <BooleanToVisibilityConverter/>
+                                                    </Binding.Converter>
+                                                </Binding>
+                                            </Button.Visibility>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
+
+                                <!-- 当天日报原文 -->
+                                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="8" Padding="12,11" Margin="0,0,0,12"
+                                        Visibility="{Binding IsDailyLogExpanded, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
+                                               FontSize="{StaticResource FontSmall}" LineHeight="20"
+                                               MaxWidth="{StaticResource TextMaxWidth}" HorizontalAlignment="Left"/>
+                                </Border>
+
                                 <!-- 当日卡片列表 -->
                                 <Border Style="{StaticResource CardPanel}">
                                     <ItemsControl ItemsSource="{Binding Items}">
@@ -176,7 +398,7 @@
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                                             <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding NextActionIsWarning}" Value="True">
+                                                                                <DataTrigger Binding="{Binding NextActionIsWarning}" Value="True">
                                                                                     <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>

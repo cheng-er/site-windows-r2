@@ -23,14 +23,8 @@
         <DataTemplate DataType="{x:Type vm:IssuesViewModel}">
             <views:IssuesPage/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
-            <views:CalendarPage/>
-        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ProgressViewModel}">
             <views:ProgressPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:RecurrenceViewModel}">
-            <views:RecurrencePage/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsPage/>
@@ -206,7 +200,7 @@
                 <!-- 抽屉遮罩 + 面板 -->
                 <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">
                     <Border Background="#38000000" MouseLeftButtonDown="OnDrawerMaskClick"/>
-                    <Border HorizontalAlignment="Right" Width="420" Background="{StaticResource PanelBrush}"
+                    <Border HorizontalAlignment="Right" Width="480" Background="{StaticResource PanelBrush}"
                             BorderBrush="{StaticResource HairBrush}" BorderThickness="1,0,0,0"
                             Effect="{StaticResource CardShadow}">
                         <views:DossierDrawer DataContext="{Binding Dossier}"/>

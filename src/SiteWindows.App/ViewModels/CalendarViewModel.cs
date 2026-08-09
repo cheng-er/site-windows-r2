@@ -52,15 +52,17 @@ public sealed class CalendarViewModel : ViewModelBase
 {
     private readonly IQueryService _query;
     private readonly Action<ItemCardViewModel> _openDossier;
+    private readonly Action<DateOnly>? _onDaySelected;
     private readonly Dictionary<DateOnly, CalendarDay> _dayCache = [];
     private DateOnly _month;
     private DateOnly _selectedDay;
     private bool _initialized;
 
-    public CalendarViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    public CalendarViewModel(IQueryService query, Action<ItemCardViewModel> openDossier, Action<DateOnly>? onDaySelected = null)
     {
         _query = query;
         _openDossier = openDossier;
+        _onDaySelected = onDaySelected;
     }
 
     public ObservableCollection<CalendarCellViewModel> Cells { get; } = [];
@@ -117,9 +119,9 @@ public sealed class CalendarViewModel : ViewModelBase
     public ICommand TodayCommand => new RelayCommand(async _ => await GoTodayAsync());
 
     private ICommand? _selectDayCommand;
-    public ICommand SelectDayCommand => _selectDayCommand ??= new RelayCommand(async p =>
+    public ICommand SelectDayCommand => _selectDayCommand ??= new RelayCommand(p =>
     {
-        if (p is CalendarCellViewModel cell) await SelectDayAsync(cell.Day);
+        if (p is CalendarCellViewModel cell) SelectDayAsync(cell.Day);
     });
 
     private ICommand? _openEntryCommand;
@@ -211,55 +213,19 @@ public sealed class CalendarViewModel : ViewModelBase
         return data;
     }
 
-    private async Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default)
+    private Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default)
     {
         _selectedDay = day;
         foreach (var cell in Cells) cell.IsSelected = cell.Day == day;
         SelectedDayTitle = Services.TimeText.DayTitle(day) +
                            (day == DateOnly.FromDateTime(DateTime.Today) ? " · 今天" : "");
         HasSelection = true;
-
-        CalendarDay data;
-        try
-        {
-            data = await GetDayAsync(day, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            ErrorText = $"当日数据读取失败：{ex.Message}";
-            return;
-        }
-
-        Refill(CreatedItems, data.Created.Items, c => $"{c.TypeLabel} · {Services.TimeText.HourMinute(c.Model.CreatedAt)}");
-        Refill(ClosedItems, data.Closed.Items, c => $"闭环 {Services.TimeText.HourMinute(c.Model.ClosedAt)}", includeResult: true);
-
-        DueRemindItems.Clear();
-        foreach (var entry in data.Due.Items.Select(item =>
-                     MakeEntry(new ItemCardViewModel(item), c => DueText(c))))
-            DueRemindItems.Add(entry);
-        foreach (var entry in data.Remind.Items.Select(item =>
-                     MakeEntry(new ItemCardViewModel(item), c => RemindTextOf(c))))
-            DueRemindItems.Add(entry);
-
-        Raise(nameof(HasCreated)); Raise(nameof(HasClosed)); Raise(nameof(HasDueRemind));
-        Raise(nameof(CreatedCountText)); Raise(nameof(ClosedCountText)); Raise(nameof(DueRemindCountText));
-
-        // ④ 当天日报原文（IDailyLogStore，B1）：无记录显中性文案，解析失败降级显示原文
-        try
-        {
-            var log = await _query.GetByDateAsync(day, cancellationToken);
-            HasDailyLog = log is not null;
-            DailyLogText = log is null ? "当天无日报记录" : RenderDailyLog(log);
-        }
-        catch (Exception ex)
-        {
-            HasDailyLog = false;
-            DailyLogText = $"日报读取失败：{ex.Message}";
-        }
+        _onDaySelected?.Invoke(day);
+        return Task.CompletedTask;
     }
 
     /// <summary>日报渲染：front 的平铺键值逐行（跳过 date）+ 各节「## 节名」与 raw 正文。</summary>
-    private static string RenderDailyLog(DailyLog log)
+    public static string RenderDailyLog(DailyLog log)
     {
         try
         {

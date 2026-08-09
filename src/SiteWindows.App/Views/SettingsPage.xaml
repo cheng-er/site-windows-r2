@@ -107,6 +107,110 @@
                 </StackPanel>
             </Border>
 
+            <!-- R1：周期规则并入设置页 -->
+            <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="周期规则" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                            <TextBlock Text="规则在本机保存；到期结算后生成普通任务并进入同步链。"
+                                       Margin="0,5,0,0" Foreground="{StaticResource Ink3Brush}"/>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource BtnPrimary}"
+                                Content="＋ 新建规则" Command="{Binding Recurrence.NewCommand}" MinWidth="104"/>
+                    </Grid>
+
+                    <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16"
+                            Visibility="{Binding Recurrence.HasSuggestion, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Recurrence.SuggestionSourceLabel}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Recurrence.SuggestionText}" Margin="12,0,0,0" Foreground="{StaticResource Ink2Brush}"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="700"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Style="{StaticResource BtnSmall}" Content="忽略" MinHeight="40"
+                                        Command="{Binding Recurrence.IgnoreSuggestionCommand}"/>
+                                <Button Style="{StaticResource Btn}" Content="采纳并预填" Margin="8,0,0,0"
+                                        Command="{Binding Recurrence.AcceptSuggestionCommand}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource CardPanel}">
+                        <StackPanel>
+                            <Grid Background="{StaticResource SideBrush}" Height="42">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="1.25*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="1.3*"/>
+                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="116"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Margin="16,0,8,0" Text="名称" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="节奏" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="提前量" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="下次生成日" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="4" Text="启停" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="5" Text="操作" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Recurrence.Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid MinHeight="58">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="1.25*"/>
+                                                <ColumnDefinition Width="0.9*"/>
+                                                <ColumnDefinition Width="1.3*"/>
+                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="116"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Margin="16,0,8,0" Text="{Binding Name}" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding RhythmText}" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource Ink2Brush}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding LeadText}" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource Ink2Brush}"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding NextDueText}" VerticalAlignment="Center"
+                                                       FontFamily="Consolas, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular"/>
+                                            <CheckBox Grid.Column="4" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                                      Content="{Binding EnabledText}" Command="{Binding ToggleCommand}"
+                                                      VerticalAlignment="Center" MinHeight="40" VerticalContentAlignment="Center"/>
+                                            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource BtnSmall}" Content="编辑" MinHeight="40" Command="{Binding EditCommand}"/>
+                                                <Button Style="{StaticResource BtnSmall}" Content="删除" MinHeight="40"
+                                                        Foreground="{StaticResource CritBrush}" Command="{Binding DeleteCommand}"/>
+                                            </StackPanel>
+                                            <Border VerticalAlignment="Bottom" Grid.ColumnSpan="6" BorderBrush="{StaticResource Hair2Brush}"
+                                                    BorderThickness="0,0,0,1"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="尚无周期规则" Margin="16,24" Foreground="{StaticResource Ink3Brush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Recurrence.Rows.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="系统" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>

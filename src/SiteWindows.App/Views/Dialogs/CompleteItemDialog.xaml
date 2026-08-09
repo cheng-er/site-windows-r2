@@ -8,7 +8,7 @@
         <StackPanel Margin="24,20">
             <!-- 标题 + 关闭 -->
             <Grid>
-                <TextBlock Text="确认入账（待补全）" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"
+                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"

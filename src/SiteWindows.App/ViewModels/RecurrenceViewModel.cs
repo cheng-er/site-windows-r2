@@ -89,6 +89,9 @@ public sealed class RecurrenceViewModel : ViewModelBase
     public ICommand AcceptSuggestionCommand { get; }
     public ICommand IgnoreSuggestionCommand { get; }
 
+    /// <summary>表单关闭（保存成功或取消）后触发；宿主可据此刷新列表。</summary>
+    public event Action? FormClosed;
+
     private bool _isFormVisible;
     public bool IsFormVisible { get => _isFormVisible; private set => Set(ref _isFormVisible, value); }
 
@@ -314,6 +317,7 @@ public sealed class RecurrenceViewModel : ViewModelBase
                 _host.ShowToast("周期规则已更新");
             }
             IsFormVisible = false;
+            FormClosed?.Invoke();
             await LoadAsync(CancellationToken.None, includeSuggestion: false);
         }
         catch (Exception ex)
