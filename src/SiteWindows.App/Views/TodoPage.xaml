@@ -56,8 +56,8 @@
 
         <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <!-- 列头：勾选｜完成圈｜标题+下一步｜状态｜提醒｜截止｜优先级｜操作 -->
-                <Grid Margin="2,0,0,8">
+                <!-- 列头：勾选｜完成圈｜标题+下一步｜状态｜提醒｜截止｜优先级｜操作（左距对齐行内 Padding 14+2） -->
+                <Grid Margin="16,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="32"/>
                         <ColumnDefinition Width="26"/>

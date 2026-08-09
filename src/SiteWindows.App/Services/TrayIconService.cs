@@ -202,12 +202,14 @@ public sealed class TrayIconService : IDisposable
         using var graphics = Graphics.FromImage(bitmap);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.Clear(Color.Transparent);
+        // 与应用图标同款：C2 品牌标（ink 圆角方块 + 白「工」几何笔画，小尺寸不糊）
         using var body = new SolidBrush(Color.FromArgb(25, 26, 27));
-        using var textBrush = new SolidBrush(Color.White);
-        graphics.FillEllipse(body, 2, 2, 28, 28);
-        using var font = new Font("Microsoft YaHei UI", 14, FontStyle.Bold, GraphicsUnit.Pixel);
-        var size = graphics.MeasureString("工", font);
-        graphics.DrawString("工", font, textBrush, 16 - size.Width / 2, 15 - size.Height / 2);
+        using var stroke = new SolidBrush(Color.White);
+        using var pen = new Pen(stroke, 3.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        FillRoundRect(graphics, body, 1, 1, 30, 30, 8);
+        graphics.DrawLine(pen, 8.5f, 9.5f, 23.5f, 9.5f);   // 上横
+        graphics.DrawLine(pen, 16f, 9.5f, 16f, 22.5f);     // 中竖
+        graphics.DrawLine(pen, 8.5f, 22.5f, 23.5f, 22.5f); // 下横
         if (attention)
         {
             using var red = new SolidBrush(Color.FromArgb(192, 57, 47));
@@ -226,6 +228,18 @@ public sealed class TrayIconService : IDisposable
         {
             DestroyIcon(handle);
         }
+    }
+
+    private static void FillRoundRect(Graphics g, Brush brush, float x, float y, float w, float h, float r)
+    {
+        using var path = new System.Drawing.Drawing2D.GraphicsPath();
+        var d = r * 2;
+        path.AddArc(x, y, d, d, 180, 90);
+        path.AddArc(x + w - d, y, d, d, 270, 90);
+        path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+        path.AddArc(x, y + h - d, d, d, 90, 90);
+        path.CloseFigure();
+        g.FillPath(brush, path);
     }
 
     [DllImport("user32.dll")]

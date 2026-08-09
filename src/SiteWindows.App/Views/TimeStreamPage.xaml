@@ -4,6 +4,7 @@
              d:DesignHeight="600" d:DesignWidth="900"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:svc="clr-namespace:SiteWindows.App.Services"
              mc:Ignorable="d">
     <Grid>
         <Grid.RowDefinitions>
@@ -23,7 +24,8 @@
                           ItemsSource="{Binding AreaOptions}" SelectedItem="{Binding AreaFilter, Mode=TwoWay}"/>
                 <ComboBox Style="{StaticResource FilterCombo}" Margin="0,0,10,0"
                           ItemsSource="{Binding TagOptions}" SelectedItem="{Binding TagFilter, Mode=TwoWay}"/>
-                <TextBox Style="{StaticResource FilterTextBox}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBox Style="{StaticResource FilterTextBox}" svc:InputHints.Placeholder="搜索原文 / 下一步"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <TextBlock Style="{StaticResource MetaText}" HorizontalAlignment="Right"
                        Text="{Binding SummaryText}" Typography.NumeralAlignment="Tabular"/>

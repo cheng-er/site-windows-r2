@@ -27,12 +27,12 @@
                            FontSize="{StaticResource FontSmall}"/>
             </Border>
 
-            <!-- 1) 置顶提醒栏：三组 UniformGrid -->
+            <!-- 1) 置顶提醒栏：三组横排；列数跟随有数据的组数，空组不留空档 -->
             <ItemsControl ItemsSource="{Binding ReminderGroups}" Margin="0,0,0,26"
                           Visibility="{Binding HasReminders, Converter={StaticResource BoolToVisibility}}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <primitives:UniformGrid Columns="3"/>
+                        <primitives:UniformGrid Columns="{Binding DataContext.ReminderGroups.Count, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
