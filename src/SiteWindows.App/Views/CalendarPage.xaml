@@ -9,36 +9,42 @@
         <!-- 当日面板条目（点击进入卷宗抽屉） -->
         <DataTemplate x:Key="DayEntry">
             <Button Command="{Binding OpenCommand}" CommandParameter="{Binding}"
-                    HorizontalContentAlignment="Stretch" Cursor="Hand" Background="Transparent"
-                    BorderThickness="0" Padding="0">
+                    HorizontalContentAlignment="Stretch" Cursor="Hand"
+                    Background="Transparent" BorderThickness="0" Padding="0">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6" Padding="10,8" Background="Transparent">
+                        <Border x:Name="EntryCard" CornerRadius="8" Padding="12,10"
+                                Background="{StaticResource SideBrush}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="18"/>
                                 </Grid.ColumnDefinitions>
-                                <Ellipse Width="5" Height="5" Fill="{Binding Card.StatusDot}"
+                                <Ellipse Width="6" Height="6" Fill="{Binding Card.StatusDot}"
                                          VerticalAlignment="Top" Margin="0,7,0,0"/>
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                               TextWrapping="Wrap"/>
+                                               FontWeight="SemiBold" LineHeight="20" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding SubText}" Margin="0,2,0,0"
                                                FontSize="{StaticResource FontLabel}"
                                                Foreground="{StaticResource Ink3Brush}"
                                                Typography.NumeralAlignment="Tabular"
                                                Visibility="{Binding SubText, Converter={StaticResource EmptyToCollapsed}}"/>
-                                    <TextBlock Text="{Binding ResultText}" Margin="0,3,0,0"
+                                    <TextBlock Text="{Binding ResultText}" Margin="0,4,0,0"
                                                FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
                                                Foreground="{StaticResource Ink2Brush}" MaxHeight="40"
                                                Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}"/>
                                 </StackPanel>
+                                <Path Grid.Column="2" Data="{StaticResource IconChevronRight}"
+                                      Width="11" Height="11" Stretch="Uniform"
+                                      Stroke="{StaticResource Ink4Brush}" StrokeThickness="1.4"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                <Setter TargetName="EntryCard" Property="Background" Value="{StaticResource HoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -50,7 +56,7 @@
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="360"/>
+            <ColumnDefinition Width="372"/>
         </Grid.ColumnDefinitions>
 
         <!-- ══ 左：月历 ══ -->
@@ -61,43 +67,51 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 翻页头 -->
-            <Grid Grid.Row="0" Margin="0,0,0,14">
-                <TextBlock Text="{Binding MonthTitle}" FontSize="{StaticResource FontTopbar}"
-                           FontWeight="SemiBold" VerticalAlignment="Center"
-                           Typography.NumeralAlignment="Tabular"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Style="{StaticResource BtnIcon}" Command="{Binding PrevMonthCommand}">
-                        <Path Data="{StaticResource IconChevronLeft}" Width="14" Height="14" Stretch="Uniform"
-                              Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+            <!-- 月份与翻页 -->
+            <Grid Grid.Row="0" Margin="0,0,0,16">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding MonthTitle}" FontSize="22" LineHeight="26"
+                               FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Text="按日期查看记录、闭环与提醒" Margin="0,5,0,0"
+                               FontSize="{StaticResource FontCaption}"
+                               Foreground="{StaticResource Ink3Brush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            VerticalAlignment="Top">
+                    <Button Style="{StaticResource BtnIcon}" Width="36" Height="36"
+                            Command="{Binding PrevMonthCommand}">
+                        <Path Data="{StaticResource IconChevronLeft}" Width="13" Height="13"
+                              Stretch="Uniform" Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
                     </Button>
-                    <Button Style="{StaticResource Btn}" Content="今天" MinHeight="32" Height="32"
-                            Padding="12,0" Margin="4,0" VerticalAlignment="Center"
+                    <Button Style="{StaticResource BtnSmall}" Content="回到今天"
+                            Height="36" Margin="4,0" VerticalAlignment="Center"
                             Command="{Binding TodayCommand}"/>
-                    <Button Style="{StaticResource BtnIcon}" Command="{Binding NextMonthCommand}">
-                        <Path Data="{StaticResource IconChevronRight}" Width="14" Height="14" Stretch="Uniform"
-                              Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                    <Button Style="{StaticResource BtnIcon}" Width="36" Height="36"
+                            Command="{Binding NextMonthCommand}">
+                        <Path Data="{StaticResource IconChevronRight}" Width="13" Height="13"
+                              Stretch="Uniform" Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
                     </Button>
                 </StackPanel>
             </Grid>
 
             <!-- 星期头（周一起） -->
-            <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid Grid.Row="1" Margin="0,0,0,9" Height="28">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
                     <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="一" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="二" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="三" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="3" Text="四" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="4" Text="五" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="六" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="6" Text="日" Style="{StaticResource MetaText}" FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="0" Text="周一" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="周二" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="周三" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="周四" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="周五" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="周六" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="6" Text="周日" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
             </Grid>
 
             <!-- 日期格 6×7 -->
-            <Border Grid.Row="2" Style="{StaticResource CardPanel}" ClipToBounds="True">
+            <Border Grid.Row="2" Style="{StaticResource CardPanel}"
+                    CornerRadius="12" ClipToBounds="True">
                 <ItemsControl ItemsSource="{Binding Cells}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -111,43 +125,80 @@
                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="Transparent"
+                                        <Border x:Name="CellBackground" Background="{StaticResource PanelBrush}"
                                                 BorderBrush="{StaticResource Hair2Brush}"
-                                                BorderThickness="0,0,1,1" MinHeight="96" Padding="8">
-                                            <Border x:Name="TodayRing" CornerRadius="4" Padding="6"
-                                                    BorderThickness="1.5" BorderBrush="Transparent">
+                                                BorderThickness="0,0,1,1" MinHeight="96">
+                                            <Border x:Name="SelectionOutline" Margin="5" Padding="6,5"
+                                                    CornerRadius="8" BorderThickness="1"
+                                                    BorderBrush="Transparent" Background="Transparent">
                                                 <Grid>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
                                                         <RowDefinition Height="*"/>
                                                         <RowDefinition Height="Auto"/>
                                                     </Grid.RowDefinitions>
-                                                    <TextBlock x:Name="DayNum" Text="{Binding DayNumberText}"
-                                                               FontSize="{StaticResource FontCaption}"
-                                                               Typography.NumeralAlignment="Tabular"
-                                                               Foreground="{StaticResource Ink4Brush}"/>
-                                                    <TextBlock Grid.Row="2" Text="{Binding MarksText}"
-                                                               FontSize="{StaticResource FontTiny}"
-                                                               Foreground="{StaticResource Ink3Brush}"
-                                                               Typography.NumeralAlignment="Tabular"
-                                                               TextWrapping="Wrap"/>
+                                                    <Grid>
+                                                        <Border x:Name="DayBadge" Width="28" Height="28"
+                                                                CornerRadius="14" HorizontalAlignment="Left"
+                                                                Background="Transparent" BorderBrush="Transparent"
+                                                                BorderThickness="1">
+                                                            <TextBlock x:Name="DayNum" Text="{Binding DayNumberText}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{StaticResource Ink4Brush}"/>
+                                                        </Border>
+                                                        <TextBlock x:Name="TodayLabel" Text="今天"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                   FontSize="{StaticResource FontTiny}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource AccentBrush}"
+                                                                   Visibility="Collapsed"/>
+                                                    </Grid>
+                                                    <Border x:Name="MarkChip" Grid.Row="2"
+                                                            Background="{StaticResource SideBrush}"
+                                                            CornerRadius="5" Padding="8,4"
+                                                            Visibility="{Binding MarksText, Converter={StaticResource EmptyToCollapsed}}">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="10"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Ellipse x:Name="MarkDot" Width="5" Height="5"
+                                                                     Fill="{StaticResource Ink3Brush}"
+                                                                     VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding MarksText}"
+                                                                       FontSize="{StaticResource FontTiny}"
+                                                                       Foreground="{StaticResource Ink2Brush}"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                    </Border>
                                                 </Grid>
                                             </Border>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                                <Setter TargetName="CellBackground" Property="Background" Value="{StaticResource HoverBrush}"/>
                                             </Trigger>
                                             <DataTrigger Binding="{Binding IsInMonth}" Value="True">
                                                 <Setter TargetName="DayNum" Property="Foreground" Value="{StaticResource Ink2Brush}"/>
                                             </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsToday}" Value="True">
-                                                <Setter TargetName="TodayRing" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayBadge" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                                                 <Setter TargetName="DayNum" Property="Foreground" Value="{StaticResource AccentBrush}"/>
                                                 <Setter TargetName="DayNum" Property="FontWeight" Value="SemiBold"/>
+                                                <Setter TargetName="TodayLabel" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="CellBackground" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                <Setter TargetName="SelectionOutline" Property="BorderBrush" Value="#665E6AD2"/>
+                                                <Setter TargetName="DayBadge" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayBadge" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="DayNum" Property="Foreground" Value="White"/>
+                                                <Setter TargetName="DayNum" Property="FontWeight" Value="SemiBold"/>
+                                                <Setter TargetName="MarkChip" Property="Background" Value="{StaticResource PanelBrush}"/>
+                                                <Setter TargetName="MarkDot" Property="Fill" Value="{StaticResource AccentBrush}"/>
                                             </DataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -160,82 +211,149 @@
         </Grid>
 
         <!-- ══ 右：当日面板四段 ══ -->
-        <Border Grid.Column="1" BorderBrush="{StaticResource HairBrush}" BorderThickness="1,0,0,0"
-                Padding="24,0,0,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="{Binding SelectedDayTitle}" FontSize="{StaticResource FontTitle}"
-                               FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+        <Border Grid.Column="1" Style="{StaticResource CardPanel}"
+                CornerRadius="12" ClipToBounds="True">
+            <Grid Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-                    <Border Background="{StaticResource CritBgBrush}" CornerRadius="8"
-                            BorderBrush="#21C0392F" BorderThickness="1" Padding="14,10" Margin="0,12,0,0"
-                            Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
-                        <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
-                                   FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
-                    </Border>
-
-                    <!-- ① 当天新增记录 -->
-                    <StackPanel Margin="0,18,0,0">
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="当天新增记录" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding CreatedCountText}" Style="{StaticResource MetaText}"
-                                       HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding CreatedItems}" ItemTemplate="{StaticResource DayEntry}"/>
-                        <TextBlock Text="无" Style="{StaticResource MetaText}"
-                                   Visibility="{Binding HasCreated, Converter={StaticResource BoolToVisibilityInvert}}"/>
-                    </StackPanel>
-
-                    <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
-
-                    <!-- ② 当天闭环（带结果） -->
+                <!-- 已选日期概览 -->
+                <Border Grid.Row="0" Background="{StaticResource AccentSoftBrush}"
+                        BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,0,1"
+                        Padding="22,20,22,18">
                     <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="当天闭环" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding ClosedCountText}" Style="{StaticResource MetaText}"
-                                       HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding ClosedItems}" ItemTemplate="{StaticResource DayEntry}"/>
-                        <TextBlock Text="无" Style="{StaticResource MetaText}"
-                                   Visibility="{Binding HasClosed, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                        <TextBlock Text="已选日期" FontSize="{StaticResource FontCaption}"
+                                   FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="{Binding SelectedDayTitle}" Margin="0,5,0,0"
+                                   FontSize="22" LineHeight="26" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Text="查看当天的记录与进展" Margin="0,7,0,0"
+                                   FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource Ink3Brush}"/>
                     </StackPanel>
+                </Border>
 
-                    <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
-
-                    <!-- ③ 当天到期与提醒 -->
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="当天到期与提醒" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding DueRemindCountText}" Style="{StaticResource MetaText}"
-                                       HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding DueRemindItems}" ItemTemplate="{StaticResource DayEntry}"/>
-                        <TextBlock Text="无" Style="{StaticResource MetaText}"
-                                   Visibility="{Binding HasDueRemind, Converter={StaticResource BoolToVisibilityInvert}}"/>
-                    </StackPanel>
-
-                    <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
-
-                    <!-- ④ 当天日报原文（IDailyLogStore 真实接入） -->
-                    <StackPanel Margin="0,0,0,24">
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="当天日报原文" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
-                        </Grid>
-                        <Border Background="{StaticResource SideBrush}" CornerRadius="6" Padding="12,10">
-                            <Grid>
-                                <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
-                                           FontSize="{StaticResource FontCaption}"
-                                           Foreground="{StaticResource Ink4Brush}" LineHeight="18"
-                                           Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibilityInvert}}"/>
-                                <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
-                                           FontSize="{StaticResource FontSmall}" LineHeight="20"
-                                           MaxWidth="{StaticResource TextMaxWidth}" HorizontalAlignment="Left"
-                                           Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibility}}"/>
-                            </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="20,2,20,20">
+                        <Border Background="{StaticResource CritBgBrush}" CornerRadius="8"
+                                BorderBrush="#21C0392F" BorderThickness="1" Padding="14,10" Margin="0,14,0,0"
+                                Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
+                            <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
+                                       FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
                         </Border>
+
+                        <!-- ① 当天新增记录 -->
+                        <StackPanel Margin="0,14,0,0">
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{StaticResource SideBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="记" FontSize="{StaticResource FontTiny}"
+                                               Foreground="{StaticResource Ink3Brush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="当天新增记录" Style="{StaticResource SectionHeader}"
+                                           FontSize="{StaticResource FontSmall}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding CreatedCountText}" Style="{StaticResource MetaText}"
+                                           Typography.NumeralAlignment="Tabular"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding CreatedItems}" ItemTemplate="{StaticResource DayEntry}"/>
+                            <TextBlock Text="暂无新增记录" Margin="28,0,0,0" Style="{StaticResource MetaText}"
+                                       Visibility="{Binding HasCreated, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                        </StackPanel>
+
+                        <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,15"/>
+
+                        <!-- ② 当天闭环（带结果） -->
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{StaticResource SideBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="✓" FontSize="{StaticResource FontTiny}"
+                                               Foreground="{StaticResource Ink3Brush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="当天闭环" Style="{StaticResource SectionHeader}"
+                                           FontSize="{StaticResource FontSmall}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding ClosedCountText}" Style="{StaticResource MetaText}"
+                                           Typography.NumeralAlignment="Tabular"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding ClosedItems}" ItemTemplate="{StaticResource DayEntry}"/>
+                            <TextBlock Text="暂无闭环事项" Margin="28,0,0,0" Style="{StaticResource MetaText}"
+                                       Visibility="{Binding HasClosed, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                        </StackPanel>
+
+                        <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,15"/>
+
+                        <!-- ③ 当天到期与提醒 -->
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{StaticResource SideBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="钟" FontSize="{StaticResource FontTiny}"
+                                               Foreground="{StaticResource Ink3Brush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="当天到期与提醒" Style="{StaticResource SectionHeader}"
+                                           FontSize="{StaticResource FontSmall}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding DueRemindCountText}" Style="{StaticResource MetaText}"
+                                           Typography.NumeralAlignment="Tabular"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding DueRemindItems}" ItemTemplate="{StaticResource DayEntry}"/>
+                            <TextBlock Text="暂无到期与提醒" Margin="28,0,0,0" Style="{StaticResource MetaText}"
+                                       Visibility="{Binding HasDueRemind, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                        </StackPanel>
+
+                        <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,15"/>
+
+                        <!-- ④ 当天日报原文（IDailyLogStore 真实接入） -->
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{StaticResource SideBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="报" FontSize="{StaticResource FontTiny}"
+                                               Foreground="{StaticResource Ink3Brush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="当天日报原文" Style="{StaticResource SectionHeader}"
+                                           FontSize="{StaticResource FontSmall}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="12,11">
+                                <Grid>
+                                    <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
+                                               FontSize="{StaticResource FontCaption}"
+                                               Foreground="{StaticResource Ink4Brush}" LineHeight="18"
+                                               Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                                    <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
+                                               FontSize="{StaticResource FontSmall}" LineHeight="20"
+                                               MaxWidth="{StaticResource TextMaxWidth}" HorizontalAlignment="Left"
+                                               Visibility="{Binding HasDailyLog, Converter={StaticResource BoolToVisibility}}"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

@@ -99,89 +99,104 @@
                            FontSize="{StaticResource FontSmall}"/>
             </Border>
 
-            <!-- 1) 未闭环问题墙 -->
-            <StackPanel Margin="0,0,0,30">
-                <StackPanel Orientation="Horizontal" Margin="2,0,0,12">
-                    <TextBlock Style="{StaticResource SectionHeader}" Text="未闭环问题墙"/>
-                    <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0" Text="按分类分列 · 点击卡片进卷宗"/>
+            <!-- 1) 未闭环问题：分类概览与空态收进同一紧凑表面 -->
+            <StackPanel Margin="0,0,0,22">
+                <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="未闭环问题"/>
+                    <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0" Text="按分类浏览，点击问题进入卷宗"/>
                 </StackPanel>
-                <ItemsControl ItemsSource="{Binding Columns}">
-                    <ItemsControl.ItemsPanel>
-                        <!-- U5 固定四列（安全/质量/进度/协调）；罕见的「待归类」第五列自然换行 -->
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="4"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Margin="0,0,14,0">
-                                <!-- 列头：分类色点 + 名 + 计数 -->
-                                <StackPanel Orientation="Horizontal">
-                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2"
-                                               Fill="{Binding TitleBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                               FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock Style="{StaticResource MetaText}" Margin="8,0,0,0"
-                                               Text="{Binding CountText}" Typography.NumeralAlignment="Tabular"/>
-                                </StackPanel>
-                                <!-- 卡片列 -->
-                                <ItemsControl ItemsSource="{Binding Cards}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource CardPanel}" Padding="12" Margin="0,10,0,0"
-                                                    Cursor="Hand" MouseLeftButtonUp="OnCardClick">
-                                                <StackPanel>
+                <Border Style="{StaticResource CardPanel}">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Columns}">
+                            <ItemsControl.ItemsPanel>
+                                <!-- U5 固定四列（安全/质量/进度/协调）；罕见的「待归类」第五列自然换行 -->
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="4"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource Hair2Brush}"
+                                            BorderThickness="0,0,1,0" Padding="16,13">
+                                        <StackPanel>
+                                            <!-- 列头：分类色点 + 名 + 计数 -->
+                                            <Grid>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2"
+                                                               Fill="{Binding TitleBrush}" VerticalAlignment="Center"/>
                                                     <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                                               FontWeight="SemiBold" TextWrapping="Wrap"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               LineHeight="20" MaxHeight="60"/>
-                                                    <TextBlock Text="{Binding SiteAreaText}" FontSize="{StaticResource FontCaption}"
-                                                               Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"
-                                                               Margin="0,8,0,0"/>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                                        <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding SeverityText}" FontSize="{StaticResource FontMini}"
-                                                                       Foreground="{Binding SeverityBrush}"/>
-                                                        </Border>
-                                                        <TextBlock Text="{Binding FoundDaysText}" FontSize="{StaticResource FontCaption}"
-                                                                   Foreground="{StaticResource Ink3Brush}" Margin="10,0,0,0"
-                                                                   VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding DueText}" FontSize="{StaticResource FontCaption}"
-                                                               Margin="0,4,0,0" Typography.NumeralAlignment="Tabular">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                                <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsDueLate}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
-                                                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
+                                                               FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                                 </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <!-- 空态 -->
-                <TextBlock Text="没有未闭环问题" FontSize="{StaticResource FontTitle}"
-                           Foreground="{StaticResource Ink3Brush}" HorizontalAlignment="Center" Margin="0,30"
-                           Visibility="{Binding WallEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                                                <TextBlock Style="{StaticResource MetaText}" HorizontalAlignment="Right"
+                                                           Text="{Binding CountText}" Typography.NumeralAlignment="Tabular"/>
+                                            </Grid>
+                                            <!-- 卡片列 -->
+                                            <ItemsControl ItemsSource="{Binding Cards}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{StaticResource SideBrush}"
+                                                                BorderBrush="{StaticResource Hair2Brush}" BorderThickness="1"
+                                                                CornerRadius="7" Padding="12" Margin="0,10,0,0"
+                                                                Cursor="Hand" MouseLeftButtonUp="OnCardClick">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
+                                                                           FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           LineHeight="20" MaxHeight="60"/>
+                                                                <TextBlock Text="{Binding SiteAreaText}" FontSize="{StaticResource FontCaption}"
+                                                                           Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"
+                                                                           Margin="0,8,0,0"/>
+                                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                                    <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding SeverityText}" FontSize="{StaticResource FontMini}"
+                                                                                   Foreground="{Binding SeverityBrush}"/>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding FoundDaysText}" FontSize="{StaticResource FontCaption}"
+                                                                               Foreground="{StaticResource Ink3Brush}" Margin="10,0,0,0"
+                                                                               VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                                <TextBlock Text="{Binding DueText}" FontSize="{StaticResource FontCaption}"
+                                                                           Margin="0,4,0,0" Typography.NumeralAlignment="Tabular">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsDueLate}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- 空态 -->
+                        <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource Hair2Brush}"
+                                BorderThickness="0,1,0,0" Padding="0,13"
+                                Visibility="{Binding WallEmpty, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="当前没有未闭环问题" FontSize="{StaticResource FontCaption}"
+                                       Foreground="{StaticResource Ink3Brush}" HorizontalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- 2) 统计面板 -->
-            <StackPanel Margin="0,0,0,30">
-                <StackPanel Orientation="Horizontal" Margin="2,0,0,12">
-                    <TextBlock Style="{StaticResource SectionHeader}" Text="统计"/>
-                    <Border Style="{StaticResource KindChip}" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding AiVerdictText}" FontSize="{StaticResource FontMini}"
+            <StackPanel Margin="0,0,0,22">
+                <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="统计分析"/>
+                    <Border Background="{StaticResource TrackBrush}" CornerRadius="11"
+                            Padding="7,1" Margin="9,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AiVerdictText}" FontSize="{StaticResource FontCaption}"
                                    Foreground="{StaticResource Ink3Brush}"/>
                     </Border>
                 </StackPanel>
@@ -189,19 +204,19 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- 卡A 本月各类问题 -->
                     <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,18,18">
+                            Padding="16,14" MinHeight="176" Margin="0,0,14,14">
                         <StackPanel>
                             <Grid Margin="0,0,0,14">
-                                <TextBlock Text="{Binding MonthCategoryTitle}" FontSize="{StaticResource FontSmall}"
+                                <TextBlock Text="{Binding MonthCategoryTitle}" FontSize="{StaticResource FontTitle}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
@@ -229,10 +244,10 @@
 
                     <!-- 卡B 严重度分布 -->
                     <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,0,18">
+                            Padding="16,14" MinHeight="176" Margin="0,0,14,14">
                         <StackPanel>
                             <Grid Margin="0,0,0,14">
-                                <TextBlock Text="严重度分布" FontSize="{StaticResource FontSmall}"
+                                <TextBlock Text="严重度分布" FontSize="{StaticResource FontTitle}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
@@ -258,11 +273,11 @@
 
                     <!-- 卡C 高频部位 TOP5 -->
                     <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,18,18">
+                            Padding="16,14" MinHeight="176" Margin="0,0,14,0">
                         <StackPanel>
                             <Grid Margin="0,0,0,14">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="高频部位" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="高频部位" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"/>
                                     <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0" Text="按出现次数 · 前五"/>
                                 </StackPanel>
                                 <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
@@ -275,15 +290,29 @@
                             <ItemsControl ItemsSource="{Binding TopAreaRows}"
                                           ItemTemplate="{StaticResource TableRowTemplate}"
                                           Visibility="{Binding TopAreaTable, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Text="暂无可统计的部位数据" HorizontalAlignment="Center"
+                                       Margin="0,34,0,0" FontSize="{StaticResource FontCaption}"
+                                       Foreground="{StaticResource Ink3Brush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding TopAreaRows.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
 
                     <!-- 卡D 近 6 月趋势 -->
                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,0,18">
+                            Padding="16,14" MinHeight="176" Margin="0,0,14,0">
                         <StackPanel>
                             <Grid Margin="0,0,0,14">
-                                <TextBlock Text="近 6 月趋势" FontSize="{StaticResource FontSmall}"
+                                <TextBlock Text="近 6 月趋势" FontSize="{StaticResource FontTitle}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <ToggleButton Style="{StaticResource BtnToggleSmall}" Content="切表格"
                                               HorizontalAlignment="Right"
@@ -303,7 +332,7 @@
                                                 <TextBlock Text="{Binding CountText}" FontSize="{StaticResource FontMini}"
                                                            Foreground="{StaticResource Ink3Brush}" HorizontalAlignment="Center"
                                                            Typography.NumeralAlignment="Tabular"/>
-                                                <Grid x:Name="Track" Height="110" Margin="0,4">
+                                                <Grid x:Name="Track" Height="82" Margin="0,4">
                                                     <Border Width="22" VerticalAlignment="Bottom" HorizontalAlignment="Center"
                                                             CornerRadius="3,3,0,0" Background="{Binding BarBrush}">
                                                         <Border.Height>
@@ -321,7 +350,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
-                                        Padding="0,11,0,0" Margin="0,14,0,0">
+                                        Padding="0,8,0,0" Margin="0,10,0,0">
                                     <TextBlock Text="{Binding TrendLegend}" FontSize="{StaticResource FontMini}"
                                                Foreground="{StaticResource Ink3Brush}"/>
                                 </Border>
@@ -334,11 +363,11 @@
                     </Border>
 
                     <!-- 卡E 平均闭环用时 -->
-                    <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,18,18">
+                    <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardPanel}"
+                            Padding="16,14" MinHeight="176" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="平均闭环用时" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding AvgCloseDaysText}" FontSize="27" FontWeight="SemiBold"
+                            <TextBlock Text="平均闭环用时" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding AvgCloseDaysText}" FontSize="24" FontWeight="SemiBold"
                                        Margin="0,8,0,0" Typography.NumeralAlignment="Tabular"/>
                             <TextBlock Text="{Binding AvgCloseSubText}" FontSize="{StaticResource FontCaption}"
                                        Foreground="{StaticResource Ink3Brush}" Margin="0,4,0,0"/>
@@ -346,11 +375,11 @@
                     </Border>
 
                     <!-- 卡F 超期未闭环红榜 -->
-                    <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource CardPanel}"
-                            Padding="18,15,18,16" Margin="0,0,0,18">
+                    <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource CardPanel}"
+                            Padding="16,14" MinHeight="176">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="超期未闭环" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                                <TextBlock Text="超期未闭环" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding OverdueCountText}" FontSize="{StaticResource FontSmall}"
                                            FontWeight="SemiBold" Foreground="{StaticResource CritBrush}"
                                            Margin="8,0,0,0" Typography.NumeralAlignment="Tabular"/>
@@ -384,6 +413,20 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Text="当前没有超期问题" HorizontalAlignment="Center"
+                                       Margin="0,34,0,0" FontSize="{StaticResource FontCaption}"
+                                       Foreground="{StaticResource Ink3Brush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OverdueRows.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -391,12 +434,15 @@
 
             <!-- 3) 已闭环档案 -->
             <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="2,0,0,0">
+                <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
                     <TextBlock Style="{StaticResource SectionHeader}" Text="已闭环档案"/>
-                    <TextBlock Style="{StaticResource MetaText}" Margin="10,0,0,0"
-                               Text="{Binding ArchiveCountText}" Typography.NumeralAlignment="Tabular"/>
+                    <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                            Background="{StaticResource TrackBrush}" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource MetaText}"
+                                   Text="{Binding ArchiveCountText}" Typography.NumeralAlignment="Tabular"/>
+                    </Border>
                 </StackPanel>
-                <TextBox Style="{StaticResource FilterTextBox}" Margin="0,12,0,16" HorizontalAlignment="Left"
+                <TextBox Style="{StaticResource FilterTextBox}" Margin="0,0,0,16" HorizontalAlignment="Left"
                          Text="{Binding ArchiveSearch, UpdateSourceTrigger=PropertyChanged}"/>
                 <Border Style="{StaticResource CardPanel}">
                     <ItemsControl ItemsSource="{Binding ClosedRows}">
