@@ -49,6 +49,9 @@
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                 <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsDim}" Value="True">
+                                                        <Setter Property="Foreground" Value="#B9BEC6"/>
+                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsCrit}" Value="True">
                                                         <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
                                                     </DataTrigger>
@@ -67,9 +70,34 @@
             </Border>
 
             <!-- 2) 提醒事项 -->
-            <ItemsControl ItemsSource="{Binding ReminderGroups}"
-                          Visibility="{Binding HasReminders, Converter={StaticResource BoolToVisibility}}">
-                <ItemsControl.ItemTemplate>
+            <StackPanel Visibility="{Binding HasReminders, Converter={StaticResource BoolToVisibility}}">
+                <Grid Margin="2,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource SectionHeader}" Text="提醒事项"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FocusMain}" FontSize="{StaticResource FontCaption}"
+                                   FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                    <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FocusMainIsCrit}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding FocusSub}" FontSize="{StaticResource FontCaption}"
+                                   Foreground="{StaticResource Ink3Brush}" Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding ReminderGroups}">
+                    <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,0,0,22">
                             <!-- 组头：统一标题层级；只有逾期组使用警示色数量徽标 -->
@@ -120,20 +148,52 @@
                                                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
                                                                    FontSize="{StaticResource FontSmall}"
                                                                    FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding TimeText}" Margin="0,2,0,0"
-                                                                   FontSize="{StaticResource FontCaption}"
-                                                                   Typography.NumeralAlignment="Tabular">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsLate}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                            <TextBlock Text="{Binding TimeText}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       Foreground="{StaticResource Ink3Brush}"
+                                                                       Typography.NumeralAlignment="Tabular">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding OverdueText}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       Foreground="{StaticResource CritBrush}"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Visibility="Collapsed">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding DueSuffixText}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       Foreground="{StaticResource Ink3Brush}"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Visibility="Collapsed">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                                 VerticalAlignment="Center">
@@ -159,6 +219,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
 
             <!-- 3) 待补全队列 -->
             <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
@@ -222,7 +283,8 @@
                                             <TextBlock Text="{Binding MissingText}" Margin="0,8,0,0"
                                                        FontSize="{StaticResource FontCaption}"
                                                        Foreground="{StaticResource CritBrush}"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0"
+                                                        Visibility="{Binding SuggestText, Converter={StaticResource EmptyToCollapsed}}">
                                                 <TextBlock Text="{Binding SuggestionSourceLabel}" FontSize="{StaticResource FontCaption}"
                                                            Foreground="{StaticResource Ink3Brush}"/>
                                                 <TextBlock Text=" · " FontSize="{StaticResource FontCaption}"
@@ -388,12 +450,19 @@
                 <Border Grid.Column="2" Style="{StaticResource CardPanel}"
                         Padding="18,15,18,16">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
-                            <TextBlock Text="同步状态" FontSize="{StaticResource FontSmall}"
-                                       FontWeight="SemiBold"/>
-                            <TextBlock Style="{StaticResource MetaText}" Margin="8,0,0,0"
-                                       Text="云盘兜底"/>
-                        </StackPanel>
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="同步状态" FontSize="{StaticResource FontSmall}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Style="{StaticResource MetaText}" Margin="8,0,0,0"
+                                       Text="云盘兜底" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Style="{StaticResource BtnSmall}" Content="立即同步"
+                                    HorizontalAlignment="Right" Command="{Binding SyncNowCommand}"/>
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding SyncRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

@@ -229,6 +229,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
             FillOptions(TagOptions, _all.SelectMany(c => c.Tags));
             _loaded = true;
             ApplyFilters();
+            await Calendar.InitializeAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -282,11 +283,30 @@ public sealed class TimeStreamViewModel : ViewModelBase
             .ToList();
 
         Sections.Clear();
-        foreach (var s in sections) Sections.Add(s);
+        foreach (var s in sections)
+        {
+            Sections.Add(s);
+            _ = LoadDailyLogPresenceAsync(s);
+        }
 
         var shown = sections.Sum(s => s.Count);
         SummaryText = shown == _all.Count ? $"共 {_all.Count} 条" : $"筛选出 {shown} / {_all.Count} 条";
         IsEmpty = shown == 0;
+    }
+
+    private async Task LoadDailyLogPresenceAsync(DaySectionViewModel section)
+    {
+        try
+        {
+            var log = await _host.Query.GetByDateAsync(section.Date);
+            if (log is null) return;
+            section.DailyLogText = CalendarViewModel.RenderDailyLog(log);
+            section.HasDailyLog = true;
+        }
+        catch
+        {
+            // 日报预探测失败不影响列表主展示。
+        }
     }
 
     private void OnDaySelected(DateOnly day)

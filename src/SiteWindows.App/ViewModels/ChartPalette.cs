@@ -19,6 +19,16 @@ public static class ChartPalette
     public static readonly Brush Generic = Frozen("#4B6BBF");
     public static readonly Brush Good = Frozen("#2B8A3E");
     public static readonly Brush Neutral = Frozen("#9AA0A6");
+    public static readonly Brush Accent = Frozen("#5E6AD2");
+
+    /// <summary>R1：问题库四列色点同色系深浅（安全/质量/进度/协调）。</summary>
+    public static readonly Brush[] CategoryAccentShades =
+    [
+        Frozen("#5E6AD2"),
+        Frozen("#7C86D8"),
+        Frozen("#98A0DE"),
+        Frozen("#B4BAE6"),
+    ];
 
     private static SolidColorBrush Frozen(string hex)
     {

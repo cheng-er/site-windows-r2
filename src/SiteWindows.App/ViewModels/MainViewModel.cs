@@ -1142,6 +1142,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c4)
                     PostponeDialog.Show(this, c4);
                 break;
+            case "edit":
+                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c5)
+                    CompleteItemDialog.ShowEdit(this, c5);
+                break;
         }
     }
 

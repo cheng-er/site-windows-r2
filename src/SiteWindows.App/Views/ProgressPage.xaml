@@ -358,7 +358,7 @@
                                                                             </Canvas.Left>
                                                                         </Border>
                                                                         <Border x:Name="ScheduleBar" Height="14" MinWidth="3"
-                                                                                Canvas.Top="19" CornerRadius="4"
+                                                                                Canvas.Top="19" CornerRadius="5"
                                                                                 Background="{StaticResource NeutralBrush}"
                                                                                 BorderBrush="Transparent" BorderThickness="1"
                                                                                 Visibility="{Binding HasSchedule, Converter={StaticResource BoolToVisibility}}">
@@ -400,14 +400,20 @@
                                                                     <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource Ink4Brush}"/>
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource Ink3Brush}"/>
+                                                                    <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsNotStarted}" Value="True">
+                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="0.35"/>
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding IsCompleted}" Value="True">
                                                                     <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource GoodBrush}"/>
+                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
                                                                     <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource GoodBrush}"/>
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding IsLate}" Value="True">
                                                                     <Setter TargetName="ScheduleBar" Property="Background" Value="{StaticResource CritBrush}"/>
+                                                                    <Setter TargetName="ScheduleBar" Property="Opacity" Value="1"/>
                                                                     <Setter TargetName="StatusChip" Property="Background" Value="{StaticResource CritBgBrush}"/>
                                                                     <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource CritBrush}"/>
                                                                     <Setter TargetName="StatusText" Property="FontWeight" Value="SemiBold"/>

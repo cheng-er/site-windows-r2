@@ -139,17 +139,17 @@
                                                 <ColumnDefinition Width="64"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="2" Text="标题 / 下一步" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="3" Text="状态" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="4" Text="提醒" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="5" Text="截止" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="6" Text="优先级" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
-                                                <TextBlock Grid.Column="7" Text="操作" VerticalAlignment="Center"
-                                                           FontSize="{StaticResource FontMini}" Foreground="{StaticResource Ink4Brush}"/>
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
+                                            <TextBlock Grid.Column="7" Text="操作" VerticalAlignment="Center"
+                                                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink3Brush}"/>
                                             </Grid>
                                         </Border>
                                         <ItemsControl ItemsSource="{Binding Rows}">
@@ -265,8 +265,8 @@
                                                                     </Grid.ColumnDefinitions>
                                                                     <TextBlock Text="下一步" FontSize="{StaticResource FontTiny}"
                                                                                Foreground="{StaticResource Ink4Brush}"/>
-                                                                    <Button Grid.Column="1" Style="{StaticResource Btn}" MinWidth="56"
-                                                                            Padding="10,0" Content="{Binding NextStepProgressText}"
+                                                                    <Button Grid.Column="1" Style="{StaticResource BtnPill}"
+                                                                            Content="{Binding NextStepProgressText}"
                                                                             ToolTip="展开并勾选分条清单"
                                                                             Command="{Binding ToggleChecklistCommand}"/>
                                                                     <TextBlock Grid.Column="2" Text="分条清单" Margin="8,0,0,0"
@@ -342,38 +342,75 @@
                                                             </StackPanel>
                                                         </StackPanel>
 
-                                                        <!-- 状态下拉（F3 行内写；选「已闭环」转闭环弹窗） -->
-                                                        <ComboBox Grid.Column="3" Style="{StaticResource FilterCombo}"
-                                                                  MinWidth="0" Width="96" Height="36" Margin="0,0,8,0"
-                                                                  HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                                  ItemsSource="{Binding StatusChoices}"
-                                                                  SelectedItem="{Binding SelectedStatus, Mode=TwoWay}">
-                                                            <ComboBox.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <Ellipse Width="5" Height="5" VerticalAlignment="Center">
-                                                                            <Ellipse.Style>
-                                                                                <Style TargetType="Ellipse">
-                                                                                    <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
-                                                                                    <Style.Triggers>
-                                                                                        <DataTrigger Binding="{Binding}" Value="跟进中">
-                                                                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
-                                                                                        </DataTrigger>
-                                                                                        <DataTrigger Binding="{Binding}" Value="已闭环">
-                                                                                            <Setter Property="Fill" Value="{StaticResource GoodBrush}"/>
-                                                                                        </DataTrigger>
-                                                                                    </Style.Triggers>
-                                                                                </Style>
-                                                                            </Ellipse.Style>
-                                                                        </Ellipse>
-                                                                        <TextBlock Text="{Binding}" Margin="6,0,0,0"
-                                                                                   FontSize="{StaticResource FontCaption}"
-                                                                                   Foreground="{StaticResource Ink2Brush}"
-                                                                                   VerticalAlignment="Center"/>
-                                                                    </StackPanel>
-                                                                </DataTemplate>
-                                                            </ComboBox.ItemTemplate>
-                                                        </ComboBox>
+                                                        <!-- 状态：常态静态，行悬停显下拉 -->
+                                                        <Grid Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                            <Grid.Style>
+                                                                <Style TargetType="Grid">
+                                                                    <Setter Property="Background" Value="Transparent"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                            <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Grid.Style>
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                                <StackPanel.Style>
+                                                                    <Style TargetType="StackPanel">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </StackPanel.Style>
+                                                                <Ellipse Width="5" Height="5" Fill="{Binding StatusDot}" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding SelectedStatus}" Margin="6,0,0,0"
+                                                                           FontSize="{StaticResource FontCaption}"
+                                                                           Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <ComboBox MinWidth="0" Width="96" Height="36"
+                                                                      HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                      ItemsSource="{Binding StatusChoices}"
+                                                                      SelectedItem="{Binding SelectedStatus, Mode=TwoWay}">
+                                                                <ComboBox.Style>
+                                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource FilterCombo}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ComboBox.Style>
+                                                                <ComboBox.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center">
+                                                                                <Ellipse.Style>
+                                                                                    <Style TargetType="Ellipse">
+                                                                                        <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding}" Value="跟进中">
+                                                                                                <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                                                                            </DataTrigger>
+                                                                                            <DataTrigger Binding="{Binding}" Value="已闭环">
+                                                                                                <Setter Property="Fill" Value="{StaticResource GoodBrush}"/>
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </Ellipse.Style>
+                                                                            </Ellipse>
+                                                                            <TextBlock Text="{Binding}" Margin="6,0,0,0"
+                                                                                       FontSize="{StaticResource FontCaption}"
+                                                                                       Foreground="{StaticResource Ink2Brush}"
+                                                                                       VerticalAlignment="Center"/>
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ComboBox.ItemTemplate>
+                                                            </ComboBox>
+                                                        </Grid>
 
                                                         <!-- 提醒 -->
                                                         <TextBlock Grid.Column="4" Text="{Binding RemindText}"
@@ -413,12 +450,49 @@
                                                             </TextBlock.Style>
                                                         </TextBlock>
 
-                                                        <!-- 优先级下拉（F3 行内写） -->
-                                                        <ComboBox Grid.Column="6" Style="{StaticResource FilterCombo}"
-                                                                  MinWidth="0" Width="88" Height="36" Margin="0,0,8,0"
-                                                                  HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                                  ItemsSource="{Binding PriorityChoices}"
-                                                                  SelectedItem="{Binding SelectedPriority, Mode=TwoWay}"/>
+                                                        <!-- 优先级：常态静态，行悬停显下拉 -->
+                                                        <Grid Grid.Column="6" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                            <Grid.Style>
+                                                                <Style TargetType="Grid">
+                                                                    <Setter Property="Background" Value="Transparent"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                            <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Grid.Style>
+                                                            <TextBlock Text="{Binding SelectedPriority}"
+                                                                       FontSize="{StaticResource FontCaption}"
+                                                                       Foreground="{StaticResource Ink2Brush}"
+                                                                       VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <ComboBox MinWidth="0" Width="88" Height="36"
+                                                                      HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                      ItemsSource="{Binding PriorityChoices}"
+                                                                      SelectedItem="{Binding SelectedPriority, Mode=TwoWay}">
+                                                                <ComboBox.Style>
+                                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource FilterCombo}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ComboBox.Style>
+                                                            </ComboBox>
+                                                        </Grid>
 
                                                         <!-- 打开卷宗 -->
                                                         <Button Grid.Column="7" Style="{StaticResource BtnSmall}"

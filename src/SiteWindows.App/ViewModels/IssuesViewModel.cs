@@ -270,18 +270,19 @@ public sealed class IssuesViewModel : ViewModelBase
 
         // ══ 问题墙：四类固定分列；未归类归入「待归类」第五列（有值才出现） ══
         Columns.Clear();
-        foreach (var cat in CategoryOrder)
+        for (var i = 0; i < CategoryOrder.Length; i++)
         {
-            var cards = open.Where(i => i.Category == cat).Select(i => MakeWallCard(i, today)).ToList();
+            var cat = CategoryOrder[i];
+            var cards = open.Where(item => item.Category == cat).Select(item => MakeWallCard(item, today)).ToList();
             Columns.Add(new IssueColumnViewModel
             {
                 Title = cat,
-                TitleBrush = ChartPalette.OfCategory(cat),
+                TitleBrush = ChartPalette.CategoryAccentShades[i],
                 Cards = cards,
             });
         }
-        var others = open.Where(i => !CategoryOrder.Contains(i.Category))
-            .Select(i => MakeWallCard(i, today)).ToList();
+        var others = open.Where(item => !CategoryOrder.Contains(item.Category))
+            .Select(item => MakeWallCard(item, today)).ToList();
         if (others.Count > 0)
         {
             Columns.Add(new IssueColumnViewModel
@@ -342,7 +343,11 @@ public sealed class IssuesViewModel : ViewModelBase
         MonthCategoryLegend.Clear();
         foreach (var (label, count) in buckets)
         {
-            var brush = ChartPalette.OfCategory(label);
+            if (count == 0) continue;
+            var baseBrush = ChartPalette.Accent;
+            var brush = label == "待归类"
+                ? new SolidColorBrush(((SolidColorBrush)baseBrush).Color) { Opacity = 0.35 }
+                : baseBrush;
             MonthCategoryRows.Add(new BarRowViewModel
             {
                 Label = label,

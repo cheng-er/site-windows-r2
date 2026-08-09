@@ -1,6 +1,7 @@
 using SiteWindows.Core.Contracts;
 using SiteWindows.App.ViewModels;
 using SiteWindows.Core.Models;
+using System.Windows.Input;
 
 namespace SiteWindows.App.Services;
 
@@ -21,6 +22,9 @@ public interface IWriteHost
 
     /// <summary>写后刷新除待办页外的页面（待办行内写已就地更新，无需整页重载）。</summary>
     Task RefreshOthersAsync();
+
+    /// <summary>主窗顶栏/工作台同步卡共用的立即同步命令。</summary>
+    ICommand SyncNowCommand { get; }
 
     /// <summary>正常闭环被 CR-009 清单硬拦时，打开卷宗并透出 Core 的拒绝文案。</summary>
     Task OpenDossierWithChecklistGuardAsync(ItemCardViewModel card, int incompleteCount);

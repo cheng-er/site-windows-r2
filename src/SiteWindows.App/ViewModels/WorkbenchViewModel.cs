@@ -13,6 +13,9 @@ public sealed class ReminderItemViewModel
     public required ItemCardViewModel Card { get; init; }
     public required string Title { get; init; }
     public required string TimeText { get; init; }
+    /// <summary>逾期条目专用：前缀「逾期 N 天」红色，后缀「 · 截止 M-D」灰色。</summary>
+    public string OverdueText { get; init; } = "";
+    public string DueSuffixText { get; init; } = "";
     /// <summary>逾期类时间文字用红色。</summary>
     public bool IsLate { get; init; }
     public ICommand? OpenCommand { get; set; }
@@ -37,6 +40,8 @@ public sealed class StatCellViewModel
     public required string NumberText { get; init; }
     public required string LabelText { get; init; }
     public bool IsCrit { get; init; }
+    /// <summary>R1：值为 0 或「—」时降灰。</summary>
+    public bool IsDim => NumberText == "0" || NumberText == "—";
 }
 
 /// <summary>待补全队列条目：显示 AI / 规则建议，确认入账前不写库。</summary>
@@ -205,6 +210,9 @@ public sealed class WorkbenchViewModel : ViewModelBase
     public string ObligationText { get => _obligationText; private set => Set(ref _obligationText, value); }
     public ICommand AcceptObligationCommand { get; }
     public ICommand IgnoreObligationCommand { get; }
+
+    /// <summary>同步卡「立即同步」按钮复用主窗命令。</summary>
+    public ICommand SyncNowCommand => _host.SyncNowCommand;
 
     // ══ ④ 底部三卡 ══
     public ObservableCollection<BarRowViewModel> IssueDistRows { get; } = [];
@@ -417,7 +425,11 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var overdue = open
             .Where(i => DayOf(i.DueAt) is { } d && d < today)
             .OrderBy(i => i.DueAt, StringComparer.Ordinal)
-            .Select(i => MakeReminder(i, OverdueTimeText(i, today), isLate: true))
+            .Select(i =>
+            {
+                var (overdueText, suffix) = OverdueTimeText(i, today);
+                return MakeReminder(i, overdueText + suffix, isLate: true, overdueText, suffix);
+            })
             .ToList();
         var dueToday = open
             .Where(i => DayOf(i.DueAt) is { } d && d == today)
@@ -472,13 +484,17 @@ public sealed class WorkbenchViewModel : ViewModelBase
         {
             var missing = MissingFields(i);
             if (missing.Count == 0) continue;
+            var realSuggests = missing
+                .Select(m => m.Suggest)
+                .Where(s => !s.EndsWith("—"))
+                .ToList();
             CompletionQueue.Add(new CompletionItemViewModel
             {
                 Card = new ItemCardViewModel(i),
                 Title = FirstLine(i.Text),
                 TypeLabel = i.ItemType == "issue" ? "问题" : "任务",
                 MissingText = "缺：" + string.Join("、", missing.Select(m => m.Label)),
-                SuggestText = string.Join("；", missing.Select(m => m.Suggest)),
+                SuggestText = string.Join("；", realSuggests),
                 OpenCommand = OpenCommand,
                 ConfirmCommand = ConfirmCommand,
             });
@@ -492,11 +508,13 @@ public sealed class WorkbenchViewModel : ViewModelBase
         BuildSyncRows();
     }
 
-    private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate) => new()
+    private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate, string overdueText = "", string dueSuffixText = "") => new()
     {
         Card = new ItemCardViewModel(i),
         Title = FirstLine(i.Text),
         TimeText = timeText,
+        OverdueText = overdueText,
+        DueSuffixText = dueSuffixText,
         IsLate = isLate,
         OpenCommand = OpenCommand,
         PostponeCommand = PostponeCommand,
@@ -510,11 +528,11 @@ public sealed class WorkbenchViewModel : ViewModelBase
         return time is "" or "00:00" ? $"该准备 · {day}" : $"该准备 · {day} {time}";
     }
 
-    private static string OverdueTimeText(SiteItem i, DateOnly today)
+    private static (string overdue, string suffix) OverdueTimeText(SiteItem i, DateOnly today)
     {
         var due = Services.TimeText.DayOf(i.DueAt);
         var days = due is { } d ? today.DayNumber - d.DayNumber : 0;
-        return $"逾期 {days} 天 · 截止 {Services.TimeText.MonthDay(i.DueAt)}";
+        return ($"逾期 {days} 天", $" · 截止 {Services.TimeText.MonthDay(i.DueAt)}");
     }
 
     private static string DueTodayText(SiteItem i)
@@ -556,7 +574,10 @@ public sealed class WorkbenchViewModel : ViewModelBase
         foreach (var (label, count) in buckets)
         {
             if (count == 0) continue;
-            var brush = ChartPalette.OfCategory(label);
+            var baseBrush = ChartPalette.Accent;
+            var brush = label == "待归类"
+                ? new SolidColorBrush(((SolidColorBrush)baseBrush).Color) { Opacity = 0.35 }
+                : baseBrush;
             IssueDistRows.Add(new BarRowViewModel
             {
                 Label = label,
@@ -583,6 +604,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
             ("正常推进", rolling, ChartPalette.Generic),
             ("未开始", notStarted, ChartPalette.Unclassified),
         };
+
         ProgressRows.Clear();
         foreach (var (label, count, brush) in rows)
         {

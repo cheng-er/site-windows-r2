@@ -1,6 +1,7 @@
 <!--
   C2 视觉稿 → XAML 资源字典（全局唯一 token 来源）
   翻译自 site-console/参考/视觉稿-C2.html 的 :root 变量与控件规则；
+  R1 质感层增量：页底加深、卡片投影化、按钮色块化、tag 药丸化、输入框获焦环。
   点击目标按 01 定稿通用底线 ≥40px（优先于 C2 的 30px 按钮高度）。
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -24,6 +25,7 @@
     <Color x:Key="CritColor">#C0392F</Color>
     <Color x:Key="CritBgColor">#0FC0392F</Color>    <!-- rgba(192,57,47,.06) -->
     <Color x:Key="WarnColor">#B57D15</Color>
+    <Color x:Key="WarnBgColor">#14B57D15</Color>   <!-- rgba(181,125,21,.08) 警示黄底 -->
     <Color x:Key="GoodColor">#2B8A3E</Color>
     <Color x:Key="NeutralColor">#9AA0A6</Color>
     <Color x:Key="TrackColor">#EEEFEF</Color>
@@ -44,11 +46,13 @@
     <SolidColorBrush x:Key="CritBrush" Color="#C0392F"/>
     <SolidColorBrush x:Key="CritBgBrush" Color="#0FC0392F"/>
     <SolidColorBrush x:Key="WarnBrush" Color="#B57D15"/>
-    <SolidColorBrush x:Key="WarnBgBrush" Color="#14B57D15"/>   <!-- rgba(181,125,21,.08) 警示黄底 -->
+    <SolidColorBrush x:Key="WarnBgBrush" Color="#14B57D15"/>
     <SolidColorBrush x:Key="GoodBrush" Color="#2B8A3E"/>
     <SolidColorBrush x:Key="NeutralBrush" Color="#9AA0A6"/>
     <SolidColorBrush x:Key="TrackBrush" Color="#EEEFEF"/>
 
+    <!-- R1：内容区底（比卡片深一档） -->
+    <SolidColorBrush x:Key="PageBgBrush" Color="#F4F5F7"/>
     <!-- 顶栏毛玻璃底 rgba(251,251,250,.88) 的近似（WPF 无 backdrop-filter） -->
     <SolidColorBrush x:Key="TopbarBrush" Color="#E0FBFBFA"/>
 
@@ -97,13 +101,12 @@
         <Setter Property="TextWrapping" Value="NoWrap"/>
     </Style>
 
-    <!-- ══ 卡片面板（panel + 发丝描边 + 10px 圆角 + C2 双层阴影近似） ══ -->
-    <DropShadowEffect x:Key="CardShadow" Color="#101214" BlurRadius="12" ShadowDepth="2" Opacity="0.07" RenderingBias="Quality"/>
+    <!-- ══ 卡片面板（R1：投影化，无描边，12px 圆角） ══ -->
+    <DropShadowEffect x:Key="CardShadow" Color="#1F2937" BlurRadius="10" ShadowDepth="1" Opacity="0.07" Direction="270" RenderingBias="Quality"/>
     <Style x:Key="CardPanel" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource HairBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Effect" Value="{StaticResource CardShadow}"/>
     </Style>
 
@@ -119,7 +122,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
                             BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -141,7 +144,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{StaticResource AccentBrush}"
                             BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
-                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -157,11 +160,59 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- 行内次级操作小按钮（幽灵描边版 Btn；行高有限，36px 与批量条「应用」一致） -->
-    <Style x:Key="BtnSmall" TargetType="Button" BasedOn="{StaticResource Btn}">
+    <!-- R1：行内次级操作小按钮色块化（去描边） -->
+    <Style x:Key="BtnSmall" TargetType="Button">
         <Setter Property="MinHeight" Value="36"/>
         <Setter Property="Padding" Value="12,0"/>
         <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+        <Setter Property="Background" Value="#F1F2F5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#E8EAEE"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- R1：分条进度徽标药丸 -->
+    <Style x:Key="BtnPill" TargetType="Button">
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+        <Setter Property="Background" Value="#F1F2F5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#E8EAEE"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <!-- 图表「切表格」开关：幽灵描边 ToggleButton，选中态浅强调底 -->
     <Style x:Key="BtnToggleSmall" TargetType="ToggleButton">
@@ -175,7 +226,7 @@
                 <ControlTemplate TargetType="ToggleButton">
                     <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
                             BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -214,7 +265,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -235,7 +286,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="6" MinHeight="40" Padding="10,0"
+                    <Border x:Name="Bg" CornerRadius="8" MinHeight="40" Padding="10,0"
                             Background="Transparent">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -251,12 +302,15 @@
                                        Margin="10,0,0,0" VerticalAlignment="Center"
                                        FontSize="{StaticResource FontBody}"
                                        Foreground="{StaticResource Ink2Brush}"/>
-                            <TextBlock x:Name="Count" Grid.Column="2" Text="{Binding CountText}"
-                                       VerticalAlignment="Center"
-                                       FontSize="{StaticResource FontLabel}"
-                                       Foreground="{StaticResource Ink4Brush}"
-                                       Typography.NumeralAlignment="Tabular"
-                                       Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}"/>
+                            <Border Grid.Column="2" Background="{StaticResource CritBrush}" CornerRadius="9"
+                                    Padding="6,0" VerticalAlignment="Center"
+                                    Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}">
+                                <TextBlock Text="{Binding CountText}"
+                                           VerticalAlignment="Center"
+                                           FontSize="{StaticResource FontLabel}"
+                                           Foreground="White"
+                                           Typography.NumeralAlignment="Tabular"/>
+                            </Border>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -269,11 +323,6 @@
                             <Setter TargetName="Name" Property="Foreground" Value="{StaticResource AccentBrush}"/>
                             <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
-                        <!-- 计数角标热态（如逾期数） -->
-                        <DataTrigger Binding="{Binding IsHot}" Value="True">
-                            <Setter TargetName="Count" Property="Foreground" Value="{StaticResource CritBrush}"/>
-                            <Setter TargetName="Count" Property="FontWeight" Value="SemiBold"/>
-                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -328,7 +377,7 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
                                             BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                                            CornerRadius="6">
+                                            CornerRadius="9">
                                         <Grid>
                                             <ContentPresenter Margin="12,0,32,0" VerticalAlignment="Center"
                                                               Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
@@ -350,7 +399,7 @@
                                AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
                             <Border Background="{StaticResource PanelBrush}"
                                     BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                                    CornerRadius="6" Padding="4" MaxHeight="280"
+                                    CornerRadius="9" Padding="4" MaxHeight="280"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                     Effect="{StaticResource CardShadow}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -372,32 +421,36 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
-                            BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                            CornerRadius="6">
-                        <Grid Margin="12,0">
-                            <Path Data="{StaticResource IconSearch}" Stroke="{StaticResource Ink4Brush}"
-                                  StrokeThickness="1.3" Stretch="Uniform" Width="13" Height="13"
-                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="22,0,0,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{TemplateBinding svc:InputHints.Placeholder}"
-                                       Margin="22,0,0,0" VerticalAlignment="Center"
-                                       Foreground="{StaticResource Ink4Brush}" IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Outer" Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Opacity="0"/>
+                        <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
+                                BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
+                                CornerRadius="9" Margin="1">
+                            <Grid Margin="12,0">
+                                <Path Data="{StaticResource IconSearch}" Stroke="{StaticResource Ink4Brush}"
+                                      StrokeThickness="1.3" Stretch="Uniform" Width="13" Height="13"
+                                      HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="22,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{TemplateBinding svc:InputHints.Placeholder}"
+                                           Margin="22,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource Ink4Brush}" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Outer" Property="Opacity" Value="1"/>
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -418,14 +471,18 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
-                            BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                            CornerRadius="6">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="Center"/>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Outer" Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Opacity="0"/>
+                        <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
+                                BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
+                                CornerRadius="9" Margin="1">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Outer" Property="Opacity" Value="1"/>
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -443,11 +500,11 @@
     </Style>
 
     <!-- ══ 杂项 ══ -->
-    <!-- 类型小签（C2 .tline .kind） -->
+    <!-- R1：类型小签药丸化 -->
     <Style x:Key="KindChip" TargetType="Border">
         <Setter Property="BorderBrush" Value="{StaticResource HairBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="CornerRadius" Value="999"/>
         <Setter Property="Padding" Value="7,1"/>
     </Style>
     <!-- 节头（C2 .shead h2） -->

@@ -140,18 +140,18 @@ public sealed class CalendarViewModel : ViewModelBase
             DateOnly.TryParse(raw, CultureInfo.InvariantCulture, out var day))
         {
             await LoadMonthAsync(new DateOnly(day.Year, day.Month, 1), cancellationToken);
-            await SelectDayAsync(day, cancellationToken);
+            await SelectDayAsync(day, cancellationToken, notify: true);
             return;
         }
 
-        await GoTodayAsync(cancellationToken);
+        await GoTodayAsync(cancellationToken, notify: false);
     }
 
-    private async Task GoTodayAsync(CancellationToken cancellationToken = default)
+    private async Task GoTodayAsync(CancellationToken cancellationToken = default, bool notify = true)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         await LoadMonthAsync(new DateOnly(today.Year, today.Month, 1), cancellationToken);
-        await SelectDayAsync(today, cancellationToken);
+        await SelectDayAsync(today, cancellationToken, notify);
     }
 
     private async Task ShiftMonthAsync(int delta)
@@ -213,14 +213,14 @@ public sealed class CalendarViewModel : ViewModelBase
         return data;
     }
 
-    private Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default)
+    private Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default, bool notify = true)
     {
         _selectedDay = day;
         foreach (var cell in Cells) cell.IsSelected = cell.Day == day;
         SelectedDayTitle = Services.TimeText.DayTitle(day) +
                            (day == DateOnly.FromDateTime(DateTime.Today) ? " · 今天" : "");
         HasSelection = true;
-        _onDaySelected?.Invoke(day);
+        if (notify) _onDaySelected?.Invoke(day);
         return Task.CompletedTask;
     }
 
