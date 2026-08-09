@@ -9,6 +9,7 @@ using SiteWindows.App.Views;
 using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core;
 using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
 
@@ -70,6 +71,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 {
     private static readonly SolidColorBrush NeutralDot = Frozen("#9AA0A6");
     private static readonly SolidColorBrush CritDot = Frozen("#C0392F");
+    private static readonly SolidColorBrush GoodDot = Frozen("#2B8A3E");
+    private static readonly SolidColorBrush AccentDot = Frozen("#5E6AD2");
 
     private static SolidColorBrush Frozen(string hex)
     {
@@ -81,8 +84,18 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private readonly Dictionary<string, object> _pages;
     private readonly Dictionary<string, NavItemViewModel> _navByKey;
     private readonly DispatcherTimer _toastTimer;
+    private readonly DispatcherTimer _reminderTimer;
+    private readonly SemaphoreSlim _reminderGate = new(1, 1);
+    private readonly SemaphoreSlim _backupGate = new(1, 1);
+    private readonly AppSettingsService _appSettings = new();
     private IQueryService? _query;
     private IItemWriter? _writer;
+    private IReminderService? _reminder;
+    private IMaintenanceService? _maintenance;
+    private SyncCoordinator? _sync;
+    private DateOnly? _lastBackupDay;
+    private volatile bool _isStopping;
+    private Task? _stopDesktopServicesTask;
 
     public MainViewModel()
     {
@@ -105,7 +118,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
             ["recurrence"] = new PlaceholderPageViewModel { Title = "周期规则", MilestoneNote = "F3 交付（规则列表 / 新建表单 / AI 建议条）" },
-            ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "F3 交付（同步区 / AI 区 / 系统区）" },
+            ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
         };
 
         TodayText = TimeText.DayTitle(DateOnly.FromDateTime(DateTime.Today));
@@ -126,9 +139,14 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             else
                 NewItemDialog.Show(this);
         });
-        SyncNowCommand = new RelayCommand(_ => PlaceholderWindow.Show(
-            "立即同步", "云盘同步通道（WebDAV、每 2 分钟自动拉取、顶栏 + 托盘双入口）将在 W2 交付，本阶段仅占位。"));
+        SyncNowCommand = new RelayCommand(async _ => await SyncNowAsync());
         CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
+
+        Settings = new SettingsViewModel(this, _appSettings);
+        _pages["settings"] = Settings;
+
+        _reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _reminderTimer.Tick += async (_, _) => await ScanRemindersAsync();
     }
 
     private ObservableCollection<NavItemViewModel> BuildGroup(
@@ -155,6 +173,15 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
     public DossierViewModel Dossier { get; }
+    public SettingsViewModel Settings { get; }
+
+    public event Action? Initialized;
+    public event Action<bool>? TrayAttentionChanged;
+    public event Action<SyncStatusSnapshot>? DesktopSyncStatusChanged;
+
+    public bool IsInitialized { get; private set; }
+    public bool HasTrayAttention { get; private set; }
+    public bool ExitOnClose => Settings.ExitOnClose;
 
     private object? _currentPage;
     public object? CurrentPage
@@ -191,6 +218,27 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         get => _syncStatusText;
         private set => Set(ref _syncStatusText, value);
+    }
+
+    private string _syncButtonText = "立即同步";
+    public string SyncButtonText
+    {
+        get => _syncButtonText;
+        private set => Set(ref _syncButtonText, value);
+    }
+
+    private bool _canSyncNow = true;
+    public bool CanSyncNow
+    {
+        get => _canSyncNow;
+        private set => Set(ref _canSyncNow, value);
+    }
+
+    private string _syncOutageWarning = "";
+    public string SyncOutageWarning
+    {
+        get => _syncOutageWarning;
+        private set => Set(ref _syncOutageWarning, value);
     }
 
     private string _databaseError = "";
@@ -243,6 +291,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _toastTimer.Start();
     }
 
+    public void ReportDesktopActionRejected(string message)
+    {
+        DatabaseError = message;
+        ShowToast(message);
+    }
+
     /// <summary>写后整站刷新：计数角标 + 各页数据 + 打开的卷宗。</summary>
     public async Task RefreshAllAsync() => await RefreshCoreAsync(includeTodo: true);
 
@@ -287,8 +341,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
             CalendarViewModel => "日历",
+            SettingsViewModel => "设置与同步",
             _ => "",
         };
+        if (page is SettingsViewModel settings) settings.RefreshRegistryState();
         IsDrawerOpen = false;
     }
 
@@ -297,6 +353,21 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         IsDrawerOpen = true;
         if (_query is not null) _ = Dossier.LoadAsync(_query, card);
+    }
+
+    /// <summary>托盘、Toast 与重复启动入口共用：激活主窗并直达指定事项卷宗。</summary>
+    public async Task OpenItemAsync(string itemId)
+    {
+        if (_query is null || string.IsNullOrWhiteSpace(itemId)) return;
+        var item = (await _query.GetAllAsync()).FirstOrDefault(candidate => candidate.Id == itemId);
+        if (item is null)
+        {
+            ShowToast("事项已不存在或已被同步移除");
+            return;
+        }
+        var card = new ItemCardViewModel(item);
+        SelectPage(card.IsIssue ? "issues" : "todo");
+        OpenDossier(card);
     }
 
     /// <summary>CR-009 正常闭环预检：列表尚有未勾项目时，卷宗展示完整清单与 Core 同款拒绝文案。</summary>
@@ -308,10 +379,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         Dossier.ShowUnfinishedStepsError(incompleteCount);
     }
 
-    /// <summary>
-    /// 启动流程：Core 迁移器把库幂等升到 v1.2（读库前提）→ 只读打开 →
-    /// 计数角标 → 时间流 / 日历数据。
-    /// </summary>
+    /// <summary>启动：迁移/查询 → W3-B 提醒、备份、同步调度 → 页面与托盘状态。</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (!File.Exists(AppEnvironment.DatabasePath))
@@ -320,6 +388,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             SyncDot = CritDot;
             SyncStatusText = "库未找到";
             SelectPage(AppEnvironment.InitialPage ?? "workbench");
+            CompleteInitialization();
             return;
         }
 
@@ -329,6 +398,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await factory.CreateMigrator(AppEnvironment.DatabasePath).MigrateAsync(cancellationToken);
             _query = factory.OpenReadOnly(AppEnvironment.DatabasePath);
             _writer = factory.OpenWriter(AppEnvironment.DatabasePath);
+            _reminder = factory.OpenReminderService(AppEnvironment.DatabasePath);
+            _maintenance = factory.OpenMaintenanceService(AppEnvironment.DatabasePath);
             Dossier.Host = this;
 
             Stream = new TimeStreamViewModel(this, OpenDossier);
@@ -354,6 +425,15 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await Todo.LoadAsync(cancellationToken);
             await Issues.LoadAsync(cancellationToken);
 
+            await RunBackupAsync(cancellationToken, force: false);
+            if (!_isStopping)
+            {
+                ConfigureSync(factory);
+                _reminderTimer.Start();
+                if (AppEnvironment.DemoToastKind is null)
+                    await ScanRemindersAsync();
+            }
+
             // 验收辅助：--search 预设时间流搜索词
             if (AppEnvironment.InitialSearch is { } search) Stream.SearchText = search;
         }
@@ -376,6 +456,349 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
         // 验收辅助（F3 截图）：--dialog 自动打开指定写弹窗
         if (AppEnvironment.InitialDialog is { } dialog) _ = OpenDialogForCaptureAsync(dialog);
+
+        if (AppEnvironment.DemoToastKind is { } toastKind) _ = ShowDemoToastAsync(toastKind);
+        CompleteInitialization();
+    }
+
+    private void CompleteInitialization()
+    {
+        if (IsInitialized) return;
+        IsInitialized = true;
+        Initialized?.Invoke();
+    }
+
+    private void ConfigureSync(ISiteWindowsCoreFactory factory)
+    {
+        if (AppEnvironment.SimulateStaleSync)
+        {
+            var simulatedAt = TimeText.SiteNow().AddDays(-2).AddHours(-3);
+            var simulated = new SyncStatusSnapshot(
+                false,
+                "同步已断流",
+                SyncAttemptOutcome.Failed,
+                simulatedAt,
+                simulatedAt,
+                simulatedAt,
+                12,
+                4,
+                "最近一次连接失败：验收副本模拟断流。",
+                "08-06 09:20 同步轮次失败。");
+            ApplySyncSnapshot(simulated);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AppEnvironment.SyncConfigPath) ||
+            !File.Exists(AppEnvironment.SyncConfigPath))
+        {
+            ApplySyncUnavailable($"未找到配置：{AppEnvironment.SyncConfigPath}");
+            return;
+        }
+
+        try
+        {
+            var inner = factory.CreateSyncServiceFromConfig(
+                AppEnvironment.DatabasePath,
+                AppEnvironment.SyncConfigPath);
+            _sync = new SyncCoordinator(factory, inner, _appSettings, _ => EnsureDailyBackupAsync());
+            _sync.StatusChanged += OnSyncStatusChanged;
+            ApplySyncSnapshot(_sync.Snapshot);
+            _sync.Start();
+        }
+        catch (Exception ex)
+        {
+            ApplySyncUnavailable(ex.Message);
+        }
+    }
+
+    private void ApplySyncUnavailable(string reason)
+    {
+        var stored = _appSettings.LoadSyncState();
+        var hasHistory = stored.LastSuccessAt is not null ||
+                         stored.LastAttemptAt is not null ||
+                         stored.FailureSinceAt is not null;
+        var snapshot = new SyncStatusSnapshot(
+            false,
+            "同步未配置",
+            hasHistory ? SyncAttemptOutcome.Failed : SyncAttemptOutcome.None,
+            stored.LastSuccessAt,
+            stored.LastAttemptAt,
+            stored.FailureSinceAt,
+            stored.InboundCount,
+            stored.OutboundCount,
+            reason,
+            "");
+        ApplySyncSnapshot(snapshot);
+        Settings.ApplySyncUnavailable(reason);
+    }
+
+    private void OnSyncStatusChanged(SyncStatusSnapshot snapshot)
+    {
+        System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            ApplySyncSnapshot(snapshot);
+            if (!snapshot.IsSyncing &&
+                snapshot.LastOutcome is SyncAttemptOutcome.Success or SyncAttemptOutcome.Partial)
+            {
+                _ = RefreshCoreAsync(includeTodo: true);
+            }
+        });
+    }
+
+    private void ApplySyncSnapshot(SyncStatusSnapshot snapshot)
+    {
+        Settings.ApplySyncStatus(snapshot);
+        CanSyncNow = !snapshot.IsSyncing;
+        SyncButtonText = snapshot.IsSyncing ? "同步中…" : "立即同步";
+        SyncStatusText = snapshot.StateText;
+        SyncDot = snapshot.IsSyncing
+            ? AccentDot
+            : snapshot.LastOutcome is SyncAttemptOutcome.Partial or SyncAttemptOutcome.Failed
+                ? CritDot
+                : snapshot.LastOutcome == SyncAttemptOutcome.Success ? GoodDot : NeutralDot;
+
+        var reference = snapshot.LastSuccessAt ?? snapshot.FailureSinceAt;
+        var age = reference is null ? TimeSpan.Zero : TimeText.SiteNow() - reference.Value;
+        SyncOutageWarning = reference is not null && age > TimeSpan.FromDays(1)
+            ? $"同步已断流 {(int)age.TotalDays} 天，数据可能不是最新。请检查网络后立即同步。"
+            : "";
+        DesktopSyncStatusChanged?.Invoke(snapshot);
+    }
+
+    public async Task SyncNowAsync() => await SyncNowWithOutcomeAsync();
+
+    public async Task<SyncAttemptOutcome> SyncNowWithOutcomeAsync()
+    {
+        await EnsureDailyBackupAsync();
+        if (_isStopping) return SyncAttemptOutcome.None;
+        if (_sync is null)
+        {
+            ShowToast("同步未配置，请到设置与同步页检查配置");
+            return SyncAttemptOutcome.None;
+        }
+
+        try
+        {
+            await _sync.SyncNowAsync();
+            var outcome = _sync.Snapshot.LastOutcome;
+            ShowToast(outcome == SyncAttemptOutcome.Success
+                ? "同步完成"
+                : "同步完成，含失败项，详情见设置与同步页");
+            return outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            // 退出过程中取消，不显示误导性失败。
+            return SyncAttemptOutcome.None;
+        }
+        catch
+        {
+            ShowToast("同步失败，详情见设置与同步页");
+            return SyncAttemptOutcome.Failed;
+        }
+    }
+
+    public Task StopDesktopServicesAsync() =>
+        _stopDesktopServicesTask ??= StopDesktopServicesCoreAsync();
+
+    private async Task StopDesktopServicesCoreAsync()
+    {
+        _isStopping = true;
+        _reminderTimer.Stop();
+
+        // 等待已开始的通知落账与备份完整结束；stopping 标志阻止新的后台写入抢到 gate。
+        await _reminderGate.WaitAsync();
+        _reminderGate.Release();
+        await _backupGate.WaitAsync();
+        _backupGate.Release();
+
+        if (_sync is not null)
+        {
+            _sync.StatusChanged -= OnSyncStatusChanged;
+            await _sync.DisposeAsync();
+            _sync = null;
+        }
+    }
+
+    private async Task ScanRemindersAsync()
+    {
+        if (_isStopping || _reminder is null || !await _reminderGate.WaitAsync(0)) return;
+        try
+        {
+            if (_isStopping) return;
+            await EnsureDailyBackupAsync();
+            if (_isStopping) return;
+            var candidates = await _reminder.ScanAsync(TimeText.SiteNow());
+            foreach (var candidate in candidates)
+            {
+                WindowsNotificationService.Show(candidate);
+                await _reminder.MarkFiredAsync(candidate.ItemId, candidate.Kind, candidate.At);
+            }
+            await RefreshTrayAttentionAsync();
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = $"提醒扫描失败：{ex.Message}";
+        }
+        finally
+        {
+            _reminderGate.Release();
+        }
+    }
+
+    public async Task PostponeFromToastAsync(string itemId, string delayKind)
+    {
+        if (_writer is null) return;
+        try
+        {
+            await EnsureDailyBackupAsync();
+            if (_isStopping) return;
+            var delay = ReminderSchedule.Resolve(delayKind, TimeText.SiteNow());
+            await _writer.PatchAsync(itemId, new ItemPatch(new Dictionary<string, object?>
+            {
+                ["remind_at"] = TimeText.ToIso(delay.At),
+            }));
+            ShowToast($"已推迟到 {delay.Label}");
+            await RefreshAllAsync();
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = ex.Message;
+            App.Current.ShowMainWindow();
+        }
+    }
+
+    public async Task CompleteFromToastAsync(string itemId)
+    {
+        await EnsureDailyBackupAsync();
+        if (_isStopping) return;
+        var card = await FindCardAsync(itemId);
+        if (card is null) return;
+        CloseItemDialog.Show(this, card, CloseMode.Normal);
+    }
+
+    public async Task<IReadOnlyList<MiniPanelEntry>> GetMiniPanelEntriesAsync()
+    {
+        if (_query is null) return [];
+        var now = TimeText.SiteNow();
+        var today = DateOnly.FromDateTime(now.DateTime);
+        var entries = new List<(int Rank, DateTimeOffset At, MiniPanelEntry Entry)>();
+        foreach (var item in await _query.GetAllAsync())
+        {
+            if (item.ItemType is not ("issue" or "task") ||
+                item.Status == "已闭环" ||
+                !string.IsNullOrEmpty(item.ClosedAt)) continue;
+
+            var due = TimeText.Parse(item.DueAt);
+            var remind = TimeText.Parse(item.RemindAt);
+            var summary = FirstLine(item.Text);
+            if (due is { } dueAt && DateOnly.FromDateTime(dueAt.DateTime) < today)
+            {
+                entries.Add((0, dueAt, new MiniPanelEntry(
+                    item.Id, "已逾期", summary, TimeText.MonthDay(item.DueAt), true)));
+            }
+            else if (remind is { } remindAt && remindAt <= now)
+            {
+                entries.Add((1, remindAt, new MiniPanelEntry(
+                    item.Id, "该开始准备", summary, TimeText.HourMinute(item.RemindAt), false)));
+            }
+            else if (due is { } todayDue && DateOnly.FromDateTime(todayDue.DateTime) == today)
+            {
+                entries.Add((2, todayDue, new MiniPanelEntry(
+                    item.Id, "今天到期", summary, TimeText.HourMinute(item.DueAt), false)));
+            }
+        }
+
+        return entries.OrderBy(entry => entry.Rank)
+            .ThenBy(entry => entry.At)
+            .Take(5)
+            .Select(entry => entry.Entry)
+            .ToList();
+    }
+
+    private async Task<ItemCardViewModel?> FindCardAsync(string itemId)
+    {
+        if (_query is null) return null;
+        var item = (await _query.GetAllAsync()).FirstOrDefault(candidate => candidate.Id == itemId);
+        return item is null ? null : new ItemCardViewModel(item);
+    }
+
+    private async Task ShowDemoToastAsync(string kind)
+    {
+        var card = _query is null
+            ? null
+            : (await _query.GetAllAsync())
+                .FirstOrDefault(item =>
+                    item.ItemType is "issue" or "task" &&
+                    item.Status != "已闭环" &&
+                    (string.IsNullOrWhiteSpace(AppEnvironment.DemoItemId) || item.Id == AppEnvironment.DemoItemId));
+        if (card is null) return;
+        WindowsNotificationService.ClearHistoryForDemo();
+        var reminderKind = kind.Equals("due", StringComparison.OrdinalIgnoreCase)
+            ? ReminderKind.Due
+            : ReminderKind.Remind;
+        WindowsNotificationService.Show(new ReminderCandidate(
+            card.Id,
+            reminderKind,
+            TimeText.ToIso(TimeText.SiteNow()),
+            reminderKind == ReminderKind.Due ? "今天到期" : "该开始准备",
+            FirstLine(card.Text)));
+    }
+
+    public async Task EnsureDailyBackupAsync()
+    {
+        if (_isStopping || _maintenance is null) return;
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
+        if (_lastBackupDay == today) return;
+        await RunBackupAsync(CancellationToken.None, force: false);
+    }
+
+    public async Task BackupNowAsync() => await RunBackupAsync(CancellationToken.None, force: true);
+
+    private async Task RunBackupAsync(CancellationToken cancellationToken, bool force)
+    {
+        if (_isStopping || _maintenance is null) return;
+        await _backupGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_isStopping) return;
+            var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
+            if (!force && _lastBackupDay == today) return;
+
+            var result = await _maintenance.BackupAsync(cancellationToken);
+            _lastBackupDay = DateOnly.FromDateTime(result.BackupAt.DateTime);
+            Settings.ApplyBackupResult(result);
+        }
+        catch (Exception ex)
+        {
+            Settings.ApplyBackupFailure(ex.Message);
+        }
+        finally
+        {
+            _backupGate.Release();
+        }
+    }
+
+    private async Task RefreshTrayAttentionAsync()
+    {
+        if (_query is null) return;
+        var now = TimeText.SiteNow();
+        var today = DateOnly.FromDateTime(now.DateTime);
+        var items = await _query.GetAllAsync();
+        var attention = items.Any(item =>
+            item.ItemType is "issue" or "task" &&
+            item.Status != "已闭环" &&
+            string.IsNullOrEmpty(item.ClosedAt) &&
+            ((TimeText.DayOf(item.DueAt) is { } due && due <= today) ||
+             (TimeText.Parse(item.RemindAt) is { } remind && remind <= now)));
+        if (attention == HasTrayAttention) return;
+        HasTrayAttention = attention;
+        TrayAttentionChanged?.Invoke(attention);
+    }
+
+    private static string FirstLine(string text)
+    {
+        return text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? text;
     }
 
     /// <summary>F3 双轨防撞探测：8766 被占用即视为旧版平台在跑（只探测不写入）。</summary>
@@ -445,7 +868,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         if (_query is null) return;
         var items = await _query.GetAllAsync(cancellationToken);
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
 
         var overdue = items.Count(i =>
             i.ItemType is "issue" or "task" &&
@@ -462,5 +885,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         var nodes = await _query.GetProgressNodesAsync(cancellationToken);
         var leaves = nodes.Count(n => n.IsLeaf == 1);
         _navByKey["progress"].CountText = leaves > 0 ? leaves.ToString() : "";
+        await RefreshTrayAttentionAsync();
     }
 }

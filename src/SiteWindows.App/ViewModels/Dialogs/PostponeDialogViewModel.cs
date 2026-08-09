@@ -59,25 +59,15 @@ public sealed class PostponeDialogViewModel : ViewModelBase
 
         // 现场墙钟（02 数据字典：写库时间一律 +08:00 现场时间）
         var now = TimeText.SiteNow();
-        DateTimeOffset target;
-        string label;
-        switch (kind)
+        ReminderDelay delay;
+        try
         {
-            case "hour":
-                target = now.AddHours(1);
-                label = "1 小时后";
-                break;
-            case "tonight":
-                target = new DateTimeOffset(now.Date, TimeText.SiteOffset).AddHours(20);
-                label = "今晚 20:00";
-                break;
-            case "tomorrow":
-                target = new DateTimeOffset(now.Date.AddDays(1), TimeText.SiteOffset).AddHours(8);
-                label = "明早 08:00";
-                break;
-            default:
-                ErrorText = $"未知推迟档位：{kind}";
-                return false;
+            delay = ReminderSchedule.Resolve(kind, now);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            ErrorText = $"未知推迟档位：{kind}";
+            return false;
         }
 
         IsBusy = true;
@@ -85,10 +75,10 @@ public sealed class PostponeDialogViewModel : ViewModelBase
         {
             var patch = new ItemPatch(new Dictionary<string, object?>
             {
-                ["remind_at"] = TimeText.ToIso(target),
+                ["remind_at"] = TimeText.ToIso(delay.At),
             });
             await _host.Writer.PatchAsync(_card.Id, patch);
-            _host.ShowToast($"已推迟到 {label}");
+            _host.ShowToast($"已推迟到 {delay.Label}");
             await _host.RefreshAllAsync();
             _dismiss(true);
             return true;

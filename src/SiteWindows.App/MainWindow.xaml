@@ -26,6 +26,9 @@
         <DataTemplate DataType="{x:Type vm:CalendarViewModel}">
             <views:CalendarPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <views:SettingsPage/>
+        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <!-- U10：新建快捷键 Ctrl+M（本阶段弹占位窗） -->
@@ -115,6 +118,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -132,12 +136,13 @@
                                    Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Style="{StaticResource Btn}" Command="{Binding SyncNowCommand}" Margin="0,0,10,0">
+                        <Button Style="{StaticResource Btn}" Command="{Binding SyncNowCommand}"
+                                IsEnabled="{Binding CanSyncNow}" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconSync}" Width="13" Height="13" Stretch="Uniform"
                                       Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="立即同步" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding SyncButtonText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource BtnPrimary}" Command="{Binding NewItemCommand}">
@@ -152,8 +157,16 @@
                 </Grid>
             </Border>
 
-            <!-- 库异常横幅 -->
+            <!-- W3-F 断流 >1 天红条压顶 -->
             <Border Grid.Row="1" Background="{StaticResource CritBgBrush}"
+                    BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="32,10"
+                    Visibility="{Binding SyncOutageWarning, Converter={StaticResource EmptyToCollapsed}}">
+                <TextBlock Text="{Binding SyncOutageWarning}" Foreground="{StaticResource CritBrush}"
+                           FontSize="{StaticResource FontSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 库异常横幅 -->
+            <Border Grid.Row="2" Background="{StaticResource CritBgBrush}"
                     BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="32,10"
                     Visibility="{Binding DatabaseError, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding DatabaseError}" Foreground="{StaticResource CritBrush}"
@@ -161,7 +174,7 @@
             </Border>
 
             <!-- F3 双轨防撞黄条：旧版平台在跑时提示勿两边同时写入 -->
-            <Border Grid.Row="2" Background="{StaticResource WarnBgBrush}"
+            <Border Grid.Row="3" Background="{StaticResource WarnBgBrush}"
                     BorderBrush="#29B57D15" BorderThickness="0,0,0,1" Padding="32,10"
                     Visibility="{Binding LegacyWarning, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding LegacyWarning}" Foreground="{StaticResource WarnBrush}"
@@ -169,7 +182,7 @@
             </Border>
 
             <!-- 内容 + 卷宗抽屉 -->
-            <Grid Grid.Row="3">
+            <Grid Grid.Row="4">
                 <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" Margin="32,24,32,32"/>
 
                 <!-- 抽屉遮罩 + 面板 -->

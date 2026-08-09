@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SiteWindows.App.Services;
 
@@ -12,6 +14,10 @@ public static class AppEnvironment
     private const string DefaultDatabasePath = @"D:\CCSwitch\claude\site-console\data\console.db";
 
     public static string DatabasePath { get; }
+    /// <summary>通知与当前数据集绑定的稳定指纹，防止旧通知跨副本误写。</summary>
+    public static string DataSourceToken { get; }
+    /// <summary>同步状态按数据库与配置路径隔离，副本走查不会覆盖生产状态。</summary>
+    public static string SyncSourceToken { get; }
     public static string DataDirectory { get; }
     public static int? WindowWidth { get; }
     public static int? WindowHeight { get; }
@@ -25,11 +31,21 @@ public static class AppEnvironment
     public static string? DialogType { get; }
     /// <summary>验收截图：初始化后把当前页滚到底部（工作台底部三卡）。</summary>
     public static bool ScrollBottom { get; }
+    /// <summary>开机自启入口：仅启动托盘，不主动展示主窗。</summary>
+    public static bool StartInBackground { get; }
+    /// <summary>同步配置：命令行 / 环境变量 / 数据库同项目 app/config.json。</summary>
+    public static string SyncConfigPath { get; }
+    /// <summary>W3-F 验收：强制显示断流红条，且不启动自动同步覆盖模拟态。</summary>
+    public static bool SimulateStaleSync { get; }
+    /// <summary>W3-F 验收：主动弹一条 prepare/due 原生通知，不改 reminder_fired。</summary>
+    public static string? DemoToastKind { get; }
+    public static string? DemoItemId { get; }
 
     static AppEnvironment()
     {
         var args = Environment.GetCommandLineArgs();
         string? db = null;
+        string? syncConfig = null;
         for (var i = 1; i < args.Length; i++)
         {
             var next = i + 1 < args.Length ? args[i + 1] : null;
@@ -45,14 +61,44 @@ public static class AppEnvironment
                 case "--dialog" when next is not null: InitialDialog = next; i++; break;
                 case "--dialog-type" when next is not null: DialogType = next; i++; break;
                 case "--scroll-bottom": ScrollBottom = true; break;
+                case "--background": StartInBackground = true; break;
+                case "--sync-config" when next is not null: syncConfig = next; i++; break;
+                case "--simulate-stale-sync": SimulateStaleSync = true; break;
+                case "--demo-toast" when next is not null: DemoToastKind = next; i++; break;
+                case "--demo-item-id" when next is not null: DemoItemId = next; i++; break;
             }
         }
 
         db ??= Environment.GetEnvironmentVariable("SITE_WINDOWS_DB");
         if (string.IsNullOrWhiteSpace(db)) db = DefaultDatabasePath;
         DatabasePath = Path.GetFullPath(db);
+        var canonicalDatabasePath = DatabasePath
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToUpperInvariant();
+        DataSourceToken = ComputeToken(canonicalDatabasePath);
         DataDirectory = Path.GetDirectoryName(DatabasePath)!;
+
+        syncConfig ??= Environment.GetEnvironmentVariable("SITE_WINDOWS_SYNC_CONFIG");
+        if (string.IsNullOrWhiteSpace(syncConfig))
+        {
+            var projectRoot = Directory.GetParent(DataDirectory)?.FullName;
+            var besideDatabaseProject = projectRoot is null
+                ? ""
+                : Path.Combine(projectRoot, "app", "config.json");
+            var besideExe = Path.Combine(AppContext.BaseDirectory, "config.json");
+            syncConfig = File.Exists(besideExe) ? besideExe : besideDatabaseProject;
+        }
+        SyncConfigPath = string.IsNullOrWhiteSpace(syncConfig)
+            ? ""
+            : Path.GetFullPath(syncConfig);
+        var canonicalSyncConfigPath = SyncConfigPath
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToUpperInvariant();
+        SyncSourceToken = ComputeToken($"{canonicalDatabasePath}\n{canonicalSyncConfigPath}");
     }
+
+    private static string ComputeToken(string value) => Convert.ToHexString(
+        SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
     /// <summary>照片相对路径（如 附件/历史/wx_x.jpg）→ 绝对路径；已 rooted 则原样返回。</summary>
     public static string ResolvePhotoPath(string stored)
