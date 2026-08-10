@@ -1,54 +1,42 @@
 {
-  "database": "D:\\CCSwitch\\claude\\site-windows\\work\\CR010\\cr010-walkthrough.db",
-  "counts": {
-    "progress_nodes": {
-      "before": 157,
-      "after": 161,
-      "delta": 4
-    },
-    "edit_log": {
-      "before": 368,
-      "after": 385,
-      "delta": 17
-    },
-    "tombstones": {
-      "before": 0,
-      "after": 1,
-      "delta": 1
-    }
+  "scope": "CR-010-R 清空重建与移除锁",
+  "seed": "work/CR010/cr010-walkthrough.db（既有验收副本，非生产库）",
+  "database": "work/CR010R/walkthrough-final.db",
+  "node_count_chain": {
+    "seed_plan": 4,
+    "after_manual_add": 5,
+    "after_manual_delete": 4,
+    "after_yearly_replace": 3,
+    "after_failed_replace": 3
   },
-  "edit": {
-    "persisted": true,
-    "LatestProgress": "55%",
-    "Status": "正常推进",
-    "Locked": 1,
-    "LockedBy": "pc",
-    "audit_rows": 9
+  "yearly_replace": {
+    "cleared": 4,
+    "loaded": 3,
+    "titles": [
+      "2027 主厂房机电安装",
+      "2027 尾水系统调试",
+      "2027 竣工资料归档"
+    ],
+    "win_mpp_summary_audits": 1,
+    "audit_text": "年度导入·清空 4 建 3"
   },
-  "delete": {
-    "tombstone_rows": 1
+  "manual_write_history": {
+    "win_audits": 4,
+    "updated_fields": 2,
+    "create_audits": 1,
+    "delete_audits": 1,
+    "delete_tombstones": 1
   },
-  "first_import": {
-    "Inserted": 1,
-    "Updated": 1,
-    "SkippedLocked": 1,
-    "MissingLocked": 1,
-    "TotalInJson": 3
+  "dead_lock_columns": {
+    "schema_preserved": true,
+    "non_default_rows_after_replace": 0,
+    "used_for_import_or_edit_decisions": false
   },
-  "second_import": {
-    "Inserted": 0,
-    "Updated": 0,
-    "SkippedLocked": 1,
-    "MissingLocked": 1,
-    "TotalInJson": 3
+  "transaction_rollback": {
+    "trigger": "新计划包含重复节点 id，第二次 INSERT 失败",
+    "old_rows_restored": true,
+    "partial_new_rows_removed": true,
+    "extra_win_mpp_audit": false
   },
-  "import_assertions": {
-    "locked_preserved": true,
-    "unlocked_refreshed": true,
-    "new_inserted_unlocked": true,
-    "missing_locked_marked": true,
-    "repeated_import_no_audit_drift": true,
-    "repeated_import_no_value_drift": true,
-    "win_mpp_audit_rows": 3
-  }
+  "passed": true
 }

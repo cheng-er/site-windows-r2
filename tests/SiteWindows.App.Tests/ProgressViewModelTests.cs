@@ -11,63 +11,50 @@ namespace SiteWindows.App.Tests;
 public sealed class ProgressViewModelTests
 {
     [TestMethod]
-    public async Task LoadAsync_ExposesLockedNodePolicy()
+    public void RowViewModel_DoesNotExposeLockActions()
     {
-        var context = CreateContext(new ProgressNode
-        {
-            Id = "node-1",
-            Sequence = "1",
-            Title = "锁定节点",
-            Level1 = "主体工程",
-            IsLeaf = 1,
-            Locked = 1,
-        });
-
-        await context.ViewModel.LoadAsync();
-
-        var row = context.ViewModel.Groups.Single().Nodes.Single();
-        Assert.IsTrue(row.IsLocked);
-        Assert.AreEqual("本地锁 · 不随年度导入更新", row.LockBadgeText);
-        Assert.AreEqual("解锁", row.LockActionText);
+        Assert.IsFalse(typeof(ProgressNodeRowViewModel).GetProperties()
+            .Any(property => property.Name.Contains("Lock", StringComparison.OrdinalIgnoreCase)));
     }
 
     [TestMethod]
-    public async Task ToggleSelectedLockAsync_UsesWriterAndReloadsSelection()
+    public async Task ImportYearlyPlanAsync_WhenReplacementIsDeclined_DoesNotPickOrImport()
     {
         var context = CreateContext(new ProgressNode
         {
             Id = "node-1",
             Sequence = "1",
-            Title = "锁定节点",
-            Level1 = "主体工程",
+            Title = "现有节点",
             IsLeaf = 1,
-            Locked = 1,
         });
+        context.Interaction.YearlyPlanPath = @"C:\副本\数据\工程进度.json";
+        context.Interaction.ReplaceConfirmed = false;
+
         await context.ViewModel.LoadAsync();
-        context.ViewModel.SelectNodeCommand.Execute(context.ViewModel.Groups.Single().Nodes.Single());
+        await context.ViewModel.ImportYearlyPlanAsync();
 
-        await context.ViewModel.ToggleSelectedLockAsync();
-
-        Assert.AreEqual(false, context.Writer.LastLockedValue);
-        Assert.IsNotNull(context.ViewModel.SelectedNode);
-        Assert.IsFalse(context.ViewModel.SelectedNode.IsLocked);
+        Assert.AreEqual(1, context.Interaction.ConfirmedNodeCount);
+        Assert.AreEqual(0, context.Interaction.PickCount);
+        Assert.AreEqual("", context.Importer.ImportedPath);
     }
 
     [TestMethod]
     public async Task ImportYearlyPlanAsync_UsesExplicitlyPickedFileAndShowsCounts()
     {
-        var context = CreateContext();
+        var context = CreateContext(new ProgressNode { Id = "node-1", Sequence = "1", Title = "现有节点", IsLeaf = 1 });
         context.Interaction.YearlyPlanPath = @"C:\副本\数据\工程进度.json";
+        context.Interaction.ReplaceConfirmed = true;
         context.Importer.Result = new ProgressImportResult
         {
-            Inserted = 2,
-            Updated = 3,
-            SkippedLocked = 4,
-            MissingLocked = 1,
+            Cleared = 1,
+            Loaded = 2,
         };
 
+        await context.ViewModel.LoadAsync();
         await context.ViewModel.ImportYearlyPlanAsync();
 
+        Assert.AreEqual(1, context.Interaction.ConfirmedNodeCount);
+        Assert.AreEqual(1, context.Interaction.PickCount);
         Assert.AreEqual(context.Interaction.YearlyPlanPath, context.Importer.ImportedPath);
         Assert.AreSame(context.Importer.Result, context.Interaction.ShownImportResult);
     }
@@ -195,7 +182,6 @@ public sealed class ProgressViewModelTests
     private sealed class FakeWriter(FakeQuery query) : IProgressNodeWriter
     {
         public FakeQuery Query { get; } = query;
-        public bool? LastLockedValue { get; private set; }
         public string DeletedId { get; private set; } = "";
         public string UpdatedId { get; private set; } = "";
         public ProgressNodePatch? LastPatch { get; private set; }
@@ -222,18 +208,7 @@ public sealed class ProgressViewModelTests
         }
 
         public Task<ProgressNode> SetLockedAsync(string id, bool locked, CancellationToken ct = default)
-        {
-            LastLockedValue = locked;
-            var index = Query.Nodes.FindIndex(node => node.Id == id);
-            var updated = Query.Nodes[index] with
-            {
-                Locked = locked ? 1 : 0,
-                LockedAt = locked ? "2026-08-09T10:00:00+08:00" : "",
-                LockedBy = locked ? "pc" : "",
-            };
-            Query.Nodes[index] = updated;
-            return Task.FromResult(updated);
-        }
+            => Task.FromException<ProgressNode>(new NotSupportedException());
     }
 
     private sealed class FakeImporter : IProgressImportService
@@ -252,11 +227,23 @@ public sealed class ProgressViewModelTests
     {
         public string? YearlyPlanPath { get; set; }
         public bool DeleteConfirmed { get; set; }
+        public bool ReplaceConfirmed { get; set; }
+        public int ConfirmedNodeCount { get; private set; } = -1;
+        public int PickCount { get; private set; }
         public ProgressImportResult? ShownImportResult { get; private set; }
 
         public bool ShowNodeEditor(IProgressNodeWriter writer, ProgressNode? node) => false;
         public bool ConfirmDelete(ProgressNode node) => DeleteConfirmed;
-        public string? PickYearlyPlanJson() => YearlyPlanPath;
+        public bool ConfirmYearlyPlanReplace(int existingNodeCount)
+        {
+            ConfirmedNodeCount = existingNodeCount;
+            return ReplaceConfirmed;
+        }
+        public string? PickYearlyPlanJson()
+        {
+            PickCount++;
+            return YearlyPlanPath;
+        }
         public void ShowImportResult(ProgressImportResult result) => ShownImportResult = result;
     }
 }

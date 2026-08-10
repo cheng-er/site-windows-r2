@@ -332,7 +332,7 @@ internal sealed class SqlitePeerMergeService(
             else if (PeerWins(incoming.UpdatedAt, JsonSerializer.Serialize(incoming), local.UpdatedAt, JsonSerializer.Serialize(local))
                      && incoming != local)
             {
-                // locked is ordinary C2C data. It only blocks the yearly MPP import.
+                // Legacy lock columns are ordinary payload data and never affect C2C LWW ordering.
                 await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
                 await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
                 counts.Updated++;

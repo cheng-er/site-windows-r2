@@ -293,11 +293,8 @@ public sealed record ProgressNodeDraft
 /// <summary>M3-CR010：年度计划导入结果。</summary>
 public sealed record ProgressImportResult
 {
-    public int Inserted { get; init; }
-    public int Updated { get; init; }
-    public int SkippedLocked { get; init; }
-    public int MissingLocked { get; init; }
-    public int TotalInJson { get; init; }
+    public int Cleared { get; init; }
+    public int Loaded { get; init; }
 }
 
 public sealed record MetaEntry

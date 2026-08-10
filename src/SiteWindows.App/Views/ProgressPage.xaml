@@ -78,13 +78,6 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
-                            <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="5"
-                                    Padding="6,3" Margin="0,0,5,0"
-                                    ToolTip="本地锁只阻止年度 MPP 导入覆盖，不影响电脑间同步"
-                                    Visibility="{Binding Node.IsLocked, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="锁" FontSize="{StaticResource FontTiny}"
-                                           Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
-                            </Border>
                             <Border x:Name="StatusChip" Background="{StaticResource SideBrush}" CornerRadius="5"
                                     Padding="7,3">
                                 <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
@@ -283,7 +276,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="{StaticResource NeutralBrush}"/>
-                        <TextBlock Text="可编辑 · 锁仅阻止年度导入覆盖" Margin="7,0,14,0"
+                        <TextBlock Text="可编辑 · 增删改可在审计中追溯" Margin="7,0,14,0"
                                    Style="{StaticResource MetaText}"/>
                         <Button Content="新增节点" Style="{StaticResource BtnSmall}"
                                 Command="{Binding AddNodeCommand}"/>
@@ -524,15 +517,6 @@
                                 <TextBlock Text="{Binding SelectedNode.StatusText}" HorizontalAlignment="Right"
                                            FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink2Brush}"/>
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="6" Padding="8,4">
-                                    <TextBlock Text="{Binding SelectedNode.LockBadgeText}"
-                                               FontSize="{StaticResource FontTiny}"
-                                               Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
-                                </Border>
-                                <Button Content="{Binding SelectedNode.LockActionText}" Style="{StaticResource BtnSmall}"
-                                        Margin="8,0,0,0" Command="{Binding ToggleSelectedLockCommand}"/>
-                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -619,7 +603,7 @@
                                    Visibility="{Binding HasRelatedItems, Converter={StaticResource BoolToVisibilityInvert}}"/>
 
                         <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="12,9" Margin="0,18,0,0">
-                            <TextBlock Text="本地锁只阻止年度 MPP 导入覆盖；电脑间 C2C 同步仍按更新时间处理。"
+                            <TextBlock Text="节点新增、修改、删除均记录到 设置→系统→审计，可按节点编号查询历史。"
                                        FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink3Brush}"
                                        TextWrapping="Wrap"/>
                         </Border>

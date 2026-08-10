@@ -11,6 +11,7 @@ public interface IProgressPageInteraction
 {
     bool ShowNodeEditor(IProgressNodeWriter writer, ProgressNode? node);
     bool ConfirmDelete(ProgressNode node);
+    bool ConfirmYearlyPlanReplace(int existingNodeCount);
     string? PickYearlyPlanJson();
     void ShowImportResult(ProgressImportResult result);
 }
@@ -30,6 +31,9 @@ public sealed class ProgressPageInteraction : IProgressPageInteraction
             MessageBoxResult.No);
         return result == MessageBoxResult.Yes;
     }
+
+    public bool ConfirmYearlyPlanReplace(int existingNodeCount)
+        => ProgressImportConfirmDialog.Show(existingNodeCount);
 
     public string? PickYearlyPlanJson()
     {

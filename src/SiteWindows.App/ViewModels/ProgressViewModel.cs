@@ -89,11 +89,6 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
         LateDaysText = IsLate && TargetFinishDay is { } lateTarget
             ? $"滞后 {Math.Max(1, today.DayNumber - lateTarget.DayNumber)} 天"
             : "";
-        IsLocked = node.Locked == 1;
-        LockBadgeText = IsLocked
-            ? "本地锁 · 不随年度导入更新"
-            : "年度导入可更新";
-        LockActionText = IsLocked ? "解锁" : "上锁";
     }
 
     public ProgressNode Node { get; }
@@ -126,9 +121,6 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
     public bool IsNotStarted { get; }
     public bool IsActive { get; }
     public bool HasDelayDetails { get; }
-    public bool IsLocked { get; }
-    public string LockBadgeText { get; }
-    public string LockActionText { get; }
     public DateOnly? PlannedStartDay { get; }
     public DateOnly? TargetFinishDay { get; }
 
@@ -259,7 +251,7 @@ public sealed class ProgressTimeTickViewModel
 }
 
 /// <summary>
-/// 工程进度页（U7 + CR-010）：节点层级分组、筛选、可编辑详情、覆盖锁与年度导入。
+/// 工程进度页（U7 + CR-010）：节点层级分组、筛选、可编辑详情与清空重建式年度导入。
 /// </summary>
 public sealed class ProgressViewModel : ViewModelBase
 {
@@ -274,7 +266,6 @@ public sealed class ProgressViewModel : ViewModelBase
     private readonly RelayCommand _addNodeCommand;
     private readonly RelayCommand _editSelectedNodeCommand;
     private readonly RelayCommand _deleteSelectedNodeCommand;
-    private readonly RelayCommand _toggleSelectedLockCommand;
     private readonly RelayCommand _importYearlyPlanCommand;
 
     public ProgressViewModel(
@@ -306,7 +297,6 @@ public sealed class ProgressViewModel : ViewModelBase
         _addNodeCommand = new RelayCommand(async _ => await AddNodeAsync(), _ => IsIdle);
         _editSelectedNodeCommand = new RelayCommand(async _ => await EditSelectedNodeAsync(), _ => CanEditSelection);
         _deleteSelectedNodeCommand = new RelayCommand(async _ => await DeleteSelectedNodeAsync(), _ => CanEditSelection);
-        _toggleSelectedLockCommand = new RelayCommand(async _ => await ToggleSelectedLockAsync(), _ => CanEditSelection);
         _importYearlyPlanCommand = new RelayCommand(async _ => await ImportYearlyPlanAsync(), _ => IsIdle);
     }
 
@@ -338,7 +328,6 @@ public sealed class ProgressViewModel : ViewModelBase
     public ICommand AddNodeCommand => _addNodeCommand;
     public ICommand EditSelectedNodeCommand => _editSelectedNodeCommand;
     public ICommand DeleteSelectedNodeCommand => _deleteSelectedNodeCommand;
-    public ICommand ToggleSelectedLockCommand => _toggleSelectedLockCommand;
     public ICommand ImportYearlyPlanCommand => _importYearlyPlanCommand;
 
     private string _keyword = "";
@@ -499,21 +488,22 @@ public sealed class ProgressViewModel : ViewModelBase
         }, "删除工程节点失败");
     }
 
-    public async Task ToggleSelectedLockAsync()
-    {
-        if (!CanEditSelection || SelectedNode is null) return;
-        var selected = SelectedNode.Node;
-        await RunBusyAsync(async () =>
-        {
-            await _writer.SetLockedAsync(selected.Id, selected.Locked != 1);
-            await LoadAsync(selected.Id, openDetail: true, CancellationToken.None);
-        }, selected.Locked == 1 ? "解锁工程节点失败" : "上锁工程节点失败");
-    }
-
     public async Task ImportYearlyPlanAsync()
     {
         if (IsBusy) return;
         ErrorText = "";
+        int existingNodeCount;
+        try
+        {
+            existingNodeCount = (await _query.GetProgressNodesAsync(CancellationToken.None)).Count;
+            if (!_interaction.ConfirmYearlyPlanReplace(existingNodeCount)) return;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"打开年度导入确认失败：{ex.Message}";
+            return;
+        }
+
         string? jsonPath;
         try
         {
@@ -606,7 +596,6 @@ public sealed class ProgressViewModel : ViewModelBase
         _addNodeCommand?.RaiseCanExecuteChanged();
         _editSelectedNodeCommand?.RaiseCanExecuteChanged();
         _deleteSelectedNodeCommand?.RaiseCanExecuteChanged();
-        _toggleSelectedLockCommand?.RaiseCanExecuteChanged();
         _importYearlyPlanCommand?.RaiseCanExecuteChanged();
     }
 

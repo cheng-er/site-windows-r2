@@ -297,7 +297,7 @@ public interface IPeerC2CService
         CancellationToken ct = default);
 }
 
-/// <summary>M3-CR010：工程进度节点写路径。写入即置本地锁。</summary>
+/// <summary>M3-CR010：工程进度节点写路径；每次增删改均写入审计历史。</summary>
 public interface IProgressNodeWriter
 {
     Task<ProgressNode> UpdateNodeAsync(
@@ -313,6 +313,7 @@ public interface IProgressNodeWriter
         string id,
         CancellationToken ct = default);
 
+    /// <summary>兼容冻结签名；CR-010-R 已移除锁能力，调用将返回不支持。</summary>
     Task<ProgressNode> SetLockedAsync(
         string id,
         bool locked,

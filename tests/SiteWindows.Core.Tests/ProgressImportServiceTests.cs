@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Tests.Support;
@@ -9,123 +10,66 @@ namespace SiteWindows.Core.Tests;
 public sealed class ProgressImportServiceTests
 {
     [TestMethod]
-    public async Task ImportYearlyPlanAsync_InsertsNewAndUpdatesUnlocked()
+    public async Task ImportYearlyPlanAsync_ClearsAllAndLoadsIncomingNodesWithOneAudit()
     {
         await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            "UPDATE progress_nodes SET locked=1, locked_at='2026-08-08T08:00:00+08:00', locked_by='pc' WHERE id='node-1'");
         var import = OpenImport(database);
         var jsonPath = await WriteJsonAsync(new[]
         {
-            new { id = "node-1", sequence = "1", title = "节点一 已改", status = "进行中", planned_start = "2026-01-01", target_finish = "2026-02-01", is_summary = 0, is_leaf = 1 },
-            new { id = "node-3", sequence = "3", title = "节点三 新增", status = "未开始", planned_start = "2026-03-01", target_finish = "2026-04-01", is_summary = 0, is_leaf = 1 },
+            new { id = "node-1", sequence = "1", title = "节点一 新计划", status = "进行中", planned_start = "2027-01-01", target_finish = "2027-02-01", is_summary = 0, is_leaf = 1 },
+            new { id = "node-3", sequence = "3", title = "节点三 新计划", status = "未开始", planned_start = "2027-03-01", target_finish = "2027-04-01", is_summary = 0, is_leaf = 1 },
         });
 
         var result = await import.ImportYearlyPlanAsync(jsonPath);
 
-        Assert.AreEqual(1, result.Inserted);
-        Assert.AreEqual(1, result.Updated);
-        Assert.AreEqual(0, result.SkippedLocked);
-        Assert.AreEqual(0, result.MissingLocked);
-        var titles = (await GetTitlesAsync(database)).ToList();
-        CollectionAssert.Contains(titles, "节点一 已改");
-        CollectionAssert.Contains(titles, "节点三 新增");
+        Assert.AreEqual(2, result.Cleared);
+        Assert.AreEqual(2, result.Loaded);
+        var rows = await ReadNodesAsync(database);
+        Assert.AreEqual(2, rows.Count);
+        CollectionAssert.AreEqual(new[] { "node-1", "node-3" }, rows.Select(row => row.Id).ToArray());
+        Assert.AreEqual("节点一 新计划", rows[0].Title, "原锁定节点也必须被新计划替换。");
+        Assert.IsTrue(rows.All(row => row.Locked == 0 && row.LockedAt == "" && row.LockedBy == ""));
+
+        var importLogs = (await database.GetEditLogsAsync())
+            .Where(row => row.Source == "win-mpp")
+            .ToArray();
+        Assert.AreEqual(1, importLogs.Length);
+        Assert.AreEqual("progress_nodes", importLogs[0].Table);
+        Assert.AreEqual("年度导入·清空 2 建 2", importLogs[0].NewValue);
     }
 
     [TestMethod]
-    public async Task ImportYearlyPlanAsync_SkipsLockedAndMarksMissing()
+    public async Task ImportYearlyPlanAsync_WhenAnyNodeHasNoId_LeavesExistingNodesUntouched()
     {
         await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync(
-            """
-            UPDATE progress_nodes SET locked=1, locked_at='2026-08-08T08:00:00+08:00', locked_by='pc'
-            WHERE id='node-1'
-            """);
         var import = OpenImport(database);
-        var jsonPath = await WriteJsonAsync(new[]
-        {
-            new { id = "node-1", sequence = "1", title = "节点一 试图覆盖", status = "进行中", planned_start = "2026-01-01", target_finish = "2026-02-01", is_summary = 0, is_leaf = 1 },
-        });
+        var jsonPath = await WriteJsonAsync(new[] { new { title = "缺少节点 id" } });
 
-        var result = await import.ImportYearlyPlanAsync(jsonPath);
+        await Assert.ThrowsExceptionAsync<InvalidDataException>(() => import.ImportYearlyPlanAsync(jsonPath));
 
-        Assert.AreEqual(0, result.Inserted);
-        Assert.AreEqual(0, result.Updated);
-        Assert.AreEqual(1, result.SkippedLocked);
-        Assert.AreEqual(0, result.MissingLocked);
-        var title = await GetTitleAsync(database, "node-1");
-        Assert.AreEqual("节点一", title);
+        var rows = await ReadNodesAsync(database);
+        CollectionAssert.AreEqual(new[] { "node-1", "node-2" }, rows.Select(row => row.Id).ToArray());
+        Assert.AreEqual(0, (await database.GetEditLogsAsync()).Count(row => row.Source == "win-mpp"));
     }
 
     [TestMethod]
-    public async Task ImportYearlyPlanAsync_IsIdempotent()
+    public async Task ImportYearlyPlanAsync_WhenInsertFails_RollsBackClearAndAudit()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var import = OpenImport(database);
         var jsonPath = await WriteJsonAsync(new[]
         {
-            new
-            {
-                id = "node-1",
-                sequence = "1",
-                title = "节点一",
-                status = "",
-                planned_start = "",
-                target_finish = "",
-                is_summary = 0,
-                is_leaf = 1,
-                level1 = "",
-                unit = "",
-                workface = "",
-                hierarchy = "",
-            },
+            new { id = "duplicate", sequence = "1", title = "首次插入" },
+            new { id = "duplicate", sequence = "2", title = "重复主键" },
         });
 
-        var first = await import.ImportYearlyPlanAsync(jsonPath);
-        var second = await import.ImportYearlyPlanAsync(jsonPath);
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => import.ImportYearlyPlanAsync(jsonPath));
 
-        Assert.AreEqual(1, first.Updated);
-        Assert.AreEqual(0, second.Inserted);
-        Assert.AreEqual(0, second.Updated);
-        Assert.AreEqual(2L, await database.GetCountAsync("progress_nodes"));
-    }
-
-    [TestMethod]
-    public async Task ImportYearlyPlanAsync_MissingLockedMarkerIsIdempotent()
-    {
-        await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync(
-            "UPDATE progress_nodes SET locked=1, locked_at='2026-08-08T08:00:00+08:00', locked_by='pc' WHERE id='node-2'");
-        var import = OpenImport(database);
-        var jsonPath = await WriteJsonAsync(new[]
-        {
-            new
-            {
-                id = "node-1",
-                sequence = "1",
-                title = "节点一",
-                status = "",
-                planned_start = "",
-                target_finish = "",
-                is_summary = 0,
-                is_leaf = 1,
-                level1 = "",
-                unit = "",
-                workface = "",
-                hierarchy = "",
-            },
-        });
-
-        var first = await import.ImportYearlyPlanAsync(jsonPath);
-        var firstSnapshot = await GetNodeImportSnapshotAsync(database, "node-2");
-        var editLogCountAfterFirst = (await database.GetEditLogsAsync()).Count;
-        var second = await import.ImportYearlyPlanAsync(jsonPath);
-        var secondSnapshot = await GetNodeImportSnapshotAsync(database, "node-2");
-        var editLogCountAfterSecond = (await database.GetEditLogsAsync()).Count;
-
-        Assert.AreEqual(1, first.MissingLocked);
-        Assert.AreEqual(1, second.MissingLocked);
-        Assert.AreEqual(firstSnapshot.Source, secondSnapshot.Source);
-        Assert.AreEqual(firstSnapshot.UpdatedAt, secondSnapshot.UpdatedAt);
-        Assert.AreEqual(editLogCountAfterFirst, editLogCountAfterSecond);
+        var rows = await ReadNodesAsync(database);
+        CollectionAssert.AreEqual(new[] { "node-1", "node-2" }, rows.Select(row => row.Id).ToArray());
+        Assert.AreEqual(0, (await database.GetEditLogsAsync()).Count(row => row.Source == "win-mpp"));
     }
 
     private static IProgressImportService OpenImport(TemporaryV11Database database) =>
@@ -136,62 +80,39 @@ public sealed class ProgressImportServiceTests
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         await database.ExecuteAsync(
-            """
-            INSERT INTO progress_nodes(id, sequence, title, updated_at)
-            VALUES('node-1', '1', '节点一', '2026-08-08T08:00:00+08:00')
-            """);
+            "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('node-1', '1', '节点一', '2026-08-08T08:00:00+08:00')");
         await database.ExecuteAsync(
-            """
-            INSERT INTO progress_nodes(id, sequence, title, updated_at)
-            VALUES('node-2', '2', '节点二', '2026-08-08T08:00:00+08:00')
-            """);
+            "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('node-2', '2', '节点二', '2026-08-08T08:00:00+08:00')");
         return database;
     }
 
     private static async Task<string> WriteJsonAsync(object nodes)
     {
-        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"progress-import-{Guid.NewGuid():N}.json");
+        var path = Path.Combine(Path.GetTempPath(), $"progress-import-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(nodes));
         return path;
     }
 
-    private static async Task<IReadOnlyList<string>> GetTitlesAsync(TemporaryV11Database database)
+    private static async Task<IReadOnlyList<NodeSnapshot>> ReadNodesAsync(TemporaryV11Database database)
     {
-        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT title FROM progress_nodes ORDER BY sequence";
+        command.CommandText = "SELECT id, title, locked, locked_at, locked_by FROM progress_nodes ORDER BY sequence";
         await using var reader = await command.ExecuteReaderAsync();
-        var titles = new List<string>();
+        var rows = new List<NodeSnapshot>();
         while (await reader.ReadAsync())
         {
-            titles.Add(reader.GetString(0));
+            rows.Add(new NodeSnapshot(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetInt32(2),
+                reader.GetString(3),
+                reader.GetString(4)));
         }
 
-        return titles;
+        return rows;
     }
 
-    private static async Task<string> GetTitleAsync(TemporaryV11Database database, string id)
-    {
-        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT title FROM progress_nodes WHERE id=$id";
-        command.Parameters.AddWithValue("$id", id);
-        return (string)(await command.ExecuteScalarAsync() ?? "");
-    }
-
-    private static async Task<(string Source, string UpdatedAt)> GetNodeImportSnapshotAsync(
-        TemporaryV11Database database,
-        string id)
-    {
-        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT source, updated_at FROM progress_nodes WHERE id=$id";
-        command.Parameters.AddWithValue("$id", id);
-        await using var reader = await command.ExecuteReaderAsync();
-        Assert.IsTrue(await reader.ReadAsync());
-        return (reader.GetString(0), reader.GetString(1));
-    }
+    private sealed record NodeSnapshot(string Id, string Title, int Locked, string LockedAt, string LockedBy);
 }

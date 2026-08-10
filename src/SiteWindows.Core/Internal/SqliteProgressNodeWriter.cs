@@ -14,7 +14,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         "is_summary", "is_leaf", "status", "planned_start", "target_finish",
         "latest_progress", "actual_finish_date", "updated_at", "delay_reason",
         "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source", "locked", "locked_at", "locked_by",
+        "gantt", "source",
     };
 
     public Task<ProgressNode> UpdateNodeAsync(string id, ProgressNodePatch patch, CancellationToken ct = default)
@@ -43,13 +43,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
 
             var at = Now();
             values["updated_at"] = at;
-            values["locked"] = 1;
-            values["locked_at"] = at;
-            values["locked_by"] = "pc";
             fields.Add("updated_at");
-            fields.Add("locked");
-            fields.Add("locked_at");
-            fields.Add("locked_by");
 
             await UpdateNodeAsync(connection, transaction, id, values, fields, token);
 
@@ -67,18 +61,6 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
                     change.NewValue,
                     token);
             }
-
-            await InsertEditLogAsync(
-                connection,
-                transaction,
-                at,
-                "progress_nodes",
-                id,
-                "locked",
-                "update",
-                existing.Locked.ToString(CultureInfo.InvariantCulture),
-                "1",
-                token);
 
             return await ReadNodeAsync(connection, transaction, id, token)
                    ?? throw new InvalidOperationException("更新后读取节点失败。");
@@ -117,9 +99,6 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
                 ["needs_report"] = draft.NeedsReport,
                 ["gantt"] = draft.Gantt,
                 ["source"] = draft.Source,
-                ["locked"] = 1,
-                ["locked_at"] = at,
-                ["locked_by"] = "pc",
             };
 
             await InsertNodeAsync(connection, transaction, values, token);
@@ -188,50 +167,8 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     public Task<ProgressNode> SetLockedAsync(string id, bool locked, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
-        {
-            var existing = await ReadNodeAsync(connection, transaction, id, token);
-            if (existing is null)
-            {
-                throw new KeyNotFoundException($"未找到进度节点 '{id}'。");
-            }
-
-            if (existing.Locked == (locked ? 1 : 0))
-            {
-                return existing;
-            }
-
-            var at = Now();
-            var values = ToValues(existing);
-            values["locked"] = locked ? 1 : 0;
-            values["locked_at"] = locked ? at : "";
-            values["locked_by"] = locked ? "pc" : "";
-            values["updated_at"] = at;
-
-            await UpdateNodeAsync(
-                connection,
-                transaction,
-                id,
-                values,
-                new[] { "locked", "locked_at", "locked_by", "updated_at" },
-                token);
-
-            await InsertEditLogAsync(
-                connection,
-                transaction,
-                at,
-                "progress_nodes",
-                id,
-                "locked",
-                "update",
-                existing.Locked.ToString(CultureInfo.InvariantCulture),
-                locked ? "1" : "0",
-                token);
-
-            return await ReadNodeAsync(connection, transaction, id, token)
-                   ?? throw new InvalidOperationException("更新后读取节点失败。");
-        }, ct);
+        return Task.FromException<ProgressNode>(
+            new NotSupportedException("CR-010-R 已移除工程节点锁；请直接新增、修改或删除节点。"));
     }
 
     private static async Task<ProgressNode?> ReadNodeAsync(
@@ -419,9 +356,6 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         ["needs_report"] = node.NeedsReport,
         ["gantt"] = node.Gantt,
         ["source"] = node.Source,
-        ["locked"] = node.Locked,
-        ["locked_at"] = node.LockedAt,
-        ["locked_by"] = node.LockedBy,
     };
 
     private static ProgressNode ReadNode(SqliteDataReader reader) => new()

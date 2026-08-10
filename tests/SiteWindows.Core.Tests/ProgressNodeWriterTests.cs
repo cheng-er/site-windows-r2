@@ -9,9 +9,11 @@ namespace SiteWindows.Core.Tests;
 public sealed class ProgressNodeWriterTests
 {
     [TestMethod]
-    public async Task UpdateNodeAsync_SetsLockedAndWritesEditLog()
+    public async Task UpdateNodeAsync_LeavesLegacyLockColumnsUntouchedAndAuditsEachChange()
     {
         await using var database = await CreateMigratedDatabaseWithNodeAsync();
+        await database.ExecuteAsync(
+            "UPDATE progress_nodes SET locked=1, locked_at='2026-08-08T08:00:00+08:00', locked_by='legacy' WHERE id='node-1'");
         var writer = OpenWriter(database);
 
         var node = await writer.UpdateNodeAsync("node-1", new ProgressNodePatch
@@ -23,28 +25,16 @@ public sealed class ProgressNodeWriterTests
         Assert.AreEqual("进行中", node.Status);
         Assert.AreEqual("50%", node.LatestProgress);
         Assert.AreEqual(1, node.Locked);
-        Assert.AreEqual("pc", node.LockedBy);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(node.LockedAt));
-        var editLogs = await database.GetEditLogsAsync();
-        Assert.IsTrue(editLogs.Any(r => r.Table == "progress_nodes" && r.Field == "locked" && r.NewValue == "1"));
+        Assert.AreEqual("legacy", node.LockedBy);
+        var editLogs = (await database.GetEditLogsAsync())
+            .Where(row => row.Table == "progress_nodes" && row.ItemId == "node-1")
+            .ToArray();
+        CollectionAssert.AreEquivalent(new[] { "latest_progress", "status" }, editLogs.Select(row => row.Field).ToArray());
+        Assert.IsTrue(editLogs.All(row => row.Source == "win" && row.Operation == "update"));
     }
 
     [TestMethod]
-    public async Task SetLockedAsync_TogglesLock()
-    {
-        await using var database = await CreateMigratedDatabaseWithNodeAsync();
-        var writer = OpenWriter(database);
-
-        var locked = await writer.SetLockedAsync("node-1", true);
-        Assert.AreEqual(1, locked.Locked);
-
-        var unlocked = await writer.SetLockedAsync("node-1", false);
-        Assert.AreEqual(0, unlocked.Locked);
-        Assert.AreEqual("", unlocked.LockedAt);
-    }
-
-    [TestMethod]
-    public async Task AddLocalNodeAsync_IsLockedByDefault()
+    public async Task AddLocalNodeAsync_UsesDeadColumnDefaultsAndWritesCreateAudit()
     {
         await using var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
@@ -58,13 +48,16 @@ public sealed class ProgressNodeWriterTests
         });
 
         Assert.AreEqual("node-local", node.Id);
-        Assert.AreEqual(1, node.Locked);
-        Assert.AreEqual("pc", node.LockedBy);
-        Assert.AreEqual(1L, await database.GetCountAsync("progress_nodes"));
+        Assert.AreEqual(0, node.Locked);
+        Assert.AreEqual("", node.LockedAt);
+        Assert.AreEqual("", node.LockedBy);
+        var audit = (await database.GetEditLogsAsync()).Single(row => row.ItemId == "node-local");
+        Assert.AreEqual("win", audit.Source);
+        Assert.AreEqual("create", audit.Operation);
     }
 
     [TestMethod]
-    public async Task DeleteNodeAsync_WritesTombstone()
+    public async Task DeleteNodeAsync_WritesTombstoneAndDeleteAudit()
     {
         await using var database = await CreateMigratedDatabaseWithNodeAsync();
         var writer = OpenWriter(database);
@@ -73,6 +66,21 @@ public sealed class ProgressNodeWriterTests
 
         Assert.AreEqual(0L, await database.GetCountAsync("progress_nodes"));
         Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+        var audit = (await database.GetEditLogsAsync()).Single(row => row.ItemId == "node-1");
+        Assert.AreEqual("win", audit.Source);
+        Assert.AreEqual("delete", audit.Operation);
+    }
+
+    [TestMethod]
+    public async Task SetLockedAsync_CompatibilityMethodIsDisabledWithoutMutation()
+    {
+        await using var database = await CreateMigratedDatabaseWithNodeAsync();
+        var writer = OpenWriter(database);
+
+        await Assert.ThrowsExceptionAsync<NotSupportedException>(() => writer.SetLockedAsync("node-1", true));
+
+        Assert.AreEqual(1L, await database.GetCountAsync("progress_nodes"));
+        Assert.AreEqual(0, (await database.GetEditLogsAsync()).Count);
     }
 
     private static IProgressNodeWriter OpenWriter(TemporaryV11Database database) =>
@@ -83,10 +91,7 @@ public sealed class ProgressNodeWriterTests
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         await database.ExecuteAsync(
-            """
-            INSERT INTO progress_nodes(id, sequence, title, updated_at)
-            VALUES('node-1', '1', '原节点', '2026-08-08T08:00:00+08:00')
-            """);
+            "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('node-1', '1', '原节点', '2026-08-08T08:00:00+08:00')");
         return database;
     }
 }
