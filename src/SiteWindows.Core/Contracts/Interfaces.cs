@@ -278,6 +278,36 @@ public interface IPeerEndpointTransport
         CancellationToken ct = default);
 }
 
+/// <summary>M3-CR010：工程进度节点写路径。写入即置本地锁。</summary>
+public interface IProgressNodeWriter
+{
+    Task<ProgressNode> UpdateNodeAsync(
+        string id,
+        ProgressNodePatch patch,
+        CancellationToken ct = default);
+
+    Task<ProgressNode> AddLocalNodeAsync(
+        ProgressNodeDraft draft,
+        CancellationToken ct = default);
+
+    Task DeleteNodeAsync(
+        string id,
+        CancellationToken ct = default);
+
+    Task<ProgressNode> SetLockedAsync(
+        string id,
+        bool locked,
+        CancellationToken ct = default);
+}
+
+/// <summary>M3-CR010：MPP 年度计划导入（C# 替代 Python sync.py:582）。</summary>
+public interface IProgressImportService
+{
+    Task<ProgressImportResult> ImportYearlyPlanAsync(
+        string jsonPath,
+        CancellationToken ct = default);
+}
+
 /// <summary>
 /// 冻结于 B2：Core 组合根；应用层只保存接口实例。后续新增或变更能力须经设计方裁决。
 /// </summary>
@@ -316,4 +346,8 @@ public interface ISiteWindowsCoreFactory
     IPeerDeviceService OpenPeerDeviceService(string databasePath);
 
     IPeerEndpointTransport OpenPeerEndpointTransport(string configPath);
+
+    IProgressNodeWriter OpenProgressNodeWriter(string databasePath);
+
+    IProgressImportService OpenProgressImportService(string databasePath);
 }

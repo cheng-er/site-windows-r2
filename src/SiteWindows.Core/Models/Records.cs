@@ -76,6 +76,9 @@ public sealed record ProgressNode
     [JsonPropertyName("needs_report")] public int NeedsReport { get; init; }
     [JsonPropertyName("gantt")] public string Gantt { get; init; } = "{}";
     [JsonPropertyName("source")] public string Source { get; init; } = "{}";
+    [JsonPropertyName("locked")] public int Locked { get; init; }
+    [JsonPropertyName("locked_at")] public string LockedAt { get; init; } = "";
+    [JsonPropertyName("locked_by")] public string LockedBy { get; init; } = "";
 }
 
 public sealed record Recurrence
@@ -209,6 +212,57 @@ public sealed record PeerExchangeResult
     public bool Succeeded => string.IsNullOrWhiteSpace(Error);
 }
 
+/// <summary>M3-CR010：工程进度节点编辑补丁。</summary>
+public sealed record ProgressNodePatch
+{
+    public string? PlannedStart { get; init; }
+    public string? TargetFinish { get; init; }
+    public string? Status { get; init; }
+    public string? LatestProgress { get; init; }
+    public string? ActualFinishDate { get; init; }
+    public string? DelayReason { get; init; }
+    public string? ImpactAssessment { get; init; }
+    public string? RecoveryAction { get; init; }
+    public string? DelayNote { get; init; }
+    public int? NeedsReport { get; init; }
+}
+
+/// <summary>M3-CR010：新建本地进度节点草稿。</summary>
+public sealed record ProgressNodeDraft
+{
+    public string Id { get; init; } = "";
+    public string Sequence { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Level1 { get; init; } = "";
+    public string Unit { get; init; } = "";
+    public string Workface { get; init; } = "";
+    public string Hierarchy { get; init; } = "";
+    public int IsSummary { get; init; }
+    public int IsLeaf { get; init; }
+    public string Status { get; init; } = "";
+    public string PlannedStart { get; init; } = "";
+    public string TargetFinish { get; init; } = "";
+    public string LatestProgress { get; init; } = "";
+    public string ActualFinishDate { get; init; } = "";
+    public string DelayReason { get; init; } = "";
+    public string ImpactAssessment { get; init; } = "";
+    public string RecoveryAction { get; init; } = "";
+    public string DelayNote { get; init; } = "";
+    public int NeedsReport { get; init; }
+    public string Gantt { get; init; } = "{}";
+    public string Source { get; init; } = "{}";
+}
+
+/// <summary>M3-CR010：年度计划导入结果。</summary>
+public sealed record ProgressImportResult
+{
+    public int Inserted { get; init; }
+    public int Updated { get; init; }
+    public int SkippedLocked { get; init; }
+    public int MissingLocked { get; init; }
+    public int TotalInJson { get; init; }
+}
+
 public sealed record MetaEntry
 {
     [JsonPropertyName("k")] public string Key { get; init; } = "";
@@ -236,7 +290,8 @@ public sealed record MigrationResult(
     bool SchemaVersionUpdated,
     bool NextStepsAdded,
     bool ReminderFiredTableCreated,
-    bool TombstonesTableCreated);
+    bool TombstonesTableCreated,
+    bool ProgressNodesLockedAdded);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

@@ -23,7 +23,7 @@ public sealed class DataContractTests
             "id", "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary",
             "is_leaf", "status", "planned_start", "target_finish", "latest_progress",
             "actual_finish_date", "updated_at", "delay_reason", "impact_assessment", "recovery_action",
-            "delay_note", "needs_report", "gantt", "source");
+            "delay_note", "needs_report", "gantt", "source", "locked", "locked_at", "locked_by");
         AssertJsonFields<Recurrence>(
             "id", "enabled", "template", "rule", "lead_days", "next_due", "created_at");
         AssertJsonFields<EditLogEntry>(

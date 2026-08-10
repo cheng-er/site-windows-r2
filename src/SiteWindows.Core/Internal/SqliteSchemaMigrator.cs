@@ -208,6 +208,38 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         cancellationToken);
                 }
 
+                var progressNodeColumns = await GetProgressNodeColumnsAsync(connection, transaction, cancellationToken);
+                var progressNodesLockedAdded = false;
+                if (!progressNodeColumns.Contains("locked"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE progress_nodes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0",
+                        cancellationToken);
+                    progressNodesLockedAdded = true;
+                }
+
+                if (!progressNodeColumns.Contains("locked_at"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE progress_nodes ADD COLUMN locked_at TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    progressNodesLockedAdded = true;
+                }
+
+                if (!progressNodeColumns.Contains("locked_by"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE progress_nodes ADD COLUMN locked_by TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    progressNodesLockedAdded = true;
+                }
+
                 var schemaVersionUpdated = !string.Equals(
                     currentVersion,
                     TargetSchemaVersion,
@@ -229,7 +261,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(recurrencesTableCreated)
                     + Convert.ToInt32(nextStepsAdded)
                     + Convert.ToInt32(reminderFiredTableCreated)
-                    + Convert.ToInt32(tombstonesTableCreated);
+                    + Convert.ToInt32(tombstonesTableCreated)
+                    + Convert.ToInt32(progressNodesLockedAdded);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -239,7 +272,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     schemaVersionUpdated,
                     nextStepsAdded,
                     reminderFiredTableCreated,
-                    tombstonesTableCreated);
+                    tombstonesTableCreated,
+                    progressNodesLockedAdded);
             }
             catch
             {
@@ -278,6 +312,24 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "PRAGMA table_info(items)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var columns = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        return columns;
+    }
+
+    private static async Task<HashSet<string>> GetProgressNodeColumnsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(progress_nodes)";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var columns = new HashSet<string>(StringComparer.Ordinal);
         while (await reader.ReadAsync(cancellationToken))

@@ -89,4 +89,10 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
         var configured = SyncConfigurationLoader.Load(configPath, "");
         return new PeerEndpointTransport(configured.RemoteStore, configured.Options);
     }
+
+    public IProgressNodeWriter OpenProgressNodeWriter(string databasePath)
+        => new SqliteProgressNodeWriter(new SqliteConnectionFactory(databasePath));
+
+    public IProgressImportService OpenProgressImportService(string databasePath)
+        => new SqliteProgressImportService(new SqliteConnectionFactory(databasePath));
 }
