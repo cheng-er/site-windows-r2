@@ -187,6 +187,27 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         cancellationToken);
                 }
 
+                var tombstonesTableCreated = !await TableExistsAsync(
+                    connection,
+                    transaction,
+                    "tombstones",
+                    cancellationToken);
+                if (tombstonesTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                    CREATE TABLE IF NOT EXISTS tombstones (
+                      id TEXT PRIMARY KEY,
+                      tbl TEXT NOT NULL,
+                      deleted_at TEXT NOT NULL,
+                      by_device TEXT NOT NULL DEFAULT ''
+                    )
+                    """,
+                        cancellationToken);
+                }
+
                 var schemaVersionUpdated = !string.Equals(
                     currentVersion,
                     TargetSchemaVersion,
@@ -207,7 +228,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(remindUpdatedAtAdded)
                     + Convert.ToInt32(recurrencesTableCreated)
                     + Convert.ToInt32(nextStepsAdded)
-                    + Convert.ToInt32(reminderFiredTableCreated);
+                    + Convert.ToInt32(reminderFiredTableCreated)
+                    + Convert.ToInt32(tombstonesTableCreated);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -216,7 +238,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     recurrencesTableCreated,
                     schemaVersionUpdated,
                     nextStepsAdded,
-                    reminderFiredTableCreated);
+                    reminderFiredTableCreated,
+                    tombstonesTableCreated);
             }
             catch
             {

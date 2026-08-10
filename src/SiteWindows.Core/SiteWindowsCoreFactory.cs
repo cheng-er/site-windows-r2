@@ -77,4 +77,7 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
 
     public IAuditLogStore OpenAuditLogStore(string databasePath)
         => new SqliteAuditLogStore(new SqliteConnectionFactory(databasePath));
+
+    public IPeerReplicationService OpenPeerReplicationService(string databasePath)
+        => new SqlitePeerReplicationService(new SqliteConnectionFactory(databasePath));
 }

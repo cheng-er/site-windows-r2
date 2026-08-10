@@ -147,6 +147,50 @@ public sealed record DailyLog
     [JsonPropertyName("imported_at")] public string ImportedAt { get; init; } = "";
 }
 
+/// <summary>M2-多端P1：端点文件顶层结构（只读导出/解析）。</summary>
+public sealed record PeerEndpointState
+{
+    [JsonPropertyName("schema_version")] public string SchemaVersion { get; init; } = "1.0";
+    [JsonPropertyName("device_id")] public string DeviceId { get; init; } = "";
+    [JsonPropertyName("generated_at")] public string GeneratedAt { get; init; } = "";
+    [JsonPropertyName("sync_rev_watermark")] public int SyncRevWatermark { get; init; }
+    [JsonPropertyName("items")] public IReadOnlyList<SiteItem> Items { get; init; } = Array.Empty<SiteItem>();
+    [JsonPropertyName("timeline")] public IReadOnlyList<TimelineEntry> Timeline { get; init; } = Array.Empty<TimelineEntry>();
+    [JsonPropertyName("next_steps")] public IReadOnlyList<NextStepsSnapshot> NextSteps { get; init; } = Array.Empty<NextStepsSnapshot>();
+    [JsonPropertyName("recurrences")] public IReadOnlyList<Recurrence> Recurrences { get; init; } = Array.Empty<Recurrence>();
+    [JsonPropertyName("progress_nodes")] public IReadOnlyList<ProgressNode> ProgressNodes { get; init; } = Array.Empty<ProgressNode>();
+    [JsonPropertyName("daily_logs")] public IReadOnlyList<DailyLog> DailyLogs { get; init; } = Array.Empty<DailyLog>();
+    [JsonPropertyName("tombstones")] public IReadOnlyList<TombstoneEntry> Tombstones { get; init; } = Array.Empty<TombstoneEntry>();
+}
+
+public sealed record NextStepsSnapshot
+{
+    [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
+    [JsonPropertyName("next_steps")] public string NextSteps { get; init; } = "[]";
+}
+
+public sealed record TombstoneEntry
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("tbl")] public string Table { get; init; } = "";
+    [JsonPropertyName("deleted_at")] public string DeletedAt { get; init; } = "";
+    [JsonPropertyName("by_device")] public string ByDevice { get; init; } = "";
+}
+
+/// <summary>M2-多端P1：ParsePeerStateAsync 返回的只读摘要。</summary>
+public sealed record PeerStateSummary
+{
+    public string DeviceId { get; init; } = "";
+    public string GeneratedAt { get; init; } = "";
+    public int ItemCount { get; init; }
+    public int TimelineCount { get; init; }
+    public int NextStepsCount { get; init; }
+    public int RecurrenceCount { get; init; }
+    public int ProgressNodeCount { get; init; }
+    public int DailyLogCount { get; init; }
+    public int TombstoneCount { get; init; }
+}
+
 public sealed record MetaEntry
 {
     [JsonPropertyName("k")] public string Key { get; init; } = "";
@@ -173,7 +217,8 @@ public sealed record MigrationResult(
     bool RecurrencesTableCreated,
     bool SchemaVersionUpdated,
     bool NextStepsAdded,
-    bool ReminderFiredTableCreated);
+    bool ReminderFiredTableCreated,
+    bool TombstonesTableCreated);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

@@ -27,6 +27,10 @@ public sealed class SchemaMigrationTests
         CollectionAssert.AreEquivalent(
             new[] { "id", "item_id", "kind", "at", "fired_at" },
             reminderFiredColumns.ToList());
+        var tombstonesColumns = await database.GetColumnsAsync("tombstones");
+        CollectionAssert.AreEquivalent(
+            new[] { "id", "tbl", "deleted_at", "by_device" },
+            tombstonesColumns.ToList());
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
@@ -34,7 +38,8 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.RecurrencesTableCreated);
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
-        Assert.AreEqual(5, result.AppliedChangeCount);
+        Assert.IsTrue(result.TombstonesTableCreated);
+        Assert.AreEqual(6, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -54,10 +59,11 @@ public sealed class SchemaMigrationTests
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
+        Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(2, result.AppliedChangeCount);
+        Assert.AreEqual(3, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -78,10 +84,12 @@ public sealed class SchemaMigrationTests
 
         Assert.AreEqual("1.4", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
-        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.IsTrue(first.TombstonesTableCreated);
+        Assert.AreEqual(2, first.AppliedChangeCount);
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
+        Assert.IsFalse(second.TombstonesTableCreated);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.AreEqual(reminderLedgerCount, await database.GetCountAsync("reminder_fired"));
     }
@@ -95,8 +103,9 @@ public sealed class SchemaMigrationTests
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(5, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual(6, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
+        Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(0L, await database.GetCountAsync("reminder_fired"));
     }
 
@@ -120,6 +129,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(secondResult.RecurrencesTableCreated);
         Assert.IsFalse(secondResult.NextStepsAdded);
         Assert.IsFalse(secondResult.ReminderFiredTableCreated);
+        Assert.IsFalse(secondResult.TombstonesTableCreated);
         Assert.IsFalse(secondResult.SchemaVersionUpdated);
         Assert.AreEqual(itemCountAfterFirstRun, await database.GetCountAsync("items"));
         Assert.AreEqual(itemColumnCountAfterFirstRun, (await database.GetColumnsAsync("items")).Count);

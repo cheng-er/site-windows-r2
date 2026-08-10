@@ -253,6 +253,16 @@ public interface IAuditLogStore
         AuditLogFilter filter, CancellationToken cancellationToken = default);
 }
 
+/// <summary>M2-多端P1：新增独立接口。只导出本机状态/解析对端状态，P1 不合并、不写 items。</summary>
+public interface IPeerReplicationService
+{
+    /// <summary>导出本机内容表状态为端点文件 JSON。generatedAt 由上层传入以便测试。</summary>
+    Task<string> ExportEndpointStateAsync(string generatedAt, CancellationToken ct = default);
+
+    /// <summary>解析对端端点文件内容为只读摘要。P1 不写 console.db。</summary>
+    Task<PeerStateSummary> ParsePeerStateAsync(string peerJson, CancellationToken ct = default);
+}
+
 /// <summary>
 /// 冻结于 B2：Core 组合根；应用层只保存接口实例。后续新增或变更能力须经设计方裁决。
 /// </summary>
@@ -285,4 +295,6 @@ public interface ISiteWindowsCoreFactory
     ISyncScheduler CreateSyncScheduler(ISyncService syncService, TimeSpan? interval = null);
 
     IAuditLogStore OpenAuditLogStore(string databasePath);
+
+    IPeerReplicationService OpenPeerReplicationService(string databasePath);
 }
