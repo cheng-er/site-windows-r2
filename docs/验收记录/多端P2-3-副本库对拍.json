@@ -1,0 +1,95 @@
+{
+  "scope": "M4 P2-3 annual replacement on isolated database copies",
+  "source_copy": "work\\CR010R\\walkthrough-final.db",
+  "databases": {
+    "primary_a": "work\\P2_3\\primary-a.db",
+    "secondary_b": "work\\P2_3\\secondary-b.db"
+  },
+  "import": {
+    "Cleared": 2,
+    "Loaded": 2,
+    "removed_tombstones": 1,
+    "keep_tombstones": 0,
+    "returned_tombstones_after_import": 0,
+    "win_mpp_audits": 1,
+    "audit_text": "年度导入·清空 2 建 2·墓碑 1"
+  },
+  "exchange": {
+    "old_b_into_a": {
+      "AddedCount": 0,
+      "UpdatedCount": 0,
+      "DeletedCount": 0,
+      "ConflictCount": 0,
+      "AppliedCount": 0,
+      "Skipped": false
+    },
+    "a_into_b": {
+      "AddedCount": 1,
+      "UpdatedCount": 1,
+      "DeletedCount": 1,
+      "ConflictCount": 2,
+      "AppliedCount": 3,
+      "Skipped": false
+    },
+    "b_into_a_second": {
+      "AddedCount": 0,
+      "UpdatedCount": 0,
+      "DeletedCount": 0,
+      "ConflictCount": 0,
+      "AppliedCount": 0,
+      "Skipped": false
+    },
+    "a_into_b_second": {
+      "AddedCount": 0,
+      "UpdatedCount": 0,
+      "DeletedCount": 0,
+      "ConflictCount": 0,
+      "AppliedCount": 0,
+      "Skipped": false
+    },
+    "nodes_b_after_first": [
+      "p2-keep",
+      "p2-returned"
+    ],
+    "nodes_a_final": [
+      "p2-keep",
+      "p2-returned"
+    ],
+    "nodes_b_final": [
+      "p2-keep",
+      "p2-returned"
+    ],
+    "tombstones_a_final": [
+      "p2-removed"
+    ],
+    "tombstones_b_final": [
+      "p2-removed"
+    ],
+    "keep_delete_audits": 0
+  },
+  "traceability": {
+    "meta_device_id": "pc-primary-a",
+    "import_tombstone_by_device": "pc-primary-a",
+    "manual_delete_tombstone_by_device": "pc-primary-a",
+    "literal_pc_tombstones": 0
+  },
+  "checks": {
+    "import_counts": true,
+    "removed_tombstone_written": true,
+    "intersection_has_no_tombstone": true,
+    "returned_history_cleared": true,
+    "old_peer_cannot_resurrect_removed": true,
+    "secondary_replaced": true,
+    "second_exchange_is_idempotent": true,
+    "both_databases_converged": true,
+    "removed_never_resurrected": true,
+    "only_removed_tombstone_remains": true,
+    "intersection_never_deleted": true,
+    "returned_node_survives": true,
+    "single_import_audit": true,
+    "audit_includes_tombstone_count": true,
+    "import_and_manual_delete_share_device_id": true,
+    "no_literal_pc_tombstones": true
+  },
+  "passed": true
+}

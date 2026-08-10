@@ -50,28 +50,54 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
 
         var incomingNodes = source.ToArray();
+        var incomingIds = new string[incomingNodes.Length];
+        var firstIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < incomingNodes.Length; index++)
         {
-            if (incomingNodes[index].ValueKind != JsonValueKind.Object
-                || string.IsNullOrWhiteSpace(ReadString(incomingNodes[index], "id")))
+            var id = incomingNodes[index].ValueKind == JsonValueKind.Object
+                ? ReadString(incomingNodes[index], "id")
+                : "";
+            if (string.IsNullOrWhiteSpace(id))
             {
                 throw new InvalidDataException($"年度计划第 {index + 1} 个节点缺少有效 id，未执行清空。");
             }
+
+            if (firstIndexById.TryGetValue(id, out var firstIndex))
+            {
+                throw new InvalidDataException(
+                    $"年度计划第 {index + 1} 个节点 id 与第 {firstIndex + 1} 个重复，未执行清空。");
+            }
+
+            incomingIds[index] = id;
+            firstIndexById.Add(id, index);
         }
 
         return await ExecuteWriteAsync(async (connection, transaction, token) =>
         {
-            var cleared = await CountNodesAsync(connection, transaction, token);
+            var oldIds = await ReadNodeIdsAsync(connection, transaction, token);
+            var newIds = incomingIds.ToHashSet(StringComparer.Ordinal);
+            var removedIds = oldIds.Where(id => !newIds.Contains(id)).ToArray();
+            var cleared = oldIds.Count;
             await ClearNodesAsync(connection, transaction, token);
 
             var at = Now();
-            foreach (var element in incomingNodes)
+            for (var index = 0; index < incomingNodes.Length; index++)
             {
-                await InsertFromJsonAsync(connection, transaction, element, at, token);
+                await InsertFromJsonAsync(connection, transaction, incomingNodes[index], at, token);
+                await DeleteProgressTombstoneAsync(connection, transaction, incomingIds[index], token);
+            }
+
+            if (removedIds.Length > 0)
+            {
+                var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
+                    connection, transaction, token);
+                await UpsertRemovedTombstonesAsync(
+                    connection, transaction, removedIds, at, deviceId, token);
             }
 
             var loaded = incomingNodes.Length;
-            await InsertImportAuditAsync(connection, transaction, at, cleared, loaded, token);
+            await InsertImportAuditAsync(
+                connection, transaction, at, cleared, loaded, removedIds.Length, token);
             return new ProgressImportResult
             {
                 Cleared = cleared,
@@ -80,15 +106,22 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }, ct);
     }
 
-    private static async Task<int> CountNodesAsync(
+    private static async Task<IReadOnlyList<string>> ReadNodeIdsAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM progress_nodes";
-        return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        command.CommandText = "SELECT id FROM progress_nodes ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var ids = new List<string>();
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
     }
 
     private static async Task ClearNodesAsync(
@@ -100,6 +133,46 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM progress_nodes";
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task DeleteProgressTombstoneAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string id,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM tombstones WHERE id=$id AND tbl='progress_nodes'";
+        command.Parameters.AddWithValue("$id", id);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task UpsertRemovedTombstonesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<string> removedIds,
+        string at,
+        string deviceId,
+        CancellationToken ct)
+    {
+        foreach (var id in removedIds)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO tombstones(id, tbl, deleted_at, by_device)
+                VALUES($id, 'progress_nodes', $at, $deviceId)
+                  ON CONFLICT(id) DO UPDATE SET
+                    tbl=excluded.tbl,
+                    deleted_at=excluded.deleted_at,
+                    by_device=excluded.by_device
+                """;
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$at", at);
+            command.Parameters.AddWithValue("$deviceId", deviceId);
+            await command.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static async Task InsertFromJsonAsync(
@@ -153,6 +226,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         string at,
         int cleared,
         int loaded,
+        int tombstones,
         CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
@@ -163,7 +237,9 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$oldValue", cleared.ToString(CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$newValue", $"年度导入·清空 {cleared} 建 {loaded}");
+        command.Parameters.AddWithValue(
+            "$newValue",
+            $"年度导入·清空 {cleared} 建 {loaded}·墓碑 {tombstones}");
         await command.ExecuteNonQueryAsync(ct);
     }
 

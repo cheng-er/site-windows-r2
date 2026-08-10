@@ -41,8 +41,10 @@
                 </Border>
             </UniformGrid>
 
-            <TextBlock Text="旧节点已全部移除；如需恢复历史计划，可使用每日数据库备份回滚。"
+            <TextBlock Text="节点已整体替换，历史事项的节点关联可能失效或改挂，请抽查。"
                        Margin="0,14,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+            <TextBlock Text="如需恢复历史计划，可使用每日数据库备份回滚。"
+                       Margin="0,6,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
             <Button Content="完成" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right"
                     Margin="0,18,0,0" Click="OnClose"/>
         </StackPanel>

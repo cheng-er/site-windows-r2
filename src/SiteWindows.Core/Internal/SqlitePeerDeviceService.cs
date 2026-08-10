@@ -16,25 +16,7 @@ internal sealed class SqlitePeerDeviceService(SqliteConnectionFactory connection
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                await using var selectCommand = connection.CreateCommand();
-                selectCommand.Transaction = transaction;
-                selectCommand.CommandText = "SELECT v FROM meta WHERE k='device_id'";
-                var existing = await selectCommand.ExecuteScalarAsync(ct);
-                if (existing is not null and not DBNull && !string.IsNullOrWhiteSpace(Convert.ToString(existing)))
-                {
-                    transaction.Commit();
-                    return Convert.ToString(existing)!;
-                }
-
-                var deviceId = GenerateDeviceId();
-                await using var insertCommand = connection.CreateCommand();
-                insertCommand.Transaction = transaction;
-                insertCommand.CommandText = """
-                    INSERT INTO meta(k, v) VALUES('device_id', $value)
-                      ON CONFLICT(k) DO UPDATE SET v=excluded.v
-                    """;
-                insertCommand.Parameters.AddWithValue("$value", deviceId);
-                await insertCommand.ExecuteNonQueryAsync(ct);
+                var deviceId = await GetOrCreateDeviceIdAsync(connection, transaction, ct);
                 transaction.Commit();
                 return deviceId;
             }
@@ -48,6 +30,33 @@ internal sealed class SqlitePeerDeviceService(SqliteConnectionFactory connection
         {
             SqliteWriteGate.Instance.Release();
         }
+    }
+
+    internal static async Task<string> GetOrCreateDeviceIdAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        await using var selectCommand = connection.CreateCommand();
+        selectCommand.Transaction = transaction;
+        selectCommand.CommandText = "SELECT v FROM meta WHERE k='device_id'";
+        var existing = await selectCommand.ExecuteScalarAsync(ct);
+        if (existing is not null and not DBNull
+            && !string.IsNullOrWhiteSpace(Convert.ToString(existing)))
+        {
+            return Convert.ToString(existing)!;
+        }
+
+        var deviceId = GenerateDeviceId();
+        await using var insertCommand = connection.CreateCommand();
+        insertCommand.Transaction = transaction;
+        insertCommand.CommandText = """
+            INSERT INTO meta(k, v) VALUES('device_id', $value)
+              ON CONFLICT(k) DO UPDATE SET v=excluded.v
+            """;
+        insertCommand.Parameters.AddWithValue("$value", deviceId);
+        await insertCommand.ExecuteNonQueryAsync(ct);
+        return deviceId;
     }
 
     private static string GenerateDeviceId()

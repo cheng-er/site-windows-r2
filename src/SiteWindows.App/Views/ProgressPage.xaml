@@ -280,7 +280,12 @@
                                    Style="{StaticResource MetaText}"/>
                         <Button Content="新增节点" Style="{StaticResource BtnSmall}"
                                 Command="{Binding AddNodeCommand}"/>
+                        <TextBlock Text="{Binding ImportYearlyPlanHint}" Margin="10,0,0,0"
+                                   Style="{StaticResource MetaText}" Foreground="{StaticResource WarnBrush}"
+                                   Visibility="{Binding ImportYearlyPlanHint, Converter={StaticResource EmptyToCollapsed}}"/>
                         <Button Content="导入年度计划" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                                ToolTip="{Binding ImportYearlyPlanHint}"
+                                ToolTipService.ShowOnDisabled="True"
                                 Command="{Binding ImportYearlyPlanCommand}"/>
                     </StackPanel>
                 </Grid>

@@ -1,0 +1,34 @@
+{
+  "scope": "§6.5 items.linked_node 只读调查",
+  "database": "work\\CR010R\\walkthrough-final.db",
+  "access_mode": "SQLite mode=ro",
+  "item_count": 35,
+  "progress_node_count": 3,
+  "nonempty_linked_node_count": 0,
+  "empty_linked_node_count": 35,
+  "classification_scope": "全部 items；空 linked_node 按 IsLinkedFrom 返回 false，归入两者都不匹配",
+  "counts": {
+    "matches_node_id": 0,
+    "matches_sequence_only": 0,
+    "matches_neither": 35
+  },
+  "samples": {
+    "matches_node_id": [],
+    "matches_sequence_only": [],
+    "matches_neither": [
+      {
+        "item_id": "pc-1778335140000-64cc5",
+        "linked_node": ""
+      },
+      {
+        "item_id": "pc-1778335140000-75026",
+        "linked_node": ""
+      },
+      {
+        "item_id": "pc-1778335140000-fddc7",
+        "linked_node": ""
+      }
+    ]
+  },
+  "conclusion": "35 条事项全部归入两者都不匹配，且原因均为 linked_node 为空；能匹配 id 与只能匹配 sequence 两类计数为 0，客观上没有真实样例可列。本次不修改 IsLinkedFrom，现有样本不足以推断 id/sequence 的实际使用比例。"
+}

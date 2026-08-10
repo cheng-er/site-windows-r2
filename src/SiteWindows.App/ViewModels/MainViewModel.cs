@@ -567,7 +567,9 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 factory.OpenProgressNodeWriter(AppEnvironment.DatabasePath),
                 factory.OpenProgressImportService(AppEnvironment.DatabasePath),
                 new ProgressPageInteraction(),
-                OpenDossier);
+                OpenDossier,
+                () => _appSettings.MultiEndpointEnabled,
+                () => _appSettings.PeerRole);
             _pages["stream"] = Stream;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
@@ -792,6 +794,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     public async Task ApplyPeerConfigurationChangedAsync()
     {
+        Progress?.RefreshImportPermission();
         if (_peerSync is null || _isStopping) return;
         var enabled = _appSettings.MultiEndpointEnabled;
         var role = _appSettings.PeerRole;

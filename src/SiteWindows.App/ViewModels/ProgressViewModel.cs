@@ -260,6 +260,8 @@ public sealed class ProgressViewModel : ViewModelBase
     private readonly IProgressImportService _importer;
     private readonly IProgressPageInteraction _interaction;
     private readonly Action<ItemCardViewModel> _openDossier;
+    private readonly Func<bool> _isMultiEndpointEnabled;
+    private readonly Func<string> _getPeerRole;
     private List<ProgressNodeRowViewModel> _allNodes = [];
     private IReadOnlyList<SiteItem> _allItems = [];
 
@@ -273,13 +275,17 @@ public sealed class ProgressViewModel : ViewModelBase
         IProgressNodeWriter writer,
         IProgressImportService importer,
         IProgressPageInteraction interaction,
-        Action<ItemCardViewModel> openDossier)
+        Action<ItemCardViewModel> openDossier,
+        Func<bool>? isMultiEndpointEnabled = null,
+        Func<string>? getPeerRole = null)
     {
         _query = query;
         _writer = writer;
         _importer = importer;
         _interaction = interaction;
         _openDossier = openDossier;
+        _isMultiEndpointEnabled = isMultiEndpointEnabled ?? (() => false);
+        _getPeerRole = getPeerRole ?? (() => "");
         SelectNodeCommand = new RelayCommand(p => SelectNode(p as ProgressNodeRowViewModel));
         OpenRelatedCommand = new RelayCommand(p =>
         {
@@ -297,7 +303,9 @@ public sealed class ProgressViewModel : ViewModelBase
         _addNodeCommand = new RelayCommand(async _ => await AddNodeAsync(), _ => IsIdle);
         _editSelectedNodeCommand = new RelayCommand(async _ => await EditSelectedNodeAsync(), _ => CanEditSelection);
         _deleteSelectedNodeCommand = new RelayCommand(async _ => await DeleteSelectedNodeAsync(), _ => CanEditSelection);
-        _importYearlyPlanCommand = new RelayCommand(async _ => await ImportYearlyPlanAsync(), _ => IsIdle);
+        _importYearlyPlanCommand = new RelayCommand(
+            async _ => await ImportYearlyPlanAsync(),
+            _ => IsIdle && CanImportYearlyPlan);
     }
 
     public IReadOnlyList<string> StatusOptions { get; } = ["全部状态", "滞后", "正常推进", "未开始", "已完成"];
@@ -398,6 +406,18 @@ public sealed class ProgressViewModel : ViewModelBase
 
     public bool IsIdle => !IsBusy;
     public bool CanEditSelection => !IsBusy && SelectedNode is not null;
+    public bool CanImportYearlyPlan =>
+        !_isMultiEndpointEnabled()
+        || string.Equals(_getPeerRole(), "primary", StringComparison.OrdinalIgnoreCase);
+    public string ImportYearlyPlanHint =>
+        CanImportYearlyPlan ? "" : "年度导入只在主机执行";
+
+    public void RefreshImportPermission()
+    {
+        Raise(nameof(CanImportYearlyPlan));
+        Raise(nameof(ImportYearlyPlanHint));
+        _importYearlyPlanCommand.RaiseCanExecuteChanged();
+    }
 
     private string _timelineRangeText = "";
     public string TimelineRangeText { get => _timelineRangeText; private set => Set(ref _timelineRangeText, value); }
@@ -491,6 +511,12 @@ public sealed class ProgressViewModel : ViewModelBase
     public async Task ImportYearlyPlanAsync()
     {
         if (IsBusy) return;
+        if (!CanImportYearlyPlan)
+        {
+            ErrorText = "年度导入只在主机执行";
+            return;
+        }
+
         ErrorText = "";
         int existingNodeCount;
         try

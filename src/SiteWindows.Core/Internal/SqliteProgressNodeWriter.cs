@@ -133,6 +133,8 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             }
 
             var at = Now();
+            var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
+                connection, transaction, token);
             await using var deleteCommand = connection.CreateCommand();
             deleteCommand.Transaction = transaction;
             deleteCommand.CommandText = "DELETE FROM progress_nodes WHERE id=$id";
@@ -143,11 +145,12 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             tombstoneCommand.Transaction = transaction;
             tombstoneCommand.CommandText = """
                 INSERT INTO tombstones(id, tbl, deleted_at, by_device)
-                VALUES($id, 'progress_nodes', $at, 'pc')
+                VALUES($id, 'progress_nodes', $at, $deviceId)
                   ON CONFLICT(id) DO UPDATE SET tbl=excluded.tbl, deleted_at=excluded.deleted_at, by_device=excluded.by_device
                 """;
             tombstoneCommand.Parameters.AddWithValue("$id", id);
             tombstoneCommand.Parameters.AddWithValue("$at", at);
+            tombstoneCommand.Parameters.AddWithValue("$deviceId", deviceId);
             await tombstoneCommand.ExecuteNonQueryAsync(token);
 
             await InsertEditLogAsync(

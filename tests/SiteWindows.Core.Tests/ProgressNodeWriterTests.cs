@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -66,6 +67,12 @@ public sealed class ProgressNodeWriterTests
 
         Assert.AreEqual(0L, await database.GetCountAsync("progress_nodes"));
         Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+        var deviceId = await database.GetMetaAsync("device_id");
+        Assert.IsTrue(deviceId.StartsWith("pc-", StringComparison.Ordinal), deviceId);
+        Assert.AreEqual(deviceId, await ScalarTextAsync(
+            database,
+            "SELECT by_device FROM tombstones WHERE id='node-1' AND tbl='progress_nodes'"));
+        Assert.AreNotEqual("pc", deviceId);
         var audit = (await database.GetEditLogsAsync()).Single(row => row.ItemId == "node-1");
         Assert.AreEqual("win", audit.Source);
         Assert.AreEqual("delete", audit.Operation);
@@ -93,5 +100,15 @@ public sealed class ProgressNodeWriterTests
         await database.ExecuteAsync(
             "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('node-1', '1', '原节点', '2026-08-08T08:00:00+08:00')");
         return database;
+    }
+
+    private static async Task<string> ScalarTextAsync(TemporaryV11Database database, string sql)
+    {
+        await using var connection = new SqliteConnection(
+            $"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
     }
 }

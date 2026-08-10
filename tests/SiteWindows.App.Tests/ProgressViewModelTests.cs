@@ -60,6 +60,49 @@ public sealed class ProgressViewModelTests
     }
 
     [TestMethod]
+    public async Task ImportYearlyPlanAsync_WhenMultiEndpointSecondary_BlocksCommandAndDirectCall()
+    {
+        var context = CreateContext(
+            multiEndpointEnabled: true,
+            peerRole: "secondary",
+            new ProgressNode { Id = "node-1", Sequence = "1", Title = "现有节点", IsLeaf = 1 });
+        context.Interaction.YearlyPlanPath = @"C:\副本\数据\工程进度.json";
+        context.Interaction.ReplaceConfirmed = true;
+
+        await context.ViewModel.LoadAsync();
+
+        Assert.IsFalse(context.ViewModel.ImportYearlyPlanCommand.CanExecute(null));
+        Assert.AreEqual("年度导入只在主机执行", context.ViewModel.ImportYearlyPlanHint);
+        await context.ViewModel.ImportYearlyPlanAsync();
+        Assert.AreEqual("年度导入只在主机执行", context.ViewModel.ErrorText);
+        Assert.AreEqual(-1, context.Interaction.ConfirmedNodeCount);
+        Assert.AreEqual(0, context.Interaction.PickCount);
+        Assert.AreEqual("", context.Importer.ImportedPath);
+    }
+
+    [TestMethod]
+    public void ImportYearlyPlanCommand_WhenMultiEndpointDisabled_DoesNotBlockSecondaryRole()
+    {
+        var context = CreateContext(multiEndpointEnabled: false, peerRole: "secondary");
+
+        Assert.IsTrue(context.ViewModel.ImportYearlyPlanCommand.CanExecute(null));
+        Assert.AreEqual("", context.ViewModel.ImportYearlyPlanHint);
+    }
+
+    [TestMethod]
+    public void RefreshImportPermission_WhenRoleBecomesPrimary_EnablesImport()
+    {
+        var context = CreateContext(multiEndpointEnabled: true, peerRole: "secondary");
+        Assert.IsFalse(context.ViewModel.ImportYearlyPlanCommand.CanExecute(null));
+
+        context.PeerConfiguration.PeerRole = "primary";
+        context.ViewModel.RefreshImportPermission();
+
+        Assert.IsTrue(context.ViewModel.ImportYearlyPlanCommand.CanExecute(null));
+        Assert.AreEqual("", context.ViewModel.ImportYearlyPlanHint);
+    }
+
+    [TestMethod]
     public async Task DeleteSelectedNodeAsync_RequiresConfirmationAndUsesWriter()
     {
         var context = CreateContext(new ProgressNode
@@ -133,20 +176,45 @@ public sealed class ProgressViewModelTests
     }
 
     private static TestContext CreateContext(params ProgressNode[] nodes)
+        => CreateContext(false, "", nodes);
+
+    private static TestContext CreateContext(
+        bool multiEndpointEnabled,
+        string peerRole,
+        params ProgressNode[] nodes)
     {
         var query = new FakeQuery(nodes);
         var writer = new FakeWriter(query);
         var importer = new FakeImporter();
         var interaction = new FakeInteraction();
-        var viewModel = new ProgressViewModel(query, writer, importer, interaction, _ => { });
-        return new TestContext(viewModel, writer, importer, interaction);
+        var peerConfiguration = new FakePeerConfiguration
+        {
+            MultiEndpointEnabled = multiEndpointEnabled,
+            PeerRole = peerRole,
+        };
+        var viewModel = new ProgressViewModel(
+            query,
+            writer,
+            importer,
+            interaction,
+            _ => { },
+            () => peerConfiguration.MultiEndpointEnabled,
+            () => peerConfiguration.PeerRole);
+        return new TestContext(viewModel, writer, importer, interaction, peerConfiguration);
     }
 
     private sealed record TestContext(
         ProgressViewModel ViewModel,
         FakeWriter Writer,
         FakeImporter Importer,
-        FakeInteraction Interaction);
+        FakeInteraction Interaction,
+        FakePeerConfiguration PeerConfiguration);
+
+    private sealed class FakePeerConfiguration
+    {
+        public bool MultiEndpointEnabled { get; set; }
+        public string PeerRole { get; set; } = "";
+    }
 
     private sealed class FakeQuery(IEnumerable<ProgressNode> nodes) : IQueryService
     {
