@@ -386,6 +386,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="46"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="380"/>
@@ -471,7 +472,7 @@
                         <ItemsControl Grid.Column="0" ItemsSource="{Binding Rows}"
                                       ItemTemplate="{StaticResource GanttLabelRowTemplate}"/>
                         <ScrollViewer x:Name="BodyScroll" Grid.Column="1"
-                                      HorizontalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Hidden"
                                       VerticalScrollBarVisibility="Disabled"
                                       ScrollChanged="OnBodyScrollChanged">
                             <ItemsControl ItemsSource="{Binding Rows}"
@@ -479,6 +480,12 @@
                         </ScrollViewer>
                     </Grid>
                 </ScrollViewer>
+
+                <ScrollBar x:Name="GanttHScroll" Orientation="Horizontal"
+                           Grid.Row="2" Grid.Column="1"
+                           Height="12" Margin="0,2,0,0"
+                           Visibility="Collapsed"
+                           Scroll="OnGanttHScroll"/>
 
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
                             Visibility="{Binding HasRows, Converter={StaticResource BoolToVisibilityInvert}}">
