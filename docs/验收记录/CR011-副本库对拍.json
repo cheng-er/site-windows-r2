@@ -1,0 +1,92 @@
+{
+  "source_acceptance_copy": "D:\\CCSwitch\\claude\\site-windows\\work\\M4\\office3.db",
+  "derived_copy": "D:\\CCSwitch\\claude\\site-windows\\work\\CR011\\CR011-副本库对拍.db",
+  "production_database_touched": false,
+  "migration": {
+    "schema_version": "1.4",
+    "applied_change_count": 1,
+    "sj_last_status_column_count": 1
+  },
+  "test_item_id": "pc-1786369069436-fnwwr",
+  "phone_origin_ref": "sj-cr011-copy-20260810",
+  "rounds": {
+    "first": {
+      "inserted": 0,
+      "updated": 0,
+      "timeline_appended": 0,
+      "auto_closed": 0,
+      "skipped": 1,
+      "failed_items": 0
+    },
+    "second": {
+      "inserted": 0,
+      "updated": 0,
+      "timeline_appended": 0,
+      "auto_closed": 0,
+      "skipped": 1,
+      "failed_items": 0
+    },
+    "third": {
+      "inserted": 0,
+      "updated": 0,
+      "timeline_appended": 0,
+      "auto_closed": 0,
+      "skipped": 1,
+      "failed_items": 0
+    }
+  },
+  "stages": [
+    {
+      "stage": "电脑建项（手机尚未上报）",
+      "status": "跟进中",
+      "sj_last_status": "",
+      "updated_at": "2026-08-10T21:37:49.430+08:00",
+      "sync_rev": 1,
+      "status_audit_count": 0,
+      "status_timeline_count": 0
+    },
+    {
+      "stage": "手机第 1 轮：跟进中（只记种子）",
+      "status": "跟进中",
+      "sj_last_status": "跟进中",
+      "updated_at": "2026-08-10T21:37:49.430+08:00",
+      "sync_rev": 1,
+      "status_audit_count": 0,
+      "status_timeline_count": 0
+    },
+    {
+      "stage": "电脑正常写路径：改为未处理",
+      "status": "未处理",
+      "sj_last_status": "跟进中",
+      "updated_at": "2026-08-10T21:37:49.505+08:00",
+      "sync_rev": 2,
+      "status_audit_count": 1,
+      "status_timeline_count": 1
+    },
+    {
+      "stage": "手机第 2 轮：仍报跟进中",
+      "status": "未处理",
+      "sj_last_status": "跟进中",
+      "updated_at": "2026-08-10T21:37:49.505+08:00",
+      "sync_rev": 2,
+      "status_audit_count": 1,
+      "status_timeline_count": 1
+    },
+    {
+      "stage": "手机第 3 轮：仍报跟进中",
+      "status": "未处理",
+      "sj_last_status": "跟进中",
+      "updated_at": "2026-08-10T21:37:49.505+08:00",
+      "sync_rev": 2,
+      "status_audit_count": 1,
+      "status_timeline_count": 1
+    }
+  ],
+  "assertions": {
+    "final_status_remains_pc_value": true,
+    "phone_seed_remains_reported_value": true,
+    "second_and_third_rounds_create_no_status_audit": true,
+    "second_and_third_rounds_create_no_empty_update": true,
+    "integrity_check": "ok"
+  }
+}

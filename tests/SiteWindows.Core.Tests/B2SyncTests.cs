@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,176 @@ namespace SiteWindows.Core.Tests;
 [TestClass]
 public sealed class B2SyncTests
 {
+    [TestMethod]
+    public async Task Uplink_FirstSighting_RecordsButDoesNotApply()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-first";
+        var item = await CreatePhoneLinkedTaskAsync(database, phoneId);
+        var remote = new FakeRemoteStore();
+        SetPhoneStatus(remote, phoneId, "OPEN");
+
+        await CreateSync(database, remote).IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, item.Id);
+        var logs = await database.GetEditLogsAsync();
+        var timeline = await OpenQueries(database).GetTimelineAsync(item.Id);
+        Assert.AreEqual("跟进中", state.Status);
+        Assert.AreEqual("未处理", state.SjLastStatus);
+        Assert.IsFalse(logs.Any(log => log.ItemId == item.Id && log.Field == "status"));
+        Assert.IsFalse(timeline.Any(entry => entry.Action == "status"));
+    }
+
+    [TestMethod]
+    public async Task Uplink_RepeatedSameStatus_DoesNotOverwritePcEdit()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-repeat";
+        var item = await CreatePhoneLinkedTaskAsync(database, phoneId);
+        var remote = new FakeRemoteStore();
+        var sync = CreateSync(database, remote);
+        SetPhoneStatus(remote, phoneId, "FOLLOW_UP");
+        await sync.IngestAsync();
+        await OpenWriter(database).PatchAsync(item.Id, new ItemPatch(new Dictionary<string, object?>
+        {
+            ["status"] = "未处理",
+        }));
+        var statusAuditCountBeforeRepeat = (await database.GetEditLogsAsync())
+            .Count(log => log.ItemId == item.Id && log.Field == "status");
+
+        await sync.IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, item.Id);
+        var statusAuditCountAfterRepeat = (await database.GetEditLogsAsync())
+            .Count(log => log.ItemId == item.Id && log.Field == "status");
+        Assert.AreEqual("未处理", state.Status);
+        Assert.AreEqual("跟进中", state.SjLastStatus);
+        Assert.AreEqual(statusAuditCountBeforeRepeat, statusAuditCountAfterRepeat);
+    }
+
+    [TestMethod]
+    public async Task Uplink_PhoneActuallyChanged_IsApplied()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-edge";
+        var item = await CreatePhoneLinkedTaskAsync(database, phoneId);
+        var remote = new FakeRemoteStore();
+        var sync = CreateSync(database, remote);
+        SetPhoneStatus(remote, phoneId, "FOLLOW_UP");
+        await sync.IngestAsync();
+        SetPhoneStatus(remote, phoneId, "OPEN");
+
+        await sync.IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, item.Id);
+        var logs = await database.GetEditLogsAsync();
+        Assert.AreEqual("未处理", state.Status);
+        Assert.AreEqual("未处理", state.SjLastStatus);
+        Assert.AreEqual(
+            1,
+            logs.Count(log => log.Source == "win-ingest" && log.ItemId == item.Id && log.Field == "status"));
+    }
+
+    [TestMethod]
+    public async Task Uplink_NoChange_DoesNotBumpUpdatedAtOrSyncRev()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-noop";
+        var item = await CreatePhoneLinkedTaskAsync(database, phoneId);
+        var remote = new FakeRemoteStore();
+        var sync = CreateSync(database, remote);
+        SetPhoneStatus(remote, phoneId, "FOLLOW_UP");
+        await sync.IngestAsync();
+        var seeded = await ReadItemSyncStateAsync(database, item.Id);
+
+        await sync.IngestAsync();
+
+        var repeated = await ReadItemSyncStateAsync(database, item.Id);
+        Assert.AreEqual("跟进中", repeated.SjLastStatus);
+        Assert.AreEqual(seeded.UpdatedAt, repeated.UpdatedAt);
+        Assert.AreEqual(seeded.SyncRev, repeated.SyncRev);
+    }
+
+    [TestMethod]
+    public async Task Uplink_CloseStillWorksBothWays()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-close";
+        var item = await CreatePhoneLinkedTaskAsync(database, phoneId);
+        var remote = new FakeRemoteStore();
+        SetPhoneStatus(remote, phoneId, "DONE");
+
+        await CreateSync(database, remote).IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, item.Id);
+        Assert.AreEqual("已闭环", state.Status);
+        Assert.AreEqual("手机端已闭环（未填写说明）", state.Result);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(state.ClosedAt));
+        Assert.AreEqual("sj", state.ClosedBy);
+    }
+
+    [TestMethod]
+    public async Task Uplink_NewItem_RecordsInitialStatus()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-new";
+        var remote = new FakeRemoteStore();
+        SetPhoneStatus(remote, phoneId, "FOLLOW_UP");
+
+        var result = await CreateSync(database, remote).IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, phoneId);
+        Assert.AreEqual(1, result.Inserted);
+        Assert.AreEqual("跟进中", state.Status);
+        Assert.AreEqual("跟进中", state.SjLastStatus);
+    }
+
+    [TestMethod]
+    public async Task DailyIngest_KeepsOriginalStatusBehavior()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var remote = new FakeRemoteStore();
+        const string dailyPath = "/工地记录/2026-08-10/2026-08-10.md";
+        remote.SetText(
+            dailyPath,
+            "## 现场记录\n### 工作事项（跟进中）\n日报状态边沿测试\n");
+        var sync = CreateSync(database, remote);
+        await sync.IngestAsync();
+        var item = (await OpenQueries(database).GetAllAsync()).Single();
+        var initial = await ReadItemSyncStateAsync(database, item.Id);
+        Assert.AreEqual("跟进中", initial.Status);
+        Assert.AreEqual("", initial.SjLastStatus);
+        remote.SetText(
+            dailyPath,
+            "## 现场记录\n### 工作事项\n日报状态边沿测试\n");
+
+        await sync.IngestAsync();
+
+        var updated = await ReadItemSyncStateAsync(database, item.Id);
+        Assert.AreEqual("未处理", updated.Status);
+        Assert.AreEqual("", updated.SjLastStatus);
+    }
+
+    [TestMethod]
+    public async Task Uplink_NoteType_Untouched()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr011-note";
+        var remote = new FakeRemoteStore();
+        SetUplink(
+            remote,
+            $$"""
+            [{"id":"{{phoneId}}","item_type":"WORK_NOTE","text":"CR011 随手记","status":"FOLLOW_UP"}]
+            """);
+
+        var result = await CreateSync(database, remote).IngestAsync();
+
+        var state = await ReadItemSyncStateAsync(database, phoneId);
+        Assert.AreEqual(0, result.FailedItems);
+        Assert.AreEqual("", state.Status);
+        Assert.AreEqual("", state.SjLastStatus);
+    }
+
     [TestMethod]
     public async Task IngestAsync_RepeatingTheSameUplinkSnapshot_IsIdempotentAndKeepsSiteFact()
     {
@@ -196,7 +367,7 @@ public sealed class B2SyncTests
         var protectedAfter = items[protectedTask.Id];
         Assert.AreEqual("督办", protectedAfter.Priority);
         Assert.AreEqual("电脑下一步", protectedAfter.NextAction);
-        Assert.AreEqual("跟进中", protectedAfter.Status);
+        Assert.AreEqual("未处理", protectedAfter.Status);
         Assert.AreEqual("电脑原文", protectedAfter.Text);
         var protectedTimeline = await OpenQueries(database).GetTimelineAsync(protectedTask.Id);
         Assert.IsTrue(protectedTimeline.Any(entry => entry.Action == "append_text" && entry.Content == "手机补充原文"));
@@ -712,6 +883,49 @@ public sealed class B2SyncTests
             "{\"schema_version\":\"1.0\",\"generated_at\":\"" + generatedAt
             + "\",\"items\":" + items + ",\"recent_closed\":" + recentClosed + "}");
 
+    private static void SetPhoneStatus(FakeRemoteStore remote, string phoneId, string phoneStatus) =>
+        SetUplink(
+            remote,
+            $$"""
+            [{"id":"{{phoneId}}","item_type":"WORK_TASK","text":"CR011 边沿测试","status":"{{phoneStatus}}"}]
+            """);
+
+    private static Task<SiteItem> CreatePhoneLinkedTaskAsync(
+        TemporaryV11Database database,
+        string phoneId) =>
+        OpenWriter(database).CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "CR011 边沿测试",
+            Status = "跟进中",
+            OriginRef = phoneId,
+        });
+
+    private static async Task<ItemSyncState> ReadItemSyncStateAsync(
+        TemporaryV11Database database,
+        string itemId)
+    {
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT status, sj_last_status, updated_at, sync_rev, result, closed_at, closed_by
+            FROM items
+            WHERE id=$id
+            """;
+        command.Parameters.AddWithValue("$id", itemId);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.IsTrue(await reader.ReadAsync(), $"事项 {itemId} 不存在。");
+        return new ItemSyncState(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetInt64(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            reader.GetString(6));
+    }
+
     private static void AssertExportedEventsMatchRows(JsonElement bundle, IReadOnlyList<TemporaryV11Database.OutboxRow> rows)
     {
         var exported = bundle.GetProperty("events").EnumerateArray().ToArray();
@@ -747,6 +961,15 @@ public sealed class B2SyncTests
             return Task.FromResult(new SyncOnceResult(new IngestResult(), new ExportResult()));
         }
     }
+
+    private sealed record ItemSyncState(
+        string Status,
+        string SjLastStatus,
+        string UpdatedAt,
+        long SyncRev,
+        string Result,
+        string ClosedAt,
+        string ClosedBy);
 
     private sealed class AlwaysFailingSyncService : ISyncService
     {

@@ -129,6 +129,17 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     remindUpdatedAtAdded = true;
                 }
 
+                var sjLastStatusAdded = false;
+                if (!columns.Contains("sj_last_status"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN sj_last_status TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    sjLastStatusAdded = true;
+                }
+
                 var recurrencesTableCreated = !await TableExistsAsync(
                     connection,
                     transaction,
@@ -258,6 +269,7 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
 
                 var appliedChangeCount = Convert.ToInt32(remindAtAdded)
                     + Convert.ToInt32(remindUpdatedAtAdded)
+                    + Convert.ToInt32(sjLastStatusAdded)
                     + Convert.ToInt32(recurrencesTableCreated)
                     + Convert.ToInt32(nextStepsAdded)
                     + Convert.ToInt32(reminderFiredTableCreated)

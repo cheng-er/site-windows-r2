@@ -1,0 +1,54 @@
+CR-011 最终验证（2026-08-10）
+
+命令：dotnet build SiteWindows.sln --nologo
+
+  正在确定要还原的项目…
+  已还原 D:\CCSwitch\claude\site-windows\src\SiteWindows.App\SiteWindows.App.csproj (用时 159 毫秒)。
+  3 个项目(共 4 个)是最新的，无法还原。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows\src\SiteWindows.Core\bin\Debug\net8.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Debug\net8.0\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows\src\SiteWindows.App\bin\Debug\net8.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Debug\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:02.86
+
+命令：dotnet test SiteWindows.sln --no-build --nologo --verbosity minimal
+
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Debug\net8.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Debug\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+总共 1 个测试文件与指定模式相匹配。
+
+已通过! - 失败:     0，通过:    22，已跳过:     0，总计:    22，持续时间: 4 s - SiteWindows.App.Tests.dll (net8.0)
+
+已通过! - 失败:     0，通过:   135，已跳过:     0，总计:   135，持续时间: 11 s - SiteWindows.Core.Tests.dll (net8.0)
+
+命令：dotnet build SiteWindows.sln -c Release --nologo
+
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows\src\SiteWindows.Core\bin\Release\net8.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Release\net8.0\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows\src\SiteWindows.App\bin\Release\net8.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Release\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.67
+
+命令：dotnet test SiteWindows.sln -c Release --no-build --nologo --verbosity minimal
+
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Release\net8.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Release\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+总共 1 个测试文件与指定模式相匹配。
+
+已通过! - 失败:     0，通过:    22，已跳过:     0，总计:    22，持续时间: 4 s - SiteWindows.App.Tests.dll (net8.0)
+
+已通过! - 失败:     0，通过:   135，已跳过:     0，总计:   135，持续时间: 11 s - SiteWindows.Core.Tests.dll (net8.0)

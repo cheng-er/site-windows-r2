@@ -139,7 +139,8 @@ internal sealed class SqliteSyncService(
                 var outcome = await ApplySourceItemAsync(
                     captureItem,
                     "win-ingest",
-                    cancellationToken);
+                    cancellationToken,
+                    isPhoneUplink: true);
                 accumulator.Add(outcome);
                 incoming[item.ItemId] = item;
             }
@@ -437,7 +438,8 @@ internal sealed class SqliteSyncService(
     private async Task<ApplyOutcome> ApplySourceItemAsync(
         UplinkItem incoming,
         string source,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isPhoneUplink)
     {
         return await ExecuteWriteAsync(async (connection, transaction, token) =>
         {
@@ -446,6 +448,10 @@ internal sealed class SqliteSyncService(
             if (existing is null)
             {
                 await InsertSourceItemAsync(connection, transaction, incoming, source, at, token);
+                if (isPhoneUplink && incoming.ItemType != "note" && incoming.Status is { } reported)
+                {
+                    await RecordPhoneLastStatusAsync(connection, transaction, incoming.ItemId, reported, token);
+                }
                 return new ApplyOutcome(1, 0, 1, incoming.Status == "已闭环" ? 1 : 0, 0);
             }
 
@@ -454,7 +460,15 @@ internal sealed class SqliteSyncService(
                 return new ApplyOutcome(Skipped: 1);
             }
 
-            return await ApplySourceUpdateAsync(connection, transaction, existing, incoming, source, at, token);
+            return await ApplySourceUpdateAsync(
+                connection,
+                transaction,
+                existing,
+                incoming,
+                source,
+                at,
+                token,
+                isPhoneUplink);
         }, cancellationToken);
     }
 
@@ -602,6 +616,37 @@ internal sealed class SqliteSyncService(
         }
     }
 
+    /// <summary>读手机上一次上报的中间态；空串=从未见过手机上报。</summary>
+    private static async Task<string> ReadPhoneLastStatusAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT sj_last_status FROM items WHERE id=$id";
+        command.Parameters.AddWithValue("$id", itemId);
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is null or DBNull ? "" : Convert.ToString(value) ?? "";
+    }
+
+    /// <summary>记下手机本轮上报的中间态。只写这一列，绝不碰 updated_at / sync_rev / 审计 / 时间线。</summary>
+    private static async Task RecordPhoneLastStatusAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        string status,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE items SET sj_last_status=$s WHERE id=$id AND sj_last_status<>$s";
+        command.Parameters.AddWithValue("$id", itemId);
+        command.Parameters.AddWithValue("$s", status);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
     private async Task<ApplyOutcome> ApplySourceUpdateAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -609,7 +654,8 @@ internal sealed class SqliteSyncService(
         UplinkItem incoming,
         string source,
         string at,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isPhoneUplink)
     {
         var values = ToValues(existing);
         var updateFields = new HashSet<string>(StringComparer.Ordinal);
@@ -683,13 +729,42 @@ internal sealed class SqliteSyncService(
                     fieldChanges.Add(new FieldChange("pending_decision", "1", "0", "items", "update"));
                 }
             }
-            else if (status != "已闭环" && existing.Status != "已闭环" && status != existing.Status)
+            else if (status != "已闭环" && existing.Status != "已闭环")
             {
-                values["status"] = status;
-                updateFields.Add("status");
-                fieldChanges.Add(new FieldChange("status", existing.Status, status, "items", "update"));
-                timeline.Add(("status", $"采集端状态：{existing.Status} → {status}"));
+                // CR-011 边沿触发：手机每轮重发全量快照，只有它自己改过才接受。
+                if (!isPhoneUplink)
+                {
+                    if (status != existing.Status)
+                    {
+                        values["status"] = status;
+                        updateFields.Add("status");
+                        fieldChanges.Add(new FieldChange("status", existing.Status, status, "items", "update"));
+                        timeline.Add(("status", $"采集端状态：{existing.Status} → {status}"));
+                    }
+                }
+                else
+                {
+                    var lastReported = await ReadPhoneLastStatusAsync(
+                        connection,
+                        transaction,
+                        existing.Id,
+                        cancellationToken);
+                    var phoneChanged = lastReported.Length > 0
+                        && !string.Equals(status, lastReported, StringComparison.Ordinal);
+                    if (phoneChanged && status != existing.Status)
+                    {
+                        values["status"] = status;
+                        updateFields.Add("status");
+                        fieldChanges.Add(new FieldChange("status", existing.Status, status, "items", "update"));
+                        timeline.Add(("status", $"采集端状态：{existing.Status} → {status}"));
+                    }
+                }
             }
+        }
+
+        if (isPhoneUplink && existing.ItemType != "note" && incoming.Status is { } reported)
+        {
+            await RecordPhoneLastStatusAsync(connection, transaction, existing.Id, reported, cancellationToken);
         }
 
         if (existing.ItemType != "note")
@@ -1243,7 +1318,8 @@ internal sealed class SqliteSyncService(
                     closureItem,
                     "win-ingest",
                     at,
-                    token);
+                    token,
+                    isPhoneUplink: false);
             }
             else
             {
@@ -1254,7 +1330,8 @@ internal sealed class SqliteSyncService(
                     item,
                     "win-ingest",
                     at,
-                    token);
+                    token,
+                    isPhoneUplink: false);
             }
 
             await SetMetaAsync(connection, transaction, $"migration:item:{entry.StableKey}", existing.Id, at, token);

@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Tests.Support;
 
@@ -6,6 +7,65 @@ namespace SiteWindows.Core.Tests;
 [TestClass]
 public sealed class SchemaMigrationTests
 {
+    [TestMethod]
+    public async Task Migrate_AddsSjLastStatusColumn()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await migrator.MigrateAsync();
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA table_info(items)";
+        await using var reader = await command.ExecuteReaderAsync();
+        var found = false;
+        while (await reader.ReadAsync())
+        {
+            if (!string.Equals(reader.GetString(1), "sj_last_status", StringComparison.Ordinal)) continue;
+            found = true;
+            Assert.AreEqual("TEXT", reader.GetString(2));
+            Assert.AreEqual(1L, reader.GetInt64(3));
+            Assert.AreEqual("''", reader.GetString(4));
+        }
+
+        Assert.IsTrue(found, "迁移后 items 必须包含 sj_last_status。");
+    }
+
+    [TestMethod]
+    public async Task Migrate_IsIdempotentForSjLastStatus()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+        var columns = await database.GetColumnsAsync("items");
+
+        Assert.AreEqual(8, first.AppliedChangeCount);
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.AreEqual(1, columns.Count(column => column == "sj_last_status"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_DoesNotBackfillSjLastStatus()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('pc-before-2', 'task', '旧事项二', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00')");
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('pc-before-3', 'task', '旧事项三', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00')");
+
+        await new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM items WHERE sj_last_status=''";
+        Assert.AreEqual(3L, Convert.ToInt64(await command.ExecuteScalarAsync()));
+    }
+
     [TestMethod]
     public async Task MigrateAsync_FromV11_AddsV12ColumnsRecurrencesV13NextStepsAndV14ReminderLedger()
     {
@@ -44,7 +104,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
-        Assert.AreEqual(7, result.AppliedChangeCount);
+        Assert.AreEqual(8, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -69,7 +129,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(4, result.AppliedChangeCount);
+        Assert.AreEqual(5, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -92,7 +152,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
-        Assert.AreEqual(3, first.AppliedChangeCount);
+        Assert.AreEqual(4, first.AppliedChangeCount);
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
@@ -111,7 +171,7 @@ public sealed class SchemaMigrationTests
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
         Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(7, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual(8, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
