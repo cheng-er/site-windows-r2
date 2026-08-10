@@ -201,12 +201,12 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border x:Name="Track" Grid.Column="0" Width="46" Height="26"
-                                CornerRadius="999" Background="{StaticResource Hair2Brush}"
+                        <Border x:Name="Track" Grid.Column="0" Width="40" Height="22"
+                                CornerRadius="4" Background="{StaticResource Hair2Brush}"
                                 VerticalAlignment="Center">
-                            <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="White"
-                                     HorizontalAlignment="Left" Margin="3,0,0,0"
-                                     VerticalAlignment="Center"/>
+                            <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="3"
+                                    Background="White" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                    VerticalAlignment="Center"/>
                         </Border>
                         <ContentPresenter Grid.Column="1" Margin="10,0,0,0"
                                           VerticalAlignment="Center"
