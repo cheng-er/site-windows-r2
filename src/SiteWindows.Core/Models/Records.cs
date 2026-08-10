@@ -191,6 +191,24 @@ public sealed record PeerStateSummary
     public int TombstoneCount { get; init; }
 }
 
+/// <summary>M2-多端P1：本机多端身份配置（deviceId 由 Core 管理，其余由 App 注册表管理）。</summary>
+public sealed record PeerDeviceConfig
+{
+    public string DeviceId { get; init; } = "";
+    public string Role { get; init; } = "";
+    public string Remark { get; init; } = "";
+    public bool Enabled { get; init; }
+}
+
+/// <summary>M2-多端P1：端点文件交换结果。</summary>
+public sealed record PeerExchangeResult
+{
+    public string UploadedPath { get; init; } = "";
+    public IReadOnlyList<PeerStateSummary> PeerSummaries { get; init; } = Array.Empty<PeerStateSummary>();
+    public string Error { get; init; } = "";
+    public bool Succeeded => string.IsNullOrWhiteSpace(Error);
+}
+
 public sealed record MetaEntry
 {
     [JsonPropertyName("k")] public string Key { get; init; } = "";

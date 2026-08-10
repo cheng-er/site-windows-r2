@@ -92,6 +92,48 @@ public sealed class AppSettingsService
             RegistryValueKind.String);
     }
 
+    public string PeerRole
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return (key?.GetValue("PeerRole") as string ?? "").Trim();
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("PeerRole", value ?? "", RegistryValueKind.String);
+        }
+    }
+
+    public string PeerRemark
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return (key?.GetValue("PeerRemark") as string ?? "").Trim();
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("PeerRemark", value ?? "", RegistryValueKind.String);
+        }
+    }
+
+    public bool MultiEndpointEnabled
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return Convert.ToInt32(key?.GetValue("MultiEndpointEnabled") ?? 0, CultureInfo.InvariantCulture) == 1;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("MultiEndpointEnabled", value ? 1 : 0, RegistryValueKind.DWord);
+        }
+    }
+
     public StoredSyncState LoadSyncState()
     {
         using var key = Registry.CurrentUser.OpenSubKey(SyncKeyPath, writable: false);

@@ -563,7 +563,13 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
-            Settings = new SettingsViewModel(this, _appSettings, _recurrenceService, _auditLogStore!);
+            Settings = new SettingsViewModel(
+                this,
+                _appSettings,
+                _recurrenceService,
+                _auditLogStore!,
+                factory.OpenPeerDeviceService(AppEnvironment.DatabasePath),
+                factory.OpenPeerEndpointTransport(AppEnvironment.SyncConfigPath));
             _pages["settings"] = Settings;
             Raise(nameof(Stream));
             Raise(nameof(Workbench));

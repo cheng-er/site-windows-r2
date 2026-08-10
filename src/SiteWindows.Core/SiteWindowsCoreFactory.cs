@@ -80,4 +80,13 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
 
     public IPeerReplicationService OpenPeerReplicationService(string databasePath)
         => new SqlitePeerReplicationService(new SqliteConnectionFactory(databasePath));
+
+    public IPeerDeviceService OpenPeerDeviceService(string databasePath)
+        => new SqlitePeerDeviceService(new SqliteConnectionFactory(databasePath));
+
+    public IPeerEndpointTransport OpenPeerEndpointTransport(string configPath)
+    {
+        var configured = SyncConfigurationLoader.Load(configPath, "");
+        return new PeerEndpointTransport(configured.RemoteStore, configured.Options);
+    }
 }

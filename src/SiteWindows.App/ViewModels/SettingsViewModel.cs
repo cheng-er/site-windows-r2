@@ -16,23 +16,33 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly AiConfigService _aiConfig;
     private readonly SyncConfigService _syncConfig;
     private readonly SiteWindows.Core.Contracts.IAuditLogStore _auditLogStore;
+    private readonly SiteWindows.Core.Contracts.IPeerDeviceService _peerDeviceService;
+    private readonly SiteWindows.Core.Contracts.IPeerEndpointTransport _peerTransport;
 
     public SettingsViewModel(MainViewModel host, AppSettingsService settings,
         SiteWindows.Core.Contracts.IRecurrenceService recurrenceService,
-        SiteWindows.Core.Contracts.IAuditLogStore auditLogStore)
+        SiteWindows.Core.Contracts.IAuditLogStore auditLogStore,
+        SiteWindows.Core.Contracts.IPeerDeviceService peerDeviceService,
+        SiteWindows.Core.Contracts.IPeerEndpointTransport peerTransport)
     {
         _host = host;
         _settings = settings;
         _aiConfig = new AiConfigService(AppEnvironment.SyncConfigPath);
         _syncConfig = new SyncConfigService(AppEnvironment.SyncConfigPath);
         _auditLogStore = auditLogStore;
+        _peerDeviceService = peerDeviceService;
+        _peerTransport = peerTransport;
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
+        _peerRemark = settings.PeerRemark;
+        _peerRole = settings.PeerRole;
+        _multiEndpointEnabled = settings.MultiEndpointEnabled;
         _syncConfigurationText = DescribeSyncConfiguration();
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
         OpenWebDavConfigCommand = new RelayCommand(_ => OpenWebDavConfig());
         OpenAuditLogCommand = new RelayCommand(_ => AuditLogDialog.Show(_auditLogStore, _host));
+        ExchangePeerCommand = new RelayCommand(async _ => await ExchangeAsync(), _ => MultiEndpointEnabled && !IsPeerExchanging);
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
         {
@@ -40,6 +50,7 @@ public sealed class SettingsViewModel : ViewModelBase
             _ = Recurrence.LoadAsync(System.Threading.CancellationToken.None, includeSuggestion: false);
         };
         LoadAiConfiguration();
+        _ = LoadPeerIdentityAsync();
     }
 
     public RecurrenceViewModel Recurrence { get; }
@@ -142,11 +153,126 @@ public sealed class SettingsViewModel : ViewModelBase
     public ICommand BackupNowCommand { get; }
     public ICommand OpenWebDavConfigCommand { get; }
     public ICommand OpenAuditLogCommand { get; }
+    public ICommand ExchangePeerCommand { get; }
+
+    private string _deviceId = "";
+    public string DeviceId { get => _deviceId; private set => Set(ref _deviceId, value); }
+
+    private string _peerRole = "";
+    public string PeerRole
+    {
+        get => _peerRole;
+        set
+        {
+            if (!Set(ref _peerRole, value)) return;
+            _settings.PeerRole = value;
+            Raise(nameof(CanExchange));
+            ((RelayCommand)ExchangePeerCommand).RaiseCanExecuteChanged();
+        }
+    }
+
+    private string _peerRemark = "";
+    public string PeerRemark
+    {
+        get => _peerRemark;
+        set
+        {
+            if (Set(ref _peerRemark, value))
+            {
+                _settings.PeerRemark = value;
+            }
+        }
+    }
+
+    private bool _multiEndpointEnabled;
+    public bool MultiEndpointEnabled
+    {
+        get => _multiEndpointEnabled;
+        set
+        {
+            if (!Set(ref _multiEndpointEnabled, value)) return;
+            _settings.MultiEndpointEnabled = value;
+            Raise(nameof(PeerSectionActive));
+            Raise(nameof(CanExchange));
+            ((RelayCommand)ExchangePeerCommand).RaiseCanExecuteChanged();
+        }
+    }
+
+    public bool PeerSectionActive => MultiEndpointEnabled;
+    public bool CanExchange => MultiEndpointEnabled && !IsPeerExchanging;
+
+    private bool _isPeerExchanging;
+    public bool IsPeerExchanging
+    {
+        get => _isPeerExchanging;
+        private set
+        {
+            if (Set(ref _isPeerExchanging, value))
+            {
+                Raise(nameof(CanExchange));
+                ((RelayCommand)ExchangePeerCommand).RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    private string _peerStatusText = "尚未交换";
+    public string PeerStatusText { get => _peerStatusText; private set => Set(ref _peerStatusText, value); }
+
+    private System.Collections.ObjectModel.ObservableCollection<SiteWindows.Core.Models.PeerStateSummary> _peerSummaries = new();
+    public System.Collections.ObjectModel.ObservableCollection<SiteWindows.Core.Models.PeerStateSummary> PeerSummaries => _peerSummaries;
 
     private void OpenWebDavConfig()
     {
         WebDavConfigDialog.Show(_syncConfig, _host);
         SyncConfigurationText = DescribeSyncConfiguration();
+    }
+
+    private async Task LoadPeerIdentityAsync()
+    {
+        try
+        {
+            DeviceId = await _peerDeviceService.GetOrCreateDeviceIdAsync();
+        }
+        catch (Exception ex)
+        {
+            DeviceId = $"读取失败：{ex.Message}";
+        }
+    }
+
+    private async Task ExchangeAsync()
+    {
+        if (IsPeerExchanging || string.IsNullOrWhiteSpace(DeviceId)) return;
+        IsPeerExchanging = true;
+        PeerStatusText = "正在交换端点文件…";
+        try
+        {
+            var peer = new SiteWindows.Core.SiteWindowsCoreFactory()
+                .OpenPeerReplicationService(AppEnvironment.DatabasePath);
+            var result = await _peerTransport.ExchangeAsync(peer, DeviceId);
+            if (!result.Succeeded)
+            {
+                PeerStatusText = $"交换失败：{result.Error}";
+                return;
+            }
+
+            _peerSummaries.Clear();
+            foreach (var summary in result.PeerSummaries)
+            {
+                _peerSummaries.Add(summary);
+            }
+
+            PeerStatusText = result.PeerSummaries.Count == 0
+                ? "已上传本机端点文件，尚未发现其他端点"
+                : $"已发现 {result.PeerSummaries.Count} 个对端端点";
+        }
+        catch (Exception ex)
+        {
+            PeerStatusText = $"交换失败：{ex.Message}";
+        }
+        finally
+        {
+            IsPeerExchanging = false;
+        }
     }
 
     private string _aiBaseUrl = "";

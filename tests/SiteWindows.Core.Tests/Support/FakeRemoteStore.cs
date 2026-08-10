@@ -34,9 +34,15 @@ internal sealed class FakeRemoteStore : IRemoteStore
         var root = Normalize(path).TrimEnd('/');
         var entries = _files.Keys
             .Where(file => file.StartsWith(root + "/", StringComparison.Ordinal))
-            .Select(file => file[(root.Length + 1)..].Split('/', 2)[0])
-            .Distinct(StringComparer.Ordinal)
-            .Select(name => new RemoteEntry($"{root}/{name}", IsDirectory: true, LastModified: null))
+            .Select(file =>
+            {
+                var relative = file[(root.Length + 1)..];
+                var firstSegment = relative.Split('/', 2)[0];
+                var isFile = !relative.Contains('/');
+                return new { Path = $"{root}/{firstSegment}", IsDirectory = !isFile };
+            })
+            .Distinct()
+            .Select(x => new RemoteEntry(x.Path, x.IsDirectory, LastModified: null))
             .Cast<RemoteEntry>()
             .ToArray();
         return Task.FromResult<IReadOnlyList<RemoteEntry>>(entries);

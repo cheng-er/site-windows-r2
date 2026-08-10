@@ -217,6 +217,89 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="多端同步（Beta）" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                            <TextBlock Text="P1 仅建立连接与文件交换，尚不合并数据；合并将于后续版本开启。"
+                                       Margin="0,5,0,0" Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <CheckBox HorizontalAlignment="Right" VerticalAlignment="Top" MinHeight="40"
+                                  VerticalContentAlignment="Center" Content="启用多端同步"
+                                  IsChecked="{Binding MultiEndpointEnabled, Mode=TwoWay}"/>
+                    </Grid>
+
+                    <Grid Margin="0,18,0,0" IsEnabled="{Binding PeerSectionActive}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="本机 deviceId" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding DeviceId}"
+                                     IsReadOnly="True" IsReadOnlyCaretVisible="False"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="备注名" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
+                            <TextBox Style="{StaticResource InputBox}"
+                                     Text="{Binding PeerRemark, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding PeerSectionActive}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,16,0,0" IsEnabled="{Binding PeerSectionActive}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="角色" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="主机" GroupName="PeerRole"
+                                             IsChecked="{Binding PeerRole, Converter={StaticResource EnumBooleanConverter}, ConverterParameter='primary'}"
+                                             IsEnabled="{Binding PeerSectionActive}" Margin="0,0,16,0"/>
+                                <RadioButton Content="从机" GroupName="PeerRole"
+                                             IsChecked="{Binding PeerRole, Converter={StaticResource EnumBooleanConverter}, ConverterParameter='secondary'}"
+                                             IsEnabled="{Binding PeerSectionActive}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Bottom" MinHeight="40"
+                                Style="{StaticResource BtnPrimary}" Content="立即交换"
+                                Command="{Binding ExchangePeerCommand}"/>
+                    </Grid>
+
+                    <TextBlock Text="{Binding PeerStatusText}" Margin="0,14,0,0"
+                               Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"
+                               Visibility="{Binding PeerStatusText, Converter={StaticResource EmptyToCollapsed}}"/>
+
+                    <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource HairBrush}"
+                            BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,14,0,0"
+                            Visibility="{Binding PeerSummaries.Count, Converter={StaticResource CountToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="最近读到的对端" FontSize="{StaticResource FontLabel}"
+                                       Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,8"/>
+                            <ItemsControl ItemsSource="{Binding PeerSummaries}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,6">
+                                            <TextBlock TextWrapping="Wrap">
+                                                <Run Text="设备：" FontWeight="SemiBold"/>
+                                                <Run Text="{Binding DeviceId}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text=" · 生成时间："/>
+                                                <Run Text="{Binding GeneratedAt}"/>
+                                                <LineBreak/>
+                                                <Run Text="items: " Typography.NumeralAlignment="Tabular"/>
+                                                <Run Text="{Binding ItemCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text=" · progress_nodes: "/>
+                                                <Run Text="{Binding ProgressNodeCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="系统" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>

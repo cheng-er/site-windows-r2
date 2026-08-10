@@ -52,3 +52,46 @@ public sealed class FractionWidthConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>字符串值与 ConverterParameter 相等时返回 true，供 RadioButton 绑定角色等枚举场景。</summary>
+public sealed class EnumBooleanConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var expected = parameter?.ToString() ?? "";
+        var actual = value?.ToString() ?? "";
+        return string.Equals(expected, actual, StringComparison.Ordinal);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is true)
+        {
+            return parameter?.ToString() ?? "";
+        }
+
+        return Binding.DoNothing;
+    }
+}
+
+/// <summary>int/ICollection.Count > 0 时 Visible，否则 Collapsed。</summary>
+public sealed class CountToVisibilityConverter : IValueConverter
+{
+    public bool Invert { get; set; }
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var count = value switch
+        {
+            int i => i,
+            System.Collections.ICollection col => col.Count,
+            _ => 0,
+        };
+        var visible = count > 0;
+        if (Invert) visible = !visible;
+        return visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
