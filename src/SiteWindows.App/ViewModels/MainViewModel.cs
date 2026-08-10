@@ -97,6 +97,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private readonly SemaphoreSlim _settlementGate = new(1, 1);
     private readonly SemaphoreSlim _aiGate = new(1, 1);
     private readonly SemaphoreSlim _aiSurfaceGate = new(1, 1);
+    private readonly SemaphoreSlim _syncConfigurationGate = new(1, 1);
     private readonly CancellationTokenSource _aiLifetime = new();
     private readonly AppSettingsService _appSettings = new();
     private IQueryService? _query;
@@ -105,6 +106,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private IMaintenanceService? _maintenance;
     private IRecurrenceService? _recurrenceService;
     private IAuditLogStore? _auditLogStore;
+    private ISiteWindowsCoreFactory? _coreFactory;
     private IAiClient? _aiClient;
     private readonly List<IAiClient> _retiredAiClients = [];
     private int _activeAiOperations;
@@ -112,6 +114,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private volatile bool _isAiConfigured;
     private SyncCoordinator? _sync;
     private bool _syncWasRunning;
+    private PeerSyncCoordinator? _peerSync;
+    private bool _peerSyncWasRunning;
     private DateOnly? _lastBackupDay;
     private DateOnly? _lastSettlementDay;
     private volatile bool _isStopping;
@@ -514,6 +518,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         try
         {
             var factory = new SiteWindowsCoreFactory();
+            _coreFactory = factory;
             await factory.CreateMigrator(AppEnvironment.DatabasePath).MigrateAsync(cancellationToken);
             _query = factory.OpenReadOnly(AppEnvironment.DatabasePath);
             _writer = factory.OpenWriter(AppEnvironment.DatabasePath);
@@ -568,13 +573,21 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
+            var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
+            _peerSync = new PeerSyncCoordinator(
+                factory.OpenPeerC2CService(AppEnvironment.DatabasePath, AppEnvironment.SyncConfigPath),
+                peerDeviceService,
+                () => _appSettings.MultiEndpointEnabled,
+                () => _appSettings.PeerRole,
+                TimeSpan.FromMinutes(2));
+            _peerSync.StatusChanged += OnPeerSyncStatusChanged;
             Settings = new SettingsViewModel(
                 this,
                 _appSettings,
                 _recurrenceService,
                 _auditLogStore!,
-                factory.OpenPeerDeviceService(AppEnvironment.DatabasePath),
-                factory.OpenPeerEndpointTransport(AppEnvironment.SyncConfigPath));
+                peerDeviceService,
+                _peerSync);
             _pages["settings"] = Settings;
             Raise(nameof(Stream));
             Raise(nameof(Workbench));
@@ -593,7 +606,17 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await EnsureDailyOperationsAsync(cancellationToken);
             if (!_isStopping)
             {
-                ConfigureSync(factory);
+                if (PeerSyncCoordinator.ShouldRunPhoneSync(
+                        _appSettings.MultiEndpointEnabled,
+                        _appSettings.PeerRole))
+                {
+                    ConfigureSync(factory);
+                }
+                else
+                {
+                    ApplySyncUnavailable("从机角色只运行电脑间同步；手机 03 通道由主机独占。");
+                }
+                _peerSync.Start();
                 _reminderTimer.Start();
                 if (AppEnvironment.DemoToastKind is null)
                     await ScanRemindersAsync();
@@ -767,6 +790,67 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await Workbench.LoadObligationSuggestionsAsync(CancellationToken.None);
     }
 
+    public async Task ApplyPeerConfigurationChangedAsync()
+    {
+        if (_peerSync is null || _isStopping) return;
+        var enabled = _appSettings.MultiEndpointEnabled;
+        var role = _appSettings.PeerRole;
+
+        // Turning the feature off must cancel C2C first. Entering secondary mode must stop the
+        // phone scheduler before waking C2C, so a secondary never performs a 03 file operation.
+        if (!enabled) _peerSync.NotifyConfigurationChanged();
+
+        await _syncConfigurationGate.WaitAsync();
+        try
+        {
+            if (_isStopping) return;
+            if (PeerSyncCoordinator.ShouldRunPhoneSync(enabled, role))
+            {
+                if (_sync is null && _coreFactory is not null) ConfigureSync(_coreFactory);
+            }
+            else
+            {
+                await StopPhoneSyncAsync();
+                ApplySyncUnavailable("从机角色只运行电脑间同步；手机 03 通道由主机独占。");
+            }
+        }
+        finally
+        {
+            _syncConfigurationGate.Release();
+        }
+
+        if (enabled) _peerSync.NotifyConfigurationChanged();
+    }
+
+    private async Task StopPhoneSyncAsync()
+    {
+        if (_sync is null) return;
+        _sync.StatusChanged -= OnSyncStatusChanged;
+        await _sync.DisposeAsync();
+        _sync = null;
+        _syncWasRunning = false;
+    }
+
+    private void OnPeerSyncStatusChanged(PeerSyncSnapshot snapshot)
+    {
+        System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            var completedWithChanges = _peerSyncWasRunning
+                                       && !snapshot.IsRunning
+                                       && snapshot.AppliedCount > 0
+                                       && string.IsNullOrWhiteSpace(snapshot.Error);
+            _peerSyncWasRunning = snapshot.IsRunning;
+            Settings?.ApplyPeerSyncStatus(snapshot);
+            if (completedWithChanges) _ = RefreshAfterPeerMergeAsync();
+        });
+    }
+
+    private async Task RefreshAfterPeerMergeAsync()
+    {
+        await RefreshCoreAsync(includeTodo: true);
+        ShowToast("多端数据已合并");
+    }
+
     private void ApplySyncSnapshot(SyncStatusSnapshot snapshot)
     {
         Settings?.ApplySyncStatus(snapshot);
@@ -837,11 +921,21 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         await _settlementGate.WaitAsync();
         _settlementGate.Release();
 
-        if (_sync is not null)
+        await _syncConfigurationGate.WaitAsync();
+        try
         {
-            _sync.StatusChanged -= OnSyncStatusChanged;
-            await _sync.DisposeAsync();
-            _sync = null;
+            await StopPhoneSyncAsync();
+        }
+        finally
+        {
+            _syncConfigurationGate.Release();
+        }
+
+        if (_peerSync is not null)
+        {
+            _peerSync.StatusChanged -= OnPeerSyncStatusChanged;
+            await _peerSync.DisposeAsync();
+            _peerSync = null;
         }
 
         await _aiGate.WaitAsync();

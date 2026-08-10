@@ -17,13 +17,13 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly SyncConfigService _syncConfig;
     private readonly SiteWindows.Core.Contracts.IAuditLogStore _auditLogStore;
     private readonly SiteWindows.Core.Contracts.IPeerDeviceService _peerDeviceService;
-    private readonly SiteWindows.Core.Contracts.IPeerEndpointTransport _peerTransport;
+    private readonly PeerSyncCoordinator _peerSync;
 
     public SettingsViewModel(MainViewModel host, AppSettingsService settings,
         SiteWindows.Core.Contracts.IRecurrenceService recurrenceService,
         SiteWindows.Core.Contracts.IAuditLogStore auditLogStore,
         SiteWindows.Core.Contracts.IPeerDeviceService peerDeviceService,
-        SiteWindows.Core.Contracts.IPeerEndpointTransport peerTransport)
+        PeerSyncCoordinator peerSync)
     {
         _host = host;
         _settings = settings;
@@ -31,7 +31,7 @@ public sealed class SettingsViewModel : ViewModelBase
         _syncConfig = new SyncConfigService(AppEnvironment.SyncConfigPath);
         _auditLogStore = auditLogStore;
         _peerDeviceService = peerDeviceService;
-        _peerTransport = peerTransport;
+        _peerSync = peerSync;
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
         _peerRemark = settings.PeerRemark;
@@ -50,6 +50,7 @@ public sealed class SettingsViewModel : ViewModelBase
             _ = Recurrence.LoadAsync(System.Threading.CancellationToken.None, includeSuggestion: false);
         };
         LoadAiConfiguration();
+        ApplyPeerSyncStatus(peerSync.Snapshot);
         _ = LoadPeerIdentityAsync();
     }
 
@@ -166,6 +167,7 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             if (!Set(ref _peerRole, value)) return;
             _settings.PeerRole = value;
+            _ = _host.ApplyPeerConfigurationChangedAsync();
             Raise(nameof(CanExchange));
             ((RelayCommand)ExchangePeerCommand).RaiseCanExecuteChanged();
         }
@@ -192,6 +194,7 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             if (!Set(ref _multiEndpointEnabled, value)) return;
             _settings.MultiEndpointEnabled = value;
+            _ = _host.ApplyPeerConfigurationChangedAsync();
             Raise(nameof(PeerSectionActive));
             Raise(nameof(CanExchange));
             ((RelayCommand)ExchangePeerCommand).RaiseCanExecuteChanged();
@@ -215,11 +218,11 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
-    private string _peerStatusText = "尚未交换";
+    private string _peerStatusText = "多端同步未启动";
     public string PeerStatusText { get => _peerStatusText; private set => Set(ref _peerStatusText, value); }
 
-    private System.Collections.ObjectModel.ObservableCollection<SiteWindows.Core.Models.PeerStateSummary> _peerSummaries = new();
-    public System.Collections.ObjectModel.ObservableCollection<SiteWindows.Core.Models.PeerStateSummary> PeerSummaries => _peerSummaries;
+    private readonly System.Collections.ObjectModel.ObservableCollection<PeerStatusRowViewModel> _peerSummaries = new();
+    public System.Collections.ObjectModel.ObservableCollection<PeerStatusRowViewModel> PeerSummaries => _peerSummaries;
 
     private void OpenWebDavConfig()
     {
@@ -243,27 +246,10 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         if (IsPeerExchanging || string.IsNullOrWhiteSpace(DeviceId)) return;
         IsPeerExchanging = true;
-        PeerStatusText = "正在交换端点文件…";
+        PeerStatusText = "正在发布、拉取并合并端点…";
         try
         {
-            var peer = new SiteWindows.Core.SiteWindowsCoreFactory()
-                .OpenPeerReplicationService(AppEnvironment.DatabasePath);
-            var result = await _peerTransport.ExchangeAsync(peer, DeviceId);
-            if (!result.Succeeded)
-            {
-                PeerStatusText = $"交换失败：{result.Error}";
-                return;
-            }
-
-            _peerSummaries.Clear();
-            foreach (var summary in result.PeerSummaries)
-            {
-                _peerSummaries.Add(summary);
-            }
-
-            PeerStatusText = result.PeerSummaries.Count == 0
-                ? "已上传本机端点文件，尚未发现其他端点"
-                : $"已发现 {result.PeerSummaries.Count} 个对端端点";
+            _ = await _peerSync.SyncNowAsync();
         }
         catch (Exception ex)
         {
@@ -273,6 +259,25 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             IsPeerExchanging = false;
         }
+    }
+
+    public void ApplyPeerSyncStatus(PeerSyncSnapshot snapshot)
+    {
+        IsPeerExchanging = snapshot.IsRunning;
+        _peerSummaries.Clear();
+        foreach (var peer in snapshot.Peers)
+        {
+            _peerSummaries.Add(PeerStatusRowViewModel.From(peer));
+        }
+
+        PeerStatusText = snapshot.StateText switch
+        {
+            "多端同步正常" when snapshot.Peers.Count == 0 => "已发布本机端点，尚未发现其他端点",
+            "多端同步正常" =>
+                $"已合并 {snapshot.Peers.Count} 个对端 · 变更 {snapshot.AppliedCount} · 冲突 {snapshot.ConflictCount}",
+            _ when !string.IsNullOrWhiteSpace(snapshot.Error) => $"{snapshot.StateText}：{snapshot.Error}",
+            _ => snapshot.StateText,
+        };
     }
 
     private string _aiBaseUrl = "";
@@ -464,4 +469,34 @@ public sealed class SettingsViewModel : ViewModelBase
         element.TryGetProperty(property, out var value) &&
         value.ValueKind == JsonValueKind.String &&
         !string.IsNullOrWhiteSpace(value.GetString());
+}
+
+public sealed record PeerStatusRowViewModel(
+    string DeviceId,
+    string LastMergedText,
+    int AppliedCount,
+    int ConflictCount,
+    string StateText)
+{
+    public static PeerStatusRowViewModel From(PeerC2CPeerResult peer)
+    {
+        if (!peer.Succeeded)
+        {
+            return new PeerStatusRowViewModel(
+                peer.DeviceId,
+                "—",
+                0,
+                0,
+                $"失败：{peer.Error}");
+        }
+
+        return new PeerStatusRowViewModel(
+            peer.DeviceId,
+            peer.Merge.MergedAt == default
+                ? "—"
+                : peer.Merge.MergedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            peer.Merge.AppliedCount,
+            peer.Merge.ConflictCount,
+            peer.Merge.Skipped ? "无新变更" : "合并完成");
+    }
 }

@@ -1,0 +1,39 @@
+{
+  "scope": "M4 多端 P2 合并引擎",
+  "seed": "work/CR010/cr010-walkthrough.db（副本，非生产库）",
+  "copies": {
+    "office": "work/M4/office3.db",
+    "home": "work/M4/home3.db",
+    "phone_item": "sj-m4-phone"
+  },
+  "transport": "本机隔离 WebDAV，127.0.0.1:18767",
+  "observed": {
+    "expected_lww_priority": "督办",
+    "office_lww_priority": "督办",
+    "home_lww_priority": "督办",
+    "timeline_union_office": 2,
+    "timeline_union_home": 2,
+    "office_task_on_home": true,
+    "home_task_on_office": true,
+    "enriched_next_action_on_office": "复查钢筋",
+    "phone_item_on_home": true,
+    "phone_ingest_inserted": 1,
+    "progress_tombstone_applied_office": true,
+    "progress_tombstone_applied_home": true,
+    "cursor_office_home": 6,
+    "cursor_home_office": 9,
+    "win_c2c_audit_count": 11,
+    "conflict_audit_count": 3,
+    "idempotent_peer_skipped": true,
+    "relay_payload_keys": [
+      "text",
+      "item_type",
+      "due_at",
+      "remind_at"
+    ]
+  },
+  "reference_check": {
+    "passed": 17,
+    "failed": 0
+  }
+}

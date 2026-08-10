@@ -1,0 +1,18 @@
+M4 多端 P2 最终验证
+日期：2026-08-09
+
+命令：dotnet build SiteWindows.sln --no-restore
+结果：成功
+  SiteWindows.Core -> net8.0
+  SiteWindows.App -> net8.0-windows10.0.18362.0
+  SiteWindows.Core.Tests -> net8.0
+  SiteWindows.App.Tests -> net8.0-windows10.0.18362.0
+  0 个警告
+  0 个错误
+
+命令：dotnet test SiteWindows.sln --no-build --no-restore
+结果：成功
+  SiteWindows.App.Tests：失败 0，通过 11，跳过 0，总计 11
+  SiteWindows.Core.Tests：失败 0，通过 122，跳过 0，总计 122
+
+合计：失败 0，通过 133，跳过 0。

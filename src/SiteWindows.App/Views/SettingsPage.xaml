@@ -222,7 +222,7 @@
                     <Grid>
                         <StackPanel>
                             <TextBlock Text="多端同步（Beta）" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
-                            <TextBlock Text="P1 仅建立连接与文件交换，尚不合并数据；合并将于后续版本开启。"
+                            <TextBlock Text="每 2 分钟发布本机端点并合并对端；主机负责手机中转，从机只运行电脑间同步。"
                                        Margin="0,5,0,0" Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <CheckBox HorizontalAlignment="Right" VerticalAlignment="Top" MinHeight="40"
@@ -274,7 +274,7 @@
                             BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,14,0,0"
                             Visibility="{Binding PeerSummaries.Count, Converter={StaticResource CountToVisibility}}">
                         <StackPanel>
-                            <TextBlock Text="最近读到的对端" FontSize="{StaticResource FontLabel}"
+                            <TextBlock Text="最近合并的对端" FontSize="{StaticResource FontLabel}"
                                        Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,8"/>
                             <ItemsControl ItemsSource="{Binding PeerSummaries}">
                                 <ItemsControl.ItemTemplate>
@@ -283,13 +283,15 @@
                                             <TextBlock TextWrapping="Wrap">
                                                 <Run Text="设备：" FontWeight="SemiBold"/>
                                                 <Run Text="{Binding DeviceId}" FontFamily="Consolas, Microsoft YaHei UI"/>
-                                                <Run Text=" · 生成时间："/>
-                                                <Run Text="{Binding GeneratedAt}"/>
+                                                <Run Text=" · 最近合并："/>
+                                                <Run Text="{Binding LastMergedText}"/>
                                                 <LineBreak/>
-                                                <Run Text="items: " Typography.NumeralAlignment="Tabular"/>
-                                                <Run Text="{Binding ItemCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
-                                                <Run Text=" · progress_nodes: "/>
-                                                <Run Text="{Binding ProgressNodeCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text="变更：" Typography.NumeralAlignment="Tabular"/>
+                                                <Run Text="{Binding AppliedCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text=" · 冲突："/>
+                                                <Run Text="{Binding ConflictCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text=" · "/>
+                                                <Run Text="{Binding StateText}"/>
                                             </TextBlock>
                                         </Grid>
                                     </DataTemplate>
