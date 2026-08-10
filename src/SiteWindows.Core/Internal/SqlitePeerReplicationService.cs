@@ -32,11 +32,12 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
         var dailyLogs = await ReadDailyLogsAsync(connection, ct);
         var tombstones = await ReadTombstonesAsync(connection, ct);
         var syncRevWatermark = await ReadSyncRevWatermarkAsync(connection, ct);
+        var deviceId = await ReadMetaAsync(connection, "device_id", ct);
 
         var state = new PeerEndpointState
         {
             SchemaVersion = "1.0",
-            DeviceId = "", // P1 由上层在 PUT 文件名中体现；端点文件内留空
+            DeviceId = deviceId,
             GeneratedAt = generatedAt,
             SyncRevWatermark = syncRevWatermark,
             Items = items,
@@ -175,7 +176,8 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
             SELECT id, sequence, title, level1, unit, workface, hierarchy, is_summary,
                    is_leaf, status, planned_start, target_finish, latest_progress,
                    actual_finish_date, updated_at, delay_reason, impact_assessment,
-                   recovery_action, delay_note, needs_report, gantt, source
+                   recovery_action, delay_note, needs_report, gantt, source,
+                   locked, locked_at, locked_by
             FROM progress_nodes
             ORDER BY sequence ASC, id ASC
             """;
@@ -207,6 +209,9 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
                 NeedsReport = reader.IsDBNull(19) ? 0 : Convert.ToInt32(reader.GetInt64(19), CultureInfo.InvariantCulture),
                 Gantt = GetString(reader, 20),
                 Source = GetString(reader, 21),
+                Locked = reader.IsDBNull(22) ? 0 : Convert.ToInt32(reader.GetInt64(22), CultureInfo.InvariantCulture),
+                LockedAt = GetString(reader, 23),
+                LockedBy = GetString(reader, 24),
             });
         }
 
@@ -265,11 +270,27 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
     private static async Task<int> ReadSyncRevWatermarkAsync(SqliteConnection connection, CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COALESCE(MAX(sync_rev), 0) FROM items";
+        command.CommandText = """
+            SELECT MAX(
+              COALESCE((SELECT MAX(sync_rev) FROM items), 0),
+              COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k='peer_endpoint_rev'), 0))
+            """;
         var value = await command.ExecuteScalarAsync(ct);
         return value is null or DBNull
             ? 0
             : Convert.ToInt32(value, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<string> ReadMetaAsync(
+        SqliteConnection connection,
+        string key,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT v FROM meta WHERE k=$key";
+        command.Parameters.AddWithValue("$key", key);
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is null or DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     }
 
     private static SiteItem ReadSiteItem(SqliteDataReader reader) => new()

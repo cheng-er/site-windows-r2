@@ -1,0 +1,1009 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.Core.Internal;
+
+/// <summary>
+/// M4 C2C merge writer. One peer snapshot is applied under the process-wide write gate and one
+/// IMMEDIATE transaction; endpoint bookkeeping is committed only after every content table.
+/// </summary>
+internal sealed class SqlitePeerMergeService(
+    SqliteConnectionFactory connections,
+    bool relayPhoneChanges) : IPeerMergeService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private static readonly string[] ItemColumns =
+    {
+        "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
+        "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
+        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
+        "next_steps", "needs_report", "result", "closed_at", "closed_by", "category",
+        "severity", "rectify_photos", "biz_type", "source_kind", "planned_date", "archived",
+        "promoted_to", "promoted_from", "pending_decision", "origin_ref", "sync_rev",
+    };
+
+    private static readonly string[] ProgressColumns =
+    {
+        "id", "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary",
+        "is_leaf", "status", "planned_start", "target_finish", "latest_progress",
+        "actual_finish_date", "updated_at", "delay_reason", "impact_assessment",
+        "recovery_action", "delay_note", "needs_report", "gantt", "source", "locked",
+        "locked_at", "locked_by",
+    };
+
+    public async Task<PeerMergeResult> MergePeerStateAsync(
+        string peerJson,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
+        var state = ParseState(peerJson);
+        ValidateState(state);
+        var at = now.ToString("O", CultureInfo.InvariantCulture);
+
+        await SqliteWriteGate.Instance.WaitAsync(ct);
+        try
+        {
+            await using var connection = await connections.OpenForWriteAsync(ct);
+            using var transaction = connection.BeginTransaction(deferred: false);
+            try
+            {
+                var previousCursor = await ReadCursorAsync(connection, transaction, state.DeviceId, ct);
+                if (state.SyncRevWatermark <= previousCursor)
+                {
+                    transaction.Commit();
+                    return new PeerMergeResult
+                    {
+                        PeerId = state.DeviceId,
+                        MergedAt = now,
+                        PreviousCursor = previousCursor,
+                        Cursor = previousCursor,
+                        Skipped = true,
+                    };
+                }
+
+                var counts = new MergeCounts();
+                await MergeTombstonesAsync(connection, transaction, state.Tombstones, at, counts, ct);
+                await MergeItemsAsync(connection, transaction, state.Items, at, counts, ct);
+                await MergeRecurrencesAsync(connection, transaction, state.Recurrences, at, counts, ct);
+                await MergeProgressNodesAsync(connection, transaction, state.ProgressNodes, at, counts, ct);
+                await MergeDailyLogsAsync(connection, transaction, state.DailyLogs, at, counts, ct);
+                await MergeTimelineAsync(connection, transaction, state.Timeline, at, counts, ct);
+                await WriteCursorAsync(
+                    connection,
+                    transaction,
+                    state.DeviceId,
+                    state.SyncRevWatermark,
+                    ct);
+
+                transaction.Commit();
+                return new PeerMergeResult
+                {
+                    PeerId = state.DeviceId,
+                    MergedAt = now,
+                    PreviousCursor = previousCursor,
+                    Cursor = state.SyncRevWatermark,
+                    AddedCount = counts.Added,
+                    UpdatedCount = counts.Updated,
+                    DeletedCount = counts.Deleted,
+                    TimelineAddedCount = counts.TimelineAdded,
+                    ConflictCount = counts.Conflicts,
+                    RelayedEventCount = counts.Relayed,
+                };
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+        finally
+        {
+            SqliteWriteGate.Instance.Release();
+        }
+    }
+
+    private async Task MergeItemsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<SiteItem> incomingItems,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingItems)
+        {
+            var tombstone = await ReadTombstoneAsync(connection, transaction, incoming.Id, "items", ct);
+            if (tombstone is not null && CompareMoments(tombstone.DeletedAt, incoming.UpdatedAt) >= 0)
+            {
+                continue;
+            }
+
+            if (tombstone is not null)
+            {
+                await DeleteTombstoneAsync(connection, transaction, incoming.Id, "items", at, ct);
+            }
+
+            var local = await ReadItemAsync(connection, transaction, incoming.Id, ct);
+            if (local is null)
+            {
+                await InsertItemAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(
+                    connection, transaction, at, "items", incoming.Id, "", "create", "",
+                    JsonSerializer.Serialize(incoming), ct);
+                counts.Added++;
+                if (relayPhoneChanges)
+                {
+                    counts.Relayed += await RelayNewItemAsync(connection, transaction, incoming, at, ct);
+                }
+
+                continue;
+            }
+
+            var peerWholeWins = PeerWins(
+                incoming.UpdatedAt,
+                JsonSerializer.Serialize(incoming),
+                local.UpdatedAt,
+                JsonSerializer.Serialize(local));
+            var merged = peerWholeWins ? incoming : local;
+
+            if (PeerWins(
+                    incoming.DueUpdatedAt,
+                    incoming.DueAt,
+                    local.DueUpdatedAt,
+                    local.DueAt))
+            {
+                merged = merged with
+                {
+                    DueAt = incoming.DueAt,
+                    DueUpdatedAt = incoming.DueUpdatedAt,
+                };
+            }
+            else
+            {
+                merged = merged with
+                {
+                    DueAt = local.DueAt,
+                    DueUpdatedAt = local.DueUpdatedAt,
+                };
+            }
+
+            if (PeerWins(
+                    incoming.RemindUpdatedAt,
+                    incoming.RemindAt,
+                    local.RemindUpdatedAt,
+                    local.RemindAt))
+            {
+                merged = merged with
+                {
+                    RemindAt = incoming.RemindAt,
+                    RemindUpdatedAt = incoming.RemindUpdatedAt,
+                };
+            }
+            else
+            {
+                merged = merged with
+                {
+                    RemindAt = local.RemindAt,
+                    RemindUpdatedAt = local.RemindUpdatedAt,
+                };
+            }
+
+            // Closure is a monotonic terminal state. Whichever side is already closed supplies
+            // closure fields even when the other side has a later general updated_at value.
+            if (IsClosed(local) && !IsClosed(incoming))
+            {
+                merged = merged with
+                {
+                    Status = "已闭环",
+                    Result = local.Result,
+                    ClosedAt = local.ClosedAt,
+                    ClosedBy = local.ClosedBy,
+                };
+            }
+            else if (!IsClosed(local) && IsClosed(incoming))
+            {
+                merged = merged with
+                {
+                    Status = "已闭环",
+                    Result = incoming.Result,
+                    ClosedAt = incoming.ClosedAt,
+                    ClosedBy = incoming.ClosedBy,
+                };
+            }
+
+            merged = merged with { SyncRev = Math.Max(local.SyncRev, incoming.SyncRev) };
+            var changes = ItemChanges(local, merged);
+            var rejectedChanges = ItemChanges(incoming, merged);
+            if (changes.Count == 0 && rejectedChanges.Count == 0)
+            {
+                continue;
+            }
+
+            if (changes.Count > 0)
+            {
+                await UpdateItemAsync(connection, transaction, merged, ct);
+                foreach (var change in changes)
+                {
+                    await InsertAuditAsync(
+                        connection, transaction, at, "items", incoming.Id, change.Field, "update",
+                        change.OldValue, change.NewValue, ct);
+                }
+
+                counts.Updated++;
+            }
+
+            foreach (var rejected in rejectedChanges)
+            {
+                await InsertAuditAsync(
+                    connection, transaction, at, "items", incoming.Id, rejected.Field, "conflict",
+                    rejected.OldValue, rejected.NewValue, ct);
+            }
+
+            counts.Conflicts += changes.Count + rejectedChanges.Count;
+            if (relayPhoneChanges && changes.Count > 0)
+            {
+                counts.Relayed += await RelayItemChangesAsync(
+                    connection,
+                    transaction,
+                    local,
+                    merged,
+                    changes.Select(change => change.Field).ToHashSet(StringComparer.Ordinal),
+                    at,
+                    ct);
+            }
+        }
+    }
+
+    private static async Task MergeRecurrencesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<Recurrence> incomingRows,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingRows)
+        {
+            // Endpoint v1.0 carries created_at as the recurrence's only content clock.
+            var tombstone = await ReadTombstoneAsync(connection, transaction, incoming.Id, "recurrences", ct);
+            if (tombstone is not null && CompareMoments(tombstone.DeletedAt, incoming.CreatedAt) >= 0)
+            {
+                continue;
+            }
+
+            if (tombstone is not null)
+            {
+                await DeleteTombstoneAsync(connection, transaction, incoming.Id, "recurrences", at, ct);
+            }
+
+            var local = await ReadRecurrenceAsync(connection, transaction, incoming.Id, ct);
+            if (local is null)
+            {
+                await UpsertRecurrenceAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "recurrences", incoming.Id, "", "create", "", JsonSerializer.Serialize(incoming), ct);
+                counts.Added++;
+            }
+            else if (PeerWins(incoming.CreatedAt, JsonSerializer.Serialize(incoming), local.CreatedAt, JsonSerializer.Serialize(local))
+                     && incoming != local)
+            {
+                await UpsertRecurrenceAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "recurrences", incoming.Id, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
+                counts.Updated++;
+                counts.Conflicts++;
+            }
+        }
+    }
+
+    private static async Task MergeProgressNodesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<ProgressNode> incomingRows,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingRows)
+        {
+            var tombstone = await ReadTombstoneAsync(connection, transaction, incoming.Id, "progress_nodes", ct);
+            if (tombstone is not null && CompareMoments(tombstone.DeletedAt, incoming.UpdatedAt) >= 0)
+            {
+                continue;
+            }
+
+            if (tombstone is not null)
+            {
+                await DeleteTombstoneAsync(connection, transaction, incoming.Id, "progress_nodes", at, ct);
+            }
+
+            var local = await ReadProgressNodeAsync(connection, transaction, incoming.Id, ct);
+            if (local is null)
+            {
+                await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "", "create", "", JsonSerializer.Serialize(incoming), ct);
+                counts.Added++;
+            }
+            else if (PeerWins(incoming.UpdatedAt, JsonSerializer.Serialize(incoming), local.UpdatedAt, JsonSerializer.Serialize(local))
+                     && incoming != local)
+            {
+                // locked is ordinary C2C data. It only blocks the yearly MPP import.
+                await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
+                counts.Updated++;
+                counts.Conflicts++;
+            }
+        }
+    }
+
+    private static async Task MergeDailyLogsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<DailyLog> incomingRows,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingRows)
+        {
+            var tombstone = await ReadTombstoneAsync(connection, transaction, incoming.Date, "daily_logs", ct);
+            if (tombstone is not null && CompareMoments(tombstone.DeletedAt, incoming.ImportedAt) >= 0)
+            {
+                continue;
+            }
+
+            if (tombstone is not null)
+            {
+                await DeleteTombstoneAsync(connection, transaction, incoming.Date, "daily_logs", at, ct);
+            }
+
+            var local = await ReadDailyLogAsync(connection, transaction, incoming.Date, ct);
+            if (local is null)
+            {
+                await UpsertDailyLogAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "daily_logs", incoming.Date, "", "create", "", JsonSerializer.Serialize(incoming), ct);
+                counts.Added++;
+            }
+            else if (PeerWins(incoming.ImportedAt, JsonSerializer.Serialize(incoming), local.ImportedAt, JsonSerializer.Serialize(local))
+                     && incoming != local)
+            {
+                await UpsertDailyLogAsync(connection, transaction, incoming, ct);
+                await InsertAuditAsync(connection, transaction, at, "daily_logs", incoming.Date, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
+                counts.Updated++;
+                counts.Conflicts++;
+            }
+        }
+    }
+
+    private static async Task MergeTimelineAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<TimelineEntry> incomingRows,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingRows)
+        {
+            if (!await ActiveItemExistsAsync(connection, transaction, incoming.ItemId, ct)
+                || await TimelineExistsAsync(connection, transaction, incoming, ct))
+            {
+                continue;
+            }
+
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO timeline(item_id, at, by_end, action, content)
+                VALUES($itemId, $entryAt, $byEnd, $action, $content)
+                """;
+            command.Parameters.AddWithValue("$itemId", incoming.ItemId);
+            command.Parameters.AddWithValue("$entryAt", incoming.At);
+            command.Parameters.AddWithValue("$byEnd", incoming.ByEnd);
+            command.Parameters.AddWithValue("$action", incoming.Action);
+            command.Parameters.AddWithValue("$content", incoming.Content);
+            await command.ExecuteNonQueryAsync(ct);
+            await InsertAuditAsync(
+                connection, transaction, at, "timeline", incoming.ItemId, "", "append", "",
+                JsonSerializer.Serialize(incoming), ct);
+            counts.TimelineAdded++;
+        }
+    }
+
+    private static async Task MergeTombstonesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<TombstoneEntry> incomingRows,
+        string at,
+        MergeCounts counts,
+        CancellationToken ct)
+    {
+        foreach (var incoming in incomingRows)
+        {
+            if (incoming.Table is not ("items" or "recurrences" or "progress_nodes" or "daily_logs"))
+            {
+                throw new ArgumentException($"不支持的墓碑表 '{incoming.Table}'。");
+            }
+
+            var rowClock = await ReadRowClockAsync(connection, transaction, incoming.Table, incoming.Id, ct);
+            if (rowClock is not null && CompareMoments(incoming.DeletedAt, rowClock) <= 0)
+            {
+                continue;
+            }
+
+            var local = await ReadTombstoneAsync(connection, transaction, incoming.Id, incoming.Table, ct);
+            if (local is not null && CompareMoments(incoming.DeletedAt, local.DeletedAt) <= 0)
+            {
+                continue;
+            }
+
+            await UpsertTombstoneAsync(connection, transaction, incoming, ct);
+            await InsertAuditAsync(
+                connection, transaction, at, "tombstones", incoming.Id, incoming.Table,
+                local is null ? "create" : "update",
+                local is null ? "" : JsonSerializer.Serialize(local),
+                JsonSerializer.Serialize(incoming), ct);
+
+            if (rowClock is null)
+            {
+                continue;
+            }
+
+            if (incoming.Table == "items")
+            {
+                await ExecuteAsync(
+                    connection, transaction,
+                    "UPDATE items SET archived=1 WHERE id=$id AND archived<>1", ct,
+                    ("$id", incoming.Id));
+            }
+            else
+            {
+                var key = incoming.Table == "daily_logs" ? "date" : "id";
+                await ExecuteAsync(
+                    connection, transaction,
+                    $"DELETE FROM {incoming.Table} WHERE {key}=$id", ct,
+                    ("$id", incoming.Id));
+            }
+
+            await InsertAuditAsync(
+                connection, transaction, at, incoming.Table, incoming.Id, "", "delete",
+                rowClock, incoming.DeletedAt, ct);
+            counts.Deleted++;
+            counts.Conflicts++;
+        }
+    }
+
+    private async Task<int> RelayNewItemAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SiteItem item,
+        string at,
+        CancellationToken ct)
+    {
+        if (!IsClosureItem(item) || !string.IsNullOrWhiteSpace(item.OriginRef))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        if (!string.IsNullOrWhiteSpace(item.PromotedFrom))
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "promote", item.Id,
+                JsonSerializer.Serialize(new
+                {
+                    from_note = item.PromotedFrom,
+                    text = item.Text,
+                    due_at = item.DueAt,
+                }), ct);
+            if (!string.IsNullOrWhiteSpace(item.RemindAt))
+            {
+                count += await QueuePhoneEventAsync(
+                    connection, transaction, at, "remind", item.Id,
+                    JsonSerializer.Serialize(new
+                    {
+                        remind_at = item.RemindAt,
+                        remind_updated_at = item.RemindUpdatedAt,
+                    }), ct);
+            }
+        }
+        else
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "create", item.Id,
+                JsonSerializer.Serialize(new
+                {
+                    text = item.Text,
+                    item_type = item.ItemType,
+                    due_at = item.DueAt,
+                    remind_at = item.RemindAt,
+                }), ct);
+        }
+
+        if (IsClosed(item))
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "close", DownlinkId(item),
+                JsonSerializer.Serialize(new { closed_at = item.ClosedAt, result = item.Result }), ct);
+        }
+
+        return count;
+    }
+
+    private static async Task<int> RelayItemChangesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SiteItem oldItem,
+        SiteItem newItem,
+        IReadOnlySet<string> changedFields,
+        string at,
+        CancellationToken ct)
+    {
+        if (!IsClosureItem(newItem))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        if (changedFields.Overlaps(["due_at", "due_updated_at"]))
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "due", DownlinkId(newItem),
+                JsonSerializer.Serialize(new
+                {
+                    due_at = newItem.DueAt,
+                    due_updated_at = newItem.DueUpdatedAt,
+                }), ct);
+        }
+
+        if (changedFields.Overlaps(["remind_at", "remind_updated_at"]))
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "remind", DownlinkId(newItem),
+                JsonSerializer.Serialize(new
+                {
+                    remind_at = newItem.RemindAt,
+                    remind_updated_at = newItem.RemindUpdatedAt,
+                }), ct);
+        }
+
+        if (!IsClosed(oldItem)
+            && IsClosed(newItem)
+            && await HasPhoneCounterpartAsync(connection, transaction, newItem, ct))
+        {
+            count += await QueuePhoneEventAsync(
+                connection, transaction, at, "close", DownlinkId(newItem),
+                JsonSerializer.Serialize(new { closed_at = newItem.ClosedAt, result = newItem.Result }), ct);
+        }
+
+        return count;
+    }
+
+    private static async Task<int> QueuePhoneEventAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string at,
+        string eventName,
+        string itemId,
+        string payload,
+        CancellationToken ct)
+    {
+        await ExecuteAsync(
+            connection,
+            transaction,
+            """
+            INSERT INTO sync_outbox(at, event, item_id, payload, delivered)
+            VALUES($at, $event, $itemId, $payload, 0)
+            """,
+            ct,
+            ("$at", at), ("$event", eventName), ("$itemId", itemId), ("$payload", payload));
+        await InsertAuditAsync(
+            connection, transaction, at, "sync_outbox", itemId, eventName, "create", "", payload, ct);
+        return 1;
+    }
+
+    private static async Task<bool> HasPhoneCounterpartAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SiteItem item,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(item.OriginRef)
+            || string.Equals(item.CreatedBy, "sj", StringComparison.Ordinal)
+            || !string.IsNullOrWhiteSpace(item.PromotedFrom))
+        {
+            return true;
+        }
+
+        return await ScalarLongAsync(
+            connection,
+            transaction,
+            """
+            SELECT EXISTS(
+              SELECT 1 FROM sync_outbox
+              WHERE item_id=$itemId AND event IN ('create', 'promote'))
+            """,
+            ct,
+            ("$itemId", item.Id)) == 1;
+    }
+
+    private static async Task<SiteItem?> ReadItemAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string id,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT {string.Join(", ", ItemColumns)} FROM items WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        return new SiteItem
+        {
+            Id = Text(reader, 0), ItemType = Text(reader, 1), Text = Text(reader, 2), Photos = Text(reader, 3),
+            CreatedAt = Text(reader, 4), CreatedBy = Text(reader, 5), SiteArea = Text(reader, 6), LinkedNode = Text(reader, 7),
+            Tags = Text(reader, 8), UpdatedAt = Text(reader, 9), Status = Text(reader, 10), DueAt = Text(reader, 11),
+            DueUpdatedAt = Text(reader, 12), RemindAt = Text(reader, 13), RemindUpdatedAt = Text(reader, 14),
+            Priority = Text(reader, 15), Owner = Text(reader, 16), Assigner = Text(reader, 17), NextAction = Text(reader, 18),
+            NextSteps = Text(reader, 19), NeedsReport = Integer(reader, 20), Result = Text(reader, 21), ClosedAt = Text(reader, 22),
+            ClosedBy = Text(reader, 23), Category = Text(reader, 24), Severity = Text(reader, 25), RectifyPhotos = Text(reader, 26),
+            BizType = Text(reader, 27), SourceKind = Text(reader, 28), PlannedDate = Text(reader, 29), Archived = Integer(reader, 30),
+            PromotedTo = Text(reader, 31), PromotedFrom = Text(reader, 32), PendingDecision = Integer(reader, 33),
+            OriginRef = Text(reader, 34), SyncRev = Integer(reader, 35),
+        };
+    }
+
+    private static async Task InsertItemAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SiteItem item,
+        CancellationToken ct)
+    {
+        var values = ItemValues(item);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"INSERT INTO items({string.Join(", ", ItemColumns)}) VALUES({string.Join(", ", ItemColumns.Select(column => "$" + column))})";
+        foreach (var column in ItemColumns) command.Parameters.AddWithValue("$" + column, values[column]);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task UpdateItemAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SiteItem item,
+        CancellationToken ct)
+    {
+        var values = ItemValues(item);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"UPDATE items SET {string.Join(", ", ItemColumns.Skip(1).Select(column => column + "=$" + column))} WHERE id=$id";
+        foreach (var column in ItemColumns) command.Parameters.AddWithValue("$" + column, values[column]);
+        if (await command.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException($"合并事项 '{item.Id}' 失败。");
+    }
+
+    private static Dictionary<string, object> ItemValues(SiteItem item) => new(StringComparer.Ordinal)
+    {
+        ["id"] = item.Id, ["item_type"] = item.ItemType, ["text"] = item.Text, ["photos"] = item.Photos,
+        ["created_at"] = item.CreatedAt, ["created_by"] = item.CreatedBy, ["site_area"] = item.SiteArea,
+        ["linked_node"] = item.LinkedNode, ["tags"] = item.Tags, ["updated_at"] = item.UpdatedAt,
+        ["status"] = item.Status, ["due_at"] = item.DueAt, ["due_updated_at"] = item.DueUpdatedAt,
+        ["remind_at"] = item.RemindAt, ["remind_updated_at"] = item.RemindUpdatedAt,
+        ["priority"] = item.Priority, ["owner"] = item.Owner, ["assigner"] = item.Assigner,
+        ["next_action"] = item.NextAction, ["next_steps"] = item.NextSteps, ["needs_report"] = item.NeedsReport,
+        ["result"] = item.Result, ["closed_at"] = item.ClosedAt, ["closed_by"] = item.ClosedBy,
+        ["category"] = item.Category, ["severity"] = item.Severity, ["rectify_photos"] = item.RectifyPhotos,
+        ["biz_type"] = item.BizType, ["source_kind"] = item.SourceKind, ["planned_date"] = item.PlannedDate,
+        ["archived"] = item.Archived, ["promoted_to"] = item.PromotedTo, ["promoted_from"] = item.PromotedFrom,
+        ["pending_decision"] = item.PendingDecision, ["origin_ref"] = item.OriginRef, ["sync_rev"] = item.SyncRev,
+    };
+
+    private static List<FieldChange> ItemChanges(SiteItem oldItem, SiteItem newItem)
+    {
+        var oldValues = ItemValues(oldItem);
+        var newValues = ItemValues(newItem);
+        return ItemColumns.Skip(1)
+            .Where(column => !Equals(oldValues[column], newValues[column]))
+            .Select(column => new FieldChange(column, Invariant(oldValues[column]), Invariant(newValues[column])))
+            .ToList();
+    }
+
+    private static async Task<Recurrence?> ReadRecurrenceAsync(SqliteConnection connection, SqliteTransaction transaction, string id, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT id, enabled, template, rule, lead_days, next_due, created_at FROM recurrences WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new Recurrence { Id = Text(reader, 0), Enabled = Integer(reader, 1), Template = Text(reader, 2), Rule = Text(reader, 3), LeadDays = Integer(reader, 4), NextDue = Text(reader, 5), CreatedAt = Text(reader, 6) }
+            : null;
+    }
+
+    private static Task UpsertRecurrenceAsync(SqliteConnection connection, SqliteTransaction transaction, Recurrence row, CancellationToken ct) =>
+        ExecuteAsync(connection, transaction,
+            """
+            INSERT INTO recurrences(id, enabled, template, rule, lead_days, next_due, created_at)
+            VALUES($id, $enabled, $template, $rule, $leadDays, $nextDue, $createdAt)
+            ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, template=excluded.template,
+              rule=excluded.rule, lead_days=excluded.lead_days, next_due=excluded.next_due,
+              created_at=excluded.created_at
+            """, ct,
+            ("$id", row.Id), ("$enabled", row.Enabled), ("$template", row.Template), ("$rule", row.Rule),
+            ("$leadDays", row.LeadDays), ("$nextDue", row.NextDue), ("$createdAt", row.CreatedAt));
+
+    private static async Task<ProgressNode?> ReadProgressNodeAsync(SqliteConnection connection, SqliteTransaction transaction, string id, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT {string.Join(", ", ProgressColumns)} FROM progress_nodes WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        return new ProgressNode
+        {
+            Id = Text(reader, 0), Sequence = Text(reader, 1), Title = Text(reader, 2), Level1 = Text(reader, 3), Unit = Text(reader, 4),
+            Workface = Text(reader, 5), Hierarchy = Text(reader, 6), IsSummary = Integer(reader, 7), IsLeaf = Integer(reader, 8),
+            Status = Text(reader, 9), PlannedStart = Text(reader, 10), TargetFinish = Text(reader, 11), LatestProgress = Text(reader, 12),
+            ActualFinishDate = Text(reader, 13), UpdatedAt = Text(reader, 14), DelayReason = Text(reader, 15),
+            ImpactAssessment = Text(reader, 16), RecoveryAction = Text(reader, 17), DelayNote = Text(reader, 18),
+            NeedsReport = Integer(reader, 19), Gantt = Text(reader, 20), Source = Text(reader, 21), Locked = Integer(reader, 22),
+            LockedAt = Text(reader, 23), LockedBy = Text(reader, 24),
+        };
+    }
+
+    private static async Task UpsertProgressNodeAsync(SqliteConnection connection, SqliteTransaction transaction, ProgressNode row, CancellationToken ct)
+    {
+        var values = new object[]
+        {
+            row.Id, row.Sequence, row.Title, row.Level1, row.Unit, row.Workface, row.Hierarchy, row.IsSummary,
+            row.IsLeaf, row.Status, row.PlannedStart, row.TargetFinish, row.LatestProgress, row.ActualFinishDate,
+            row.UpdatedAt, row.DelayReason, row.ImpactAssessment, row.RecoveryAction, row.DelayNote, row.NeedsReport,
+            row.Gantt, row.Source, row.Locked, row.LockedAt, row.LockedBy,
+        };
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"INSERT INTO progress_nodes({string.Join(", ", ProgressColumns)}) VALUES({string.Join(", ", ProgressColumns.Select(column => "$" + column))}) " +
+                              $"ON CONFLICT(id) DO UPDATE SET {string.Join(", ", ProgressColumns.Skip(1).Select(column => column + "=excluded." + column))}";
+        for (var index = 0; index < ProgressColumns.Length; index++) command.Parameters.AddWithValue("$" + ProgressColumns[index], values[index]);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<DailyLog?> ReadDailyLogAsync(SqliteConnection connection, SqliteTransaction transaction, string date, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT date, front, sections, src_mtime, imported_at FROM daily_logs WHERE date=$date";
+        command.Parameters.AddWithValue("$date", date);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new DailyLog { Date = Text(reader, 0), Front = Text(reader, 1), Sections = Text(reader, 2), SourceModifiedTime = reader.IsDBNull(3) ? 0 : reader.GetDouble(3), ImportedAt = Text(reader, 4) }
+            : null;
+    }
+
+    private static Task UpsertDailyLogAsync(SqliteConnection connection, SqliteTransaction transaction, DailyLog row, CancellationToken ct) =>
+        ExecuteAsync(connection, transaction,
+            """
+            INSERT INTO daily_logs(date, front, sections, src_mtime, imported_at)
+            VALUES($date, $front, $sections, $mtime, $importedAt)
+            ON CONFLICT(date) DO UPDATE SET front=excluded.front, sections=excluded.sections,
+              src_mtime=excluded.src_mtime, imported_at=excluded.imported_at
+            """, ct,
+            ("$date", row.Date), ("$front", row.Front), ("$sections", row.Sections),
+            ("$mtime", row.SourceModifiedTime), ("$importedAt", row.ImportedAt));
+
+    private static async Task<TombstoneEntry?> ReadTombstoneAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string id, string table, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT id, tbl, deleted_at, by_device FROM tombstones WHERE id=$id AND tbl=$table";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$table", table);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new TombstoneEntry { Id = Text(reader, 0), Table = Text(reader, 1), DeletedAt = Text(reader, 2), ByDevice = Text(reader, 3) }
+            : null;
+    }
+
+    private static Task UpsertTombstoneAsync(SqliteConnection connection, SqliteTransaction transaction, TombstoneEntry row, CancellationToken ct) =>
+        ExecuteAsync(connection, transaction,
+            """
+            INSERT INTO tombstones(id, tbl, deleted_at, by_device)
+            VALUES($id, $table, $deletedAt, $byDevice)
+            ON CONFLICT(id) DO UPDATE SET tbl=excluded.tbl, deleted_at=excluded.deleted_at,
+              by_device=excluded.by_device
+            """, ct,
+            ("$id", row.Id), ("$table", row.Table), ("$deletedAt", row.DeletedAt), ("$byDevice", row.ByDevice));
+
+    private static async Task DeleteTombstoneAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string id, string table, string at, CancellationToken ct)
+    {
+        await ExecuteAsync(connection, transaction, "DELETE FROM tombstones WHERE id=$id AND tbl=$table", ct, ("$id", id), ("$table", table));
+        await InsertAuditAsync(connection, transaction, at, "tombstones", id, table, "delete", "tombstone", "live", ct);
+    }
+
+    private static async Task<string?> ReadRowClockAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string table, string id, CancellationToken ct)
+    {
+        var (key, clock) = table switch
+        {
+            "items" => ("id", "updated_at"),
+            "recurrences" => ("id", "created_at"),
+            "progress_nodes" => ("id", "updated_at"),
+            "daily_logs" => ("date", "imported_at"),
+            _ => throw new ArgumentOutOfRangeException(nameof(table)),
+        };
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT {clock} FROM {table} WHERE {key}=$id";
+        command.Parameters.AddWithValue("$id", id);
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is null or DBNull ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<bool> ActiveItemExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string itemId, CancellationToken ct) =>
+        await ScalarLongAsync(connection, transaction, "SELECT EXISTS(SELECT 1 FROM items WHERE id=$id AND archived=0)", ct, ("$id", itemId)) == 1;
+
+    private static async Task<bool> TimelineExistsAsync(SqliteConnection connection, SqliteTransaction transaction, TimelineEntry row, CancellationToken ct) =>
+        await ScalarLongAsync(connection, transaction,
+            """
+            SELECT EXISTS(
+              SELECT 1 FROM timeline
+              WHERE item_id=$itemId AND at=$at AND by_end=$byEnd AND action=$action AND content=$content)
+            """, ct,
+            ("$itemId", row.ItemId), ("$at", row.At), ("$byEnd", row.ByEnd),
+            ("$action", row.Action), ("$content", row.Content)) == 1;
+
+    private static async Task<int> ReadCursorAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string peerId, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT v FROM meta WHERE k=$key";
+        command.Parameters.AddWithValue("$key", CursorKey(peerId));
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is not null && value is not DBNull
+               && int.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var cursor)
+            ? cursor
+            : 0;
+    }
+
+    private static Task WriteCursorAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string peerId, int cursor, CancellationToken ct) =>
+        ExecuteAsync(connection, transaction,
+            """
+            INSERT INTO meta(k, v) VALUES($key, $value)
+            ON CONFLICT(k) DO UPDATE SET v=excluded.v
+            """, ct,
+            ("$key", CursorKey(peerId)), ("$value", cursor.ToString(CultureInfo.InvariantCulture)));
+
+    private static string CursorKey(string peerId) => $"peer_cursor:{peerId}";
+
+    private static async Task InsertAuditAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string at,
+        string table,
+        string itemId,
+        string field,
+        string operation,
+        string oldValue,
+        string newValue,
+        CancellationToken ct) =>
+        await ExecuteAsync(connection, transaction,
+            """
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES($at, 'win-c2c', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success')
+            """, ct,
+            ("$at", at), ("$table", table), ("$itemId", itemId), ("$field", field),
+            ("$operation", operation), ("$oldValue", oldValue), ("$newValue", newValue));
+
+    private static async Task ExecuteAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        CancellationToken ct,
+        params (string Name, object Value)[] parameters)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<long> ScalarLongAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        CancellationToken ct,
+        params (string Name, object Value)[] parameters)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    private static PeerEndpointState ParseState(string peerJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(peerJson);
+        try
+        {
+            return JsonSerializer.Deserialize<PeerEndpointState>(peerJson, JsonOptions)
+                   ?? throw new ArgumentException("对端端点文件为空。");
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("对端端点文件 JSON 无效。", nameof(peerJson), exception);
+        }
+    }
+
+    private static void ValidateState(PeerEndpointState state)
+    {
+        if (!string.Equals(state.SchemaVersion, "1.0", StringComparison.Ordinal))
+            throw new ArgumentException($"不支持的端点 schema_version '{state.SchemaVersion}'。");
+        ArgumentException.ThrowIfNullOrWhiteSpace(state.DeviceId);
+        if (state.SyncRevWatermark < 0) throw new ArgumentException("sync_rev_watermark 不能为负数。");
+        EnsureUnique(state.Items.Select(row => row.Id), "items");
+        EnsureUnique(state.Recurrences.Select(row => row.Id), "recurrences");
+        EnsureUnique(state.ProgressNodes.Select(row => row.Id), "progress_nodes");
+        EnsureUnique(state.DailyLogs.Select(row => row.Date), "daily_logs");
+        foreach (var id in state.Items.Select(row => row.Id)
+                     .Concat(state.Recurrences.Select(row => row.Id))
+                     .Concat(state.ProgressNodes.Select(row => row.Id))
+                     .Concat(state.DailyLogs.Select(row => row.Date))
+                     .Concat(state.Tombstones.Select(row => row.Id)))
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        }
+    }
+
+    private static void EnsureUnique(IEnumerable<string> ids, string table)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (ids.Any(id => !seen.Add(id))) throw new ArgumentException($"对端 {table} 含重复主键。");
+    }
+
+    private static bool PeerWins(string peerClock, string peerTie, string localClock, string localTie)
+    {
+        var clock = CompareMoments(peerClock, localClock);
+        return clock > 0 || (clock == 0 && string.CompareOrdinal(peerTie, localTie) > 0);
+    }
+
+    private static int CompareMoments(string left, string right)
+    {
+        var hasLeft = DateTimeOffset.TryParse(left, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var leftAt);
+        var hasRight = DateTimeOffset.TryParse(right, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var rightAt);
+        if (hasLeft && hasRight) return leftAt.CompareTo(rightAt);
+        if (hasLeft) return 1;
+        if (hasRight) return -1;
+        return string.CompareOrdinal(left ?? "", right ?? "");
+    }
+
+    private static bool IsClosed(SiteItem item) => string.Equals(item.Status, "已闭环", StringComparison.Ordinal);
+    private static bool IsClosureItem(SiteItem item) => item.ItemType is "issue" or "task";
+    private static string DownlinkId(SiteItem item) => string.IsNullOrWhiteSpace(item.OriginRef) ? item.Id : item.OriginRef;
+    private static string Text(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? "" : reader.GetString(ordinal);
+    private static int Integer(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? 0 : Convert.ToInt32(reader.GetInt64(ordinal), CultureInfo.InvariantCulture);
+    private static string Invariant(object value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+
+    private sealed class MergeCounts
+    {
+        public int Added { get; set; }
+        public int Updated { get; set; }
+        public int Deleted { get; set; }
+        public int TimelineAdded { get; set; }
+        public int Conflicts { get; set; }
+        public int Relayed { get; set; }
+    }
+
+    private sealed record FieldChange(string Field, string OldValue, string NewValue);
+}

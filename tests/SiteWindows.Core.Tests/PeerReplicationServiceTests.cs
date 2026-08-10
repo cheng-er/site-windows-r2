@@ -44,6 +44,30 @@ public sealed class PeerReplicationServiceTests
     }
 
     [TestMethod]
+    public async Task ExportEndpointStateAsync_IncludesDeviceIdentityAndProgressLockFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local')");
+        await database.ExecuteAsync(
+            """
+            UPDATE progress_nodes
+            SET locked=1, locked_at='2026-08-09T09:00:00+08:00', locked_by='pc-local'
+            WHERE id='node-1'
+            """);
+
+        var json = await OpenPeer(database)
+            .ExportEndpointStateAsync("2026-08-09T10:00:00+08:00");
+
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        Assert.AreEqual("pc-local", root.GetProperty("device_id").GetString());
+        var node = root.GetProperty("progress_nodes")[0];
+        Assert.AreEqual(1, node.GetProperty("locked").GetInt32());
+        Assert.AreEqual("2026-08-09T09:00:00+08:00", node.GetProperty("locked_at").GetString());
+        Assert.AreEqual("pc-local", node.GetProperty("locked_by").GetString());
+    }
+
+    [TestMethod]
     public async Task ParsePeerStateAsync_ReturnsSummaryWithoutWriting()
     {
         await using var database = await CreateMigratedDatabaseAsync();

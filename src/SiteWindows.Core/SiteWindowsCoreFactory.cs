@@ -86,8 +86,24 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
 
     public IPeerEndpointTransport OpenPeerEndpointTransport(string configPath)
     {
-        var configured = SyncConfigurationLoader.Load(configPath, "");
+        // The loader validates a database argument although peer transport only consumes its
+        // remote-store settings. Use the config path as a harmless non-empty context value.
+        var configured = SyncConfigurationLoader.Load(configPath, configPath);
         return new PeerEndpointTransport(configured.RemoteStore, configured.Options);
+    }
+
+    public IPeerMergeService OpenPeerMergeService(string databasePath, bool relayPhoneChanges = false)
+        => new SqlitePeerMergeService(
+            new SqliteConnectionFactory(databasePath),
+            relayPhoneChanges);
+
+    public IPeerC2CService OpenPeerC2CService(string databasePath, string configPath)
+    {
+        var configured = SyncConfigurationLoader.Load(configPath, databasePath);
+        return new SqlitePeerC2CService(
+            new SqliteConnectionFactory(databasePath),
+            configured.RemoteStore,
+            configured.Options);
     }
 
     public IProgressNodeWriter OpenProgressNodeWriter(string databasePath)

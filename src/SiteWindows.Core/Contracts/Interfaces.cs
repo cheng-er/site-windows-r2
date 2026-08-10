@@ -278,6 +278,25 @@ public interface IPeerEndpointTransport
         CancellationToken ct = default);
 }
 
+/// <summary>M4-多端P2：将一个完整对端快照事务化合并进本机副本库。</summary>
+public interface IPeerMergeService
+{
+    Task<PeerMergeResult> MergePeerStateAsync(
+        string peerJson,
+        DateTimeOffset now,
+        CancellationToken ct = default);
+}
+
+/// <summary>M4-多端P2：一次端点发布、拉取、逐对端合并及再次发布。</summary>
+public interface IPeerC2CService
+{
+    Task<PeerC2CRunResult> SyncOnceAsync(
+        string deviceId,
+        bool relayPhoneChanges,
+        DateTimeOffset now,
+        CancellationToken ct = default);
+}
+
 /// <summary>M3-CR010：工程进度节点写路径。写入即置本地锁。</summary>
 public interface IProgressNodeWriter
 {
@@ -346,6 +365,10 @@ public interface ISiteWindowsCoreFactory
     IPeerDeviceService OpenPeerDeviceService(string databasePath);
 
     IPeerEndpointTransport OpenPeerEndpointTransport(string configPath);
+
+    IPeerMergeService OpenPeerMergeService(string databasePath, bool relayPhoneChanges = false);
+
+    IPeerC2CService OpenPeerC2CService(string databasePath, string configPath);
 
     IProgressNodeWriter OpenProgressNodeWriter(string databasePath);
 

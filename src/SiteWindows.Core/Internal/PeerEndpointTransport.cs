@@ -7,7 +7,7 @@ namespace SiteWindows.Core.Internal;
 
 internal sealed class PeerEndpointTransport(IRemoteStore remoteStore, SyncOptions options) : IPeerEndpointTransport
 {
-    private const string EndpointFolder = "/工地记录/端点";
+    private string EndpointFolder => $"{options.RemoteRoot.TrimEnd('/', '\\')}/端点";
 
     public async Task<PeerExchangeResult> ExchangeAsync(
         IPeerReplicationService peerService,

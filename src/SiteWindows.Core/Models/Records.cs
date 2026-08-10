@@ -212,6 +212,43 @@ public sealed record PeerExchangeResult
     public bool Succeeded => string.IsNullOrWhiteSpace(Error);
 }
 
+/// <summary>M4-多端P2：单个对端快照的合并统计。</summary>
+public sealed record PeerMergeResult
+{
+    public string PeerId { get; init; } = "";
+    public DateTimeOffset MergedAt { get; init; }
+    public int PreviousCursor { get; init; }
+    public int Cursor { get; init; }
+    public bool Skipped { get; init; }
+    public int AddedCount { get; init; }
+    public int UpdatedCount { get; init; }
+    public int DeletedCount { get; init; }
+    public int TimelineAddedCount { get; init; }
+    public int ConflictCount { get; init; }
+    public int RelayedEventCount { get; init; }
+    public int AppliedCount => AddedCount + UpdatedCount + DeletedCount + TimelineAddedCount;
+}
+
+public sealed record PeerC2CPeerResult
+{
+    public string DeviceId { get; init; } = "";
+    public string GeneratedAt { get; init; } = "";
+    public PeerMergeResult Merge { get; init; } = new();
+    public string Error { get; init; } = "";
+    public bool Succeeded => string.IsNullOrWhiteSpace(Error);
+}
+
+public sealed record PeerC2CRunResult
+{
+    public string UploadedPath { get; init; } = "";
+    public int PublishedRevision { get; init; }
+    public IReadOnlyList<PeerC2CPeerResult> Peers { get; init; } = Array.Empty<PeerC2CPeerResult>();
+    public string Error { get; init; } = "";
+    public bool Succeeded => string.IsNullOrWhiteSpace(Error) && Peers.All(peer => peer.Succeeded);
+    public int AppliedCount => Peers.Where(peer => peer.Succeeded).Sum(peer => peer.Merge.AppliedCount);
+    public int ConflictCount => Peers.Where(peer => peer.Succeeded).Sum(peer => peer.Merge.ConflictCount);
+}
+
 /// <summary>M3-CR010：工程进度节点编辑补丁。</summary>
 public sealed record ProgressNodePatch
 {

@@ -114,18 +114,23 @@ internal sealed class SqliteRecurrenceService(
         return ExecuteWriteAsync(async (connection, transaction, token) =>
         {
             var existing = await ReadRequiredAsync(connection, transaction, recurrenceId, token);
+            var at = Now();
             var updated = existing with
             {
                 Template = definition.TemplateJson,
                 Rule = definition.Rule.Text,
                 LeadDays = definition.LeadDays,
                 NextDue = FormatTimestamp(definition.NextDue),
+                // Endpoint v1.0 has no separate recurrence.updated_at; created_at is the
+                // frozen-format effective LWW clock and therefore advances on mutations.
+                CreatedAt = at,
             };
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
                 UPDATE recurrences
-                SET template=$template, rule=$rule, lead_days=$leadDays, next_due=$nextDue
+                SET template=$template, rule=$rule, lead_days=$leadDays, next_due=$nextDue,
+                    created_at=$createdAt
                 WHERE id=$id
                 """;
             AddRecurrenceParameters(command, updated);
@@ -133,7 +138,7 @@ internal sealed class SqliteRecurrenceService(
             await InsertAuditAsync(
                 connection,
                 transaction,
-                Now(),
+                at,
                 recurrenceId,
                 "",
                 "update",
@@ -159,23 +164,25 @@ internal sealed class SqliteRecurrenceService(
                 return existing;
             }
 
+            var at = Now();
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = "UPDATE recurrences SET enabled=$enabled WHERE id=$id";
+            command.CommandText = "UPDATE recurrences SET enabled=$enabled, created_at=$at WHERE id=$id";
             command.Parameters.AddWithValue("$enabled", newValue);
+            command.Parameters.AddWithValue("$at", at);
             command.Parameters.AddWithValue("$id", recurrenceId);
             await command.ExecuteNonQueryAsync(token);
             await InsertAuditAsync(
                 connection,
                 transaction,
-                Now(),
+                at,
                 recurrenceId,
                 "enabled",
                 "update",
                 existing.Enabled.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture),
                 token);
-            return existing with { Enabled = newValue };
+            return existing with { Enabled = newValue, CreatedAt = at };
         }, cancellationToken);
     }
 
@@ -187,15 +194,27 @@ internal sealed class SqliteRecurrenceService(
         return ExecuteWriteAsync(async (connection, transaction, token) =>
         {
             var existing = await ReadRequiredAsync(connection, transaction, recurrenceId, token);
+            var at = Now();
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "DELETE FROM recurrences WHERE id=$id";
             command.Parameters.AddWithValue("$id", recurrenceId);
             await command.ExecuteNonQueryAsync(token);
+            await using var tombstone = connection.CreateCommand();
+            tombstone.Transaction = transaction;
+            tombstone.CommandText = """
+                INSERT INTO tombstones(id, tbl, deleted_at, by_device)
+                VALUES($id, 'recurrences', $at, COALESCE((SELECT v FROM meta WHERE k='device_id'), ''))
+                ON CONFLICT(id) DO UPDATE SET
+                  tbl=excluded.tbl, deleted_at=excluded.deleted_at, by_device=excluded.by_device
+                """;
+            tombstone.Parameters.AddWithValue("$id", recurrenceId);
+            tombstone.Parameters.AddWithValue("$at", at);
+            await tombstone.ExecuteNonQueryAsync(token);
             await InsertAuditAsync(
                 connection,
                 transaction,
-                Now(),
+                at,
                 recurrenceId,
                 "",
                 "delete",
@@ -241,14 +260,16 @@ internal sealed class SqliteRecurrenceService(
 
                     var settlement = CalculateSettlement(definition.Rule, definition.NextDue, now);
                     var nextDue = FormatTimestamp(settlement.NextDue);
+                    var changedAt = Now();
                     await using var command = connection.CreateCommand();
                     command.Transaction = transaction;
                     command.CommandText = """
                         UPDATE recurrences
-                        SET next_due=$newNextDue
+                        SET next_due=$newNextDue, created_at=$changedAt
                         WHERE id=$id AND enabled=1 AND next_due=$expectedNextDue
                         """;
                     command.Parameters.AddWithValue("$newNextDue", nextDue);
+                    command.Parameters.AddWithValue("$changedAt", changedAt);
                     command.Parameters.AddWithValue("$id", current.Id);
                     command.Parameters.AddWithValue("$expectedNextDue", current.NextDue);
                     if (await command.ExecuteNonQueryAsync(token) != 1)
@@ -259,7 +280,7 @@ internal sealed class SqliteRecurrenceService(
                     await InsertAuditAsync(
                         connection,
                         transaction,
-                        Now(),
+                        changedAt,
                         current.Id,
                         "next_due",
                         "update",
@@ -446,7 +467,9 @@ internal sealed class SqliteRecurrenceService(
         throw new InvalidOperationException("周期规则跨度过大，无法安全结算。");
     }
 
-    private static string Now() => FormatTimestamp(DateTimeOffset.UtcNow.ToOffset(ChinaOffset));
+    private static string Now() => DateTimeOffset.UtcNow
+        .ToOffset(ChinaOffset)
+        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
 
     private static string FormatTimestamp(DateTimeOffset value) => value
         .ToOffset(ChinaOffset)
