@@ -56,7 +56,9 @@ public sealed class SyncConfigService
             throw new InvalidOperationException("服务器地址无效：须为 HTTPS，或本机回环 HTTP 地址。");
 
         // 只覆盖 webdav 节中的指定键，保留 downlink_path / mobile_path / site_record_dir / data_dir 等其余键。
-        var webdav = oldWebdav is null ? new JsonObject() : new JsonObject(oldWebdav);
+        // 必须深拷贝：JsonObject(IEnumerable<KeyValuePair<...>>) 会把仍挂在 root 上的子节点重新挂载，
+        // System.Text.Json 抛 "The node already has a parent."（config.json 已有 webdav 节时必现）。
+        var webdav = oldWebdav is null ? new JsonObject() : oldWebdav.DeepClone().AsObject();
         webdav["enabled"] = enabled;
         webdav["url"] = url;
         webdav["username"] = usernameToStore;
