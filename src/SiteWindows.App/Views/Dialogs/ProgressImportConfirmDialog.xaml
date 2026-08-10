@@ -20,7 +20,7 @@
                     <TextBlock FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"
                                Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap">
                         <Run Text="将清空现有全部 "/>
-                        <Run Text="{Binding ExistingNodeCount}" Typography.NumeralAlignment="Tabular"/>
+                        <Run Text="{Binding ExistingNodeCount, Mode=OneWay}" Typography.NumeralAlignment="Tabular"/>
                         <Run Text=" 个节点，仅载入新年度计划。"/>
                     </TextBlock>
                     <TextBlock Text="此操作删除往年/历史节点与手动添加的本地节点，不可撤销。"

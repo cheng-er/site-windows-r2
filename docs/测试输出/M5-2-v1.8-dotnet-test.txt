@@ -1,0 +1,41 @@
+dotnet build SiteWindows.sln --nologo
+
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows\src\SiteWindows.Core\bin\Debug\net8.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Debug\net8.0\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows\src\SiteWindows.App\bin\Debug\net8.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Debug\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.59
+
+dotnet test SiteWindows.sln --no-build --nologo --logger "console;verbosity=normal"
+
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.Core.Tests\bin\Debug\net8.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+D:\CCSwitch\claude\site-windows\tests\SiteWindows.App.Tests\bin\Debug\net8.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v8.0)的测试运行
+
+测试运行成功。
+测试总数: 15
+     通过数: 15
+总时间: 3.5995 秒
+
+测试运行成功。
+测试总数: 124
+     通过数: 124
+总时间: 10.0285 秒
+
+合计：139 / 139 通过，失败 0，跳过 0。
+
+提交前 Release 复核：
+
+dotnet build SiteWindows.sln -c Release --nologo
+已成功生成：0 个警告，0 个错误。
+
+dotnet test SiteWindows.sln -c Release --no-build --nologo --verbosity minimal
+SiteWindows.App.Tests：15 / 15 通过
+SiteWindows.Core.Tests：124 / 124 通过
+合计：139 / 139 通过，失败 0，跳过 0。

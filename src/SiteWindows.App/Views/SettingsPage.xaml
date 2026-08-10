@@ -238,7 +238,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="本机 deviceId" Style="{StaticResource MetaText}" Margin="0,0,0,5"/>
-                            <TextBox Style="{StaticResource InputBox}" Text="{Binding DeviceId}"
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding DeviceId, Mode=OneWay}"
                                      IsReadOnly="True" IsReadOnlyCaretVisible="False"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
@@ -282,16 +282,16 @@
                                         <Grid Margin="0,0,0,6">
                                             <TextBlock TextWrapping="Wrap">
                                                 <Run Text="设备：" FontWeight="SemiBold"/>
-                                                <Run Text="{Binding DeviceId}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text="{Binding DeviceId, Mode=OneWay}" FontFamily="Consolas, Microsoft YaHei UI"/>
                                                 <Run Text=" · 最近合并："/>
-                                                <Run Text="{Binding LastMergedText}"/>
+                                                <Run Text="{Binding LastMergedText, Mode=OneWay}"/>
                                                 <LineBreak/>
                                                 <Run Text="变更：" Typography.NumeralAlignment="Tabular"/>
-                                                <Run Text="{Binding AppliedCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text="{Binding AppliedCount, Mode=OneWay}" FontFamily="Consolas, Microsoft YaHei UI"/>
                                                 <Run Text=" · 冲突："/>
-                                                <Run Text="{Binding ConflictCount}" FontFamily="Consolas, Microsoft YaHei UI"/>
+                                                <Run Text="{Binding ConflictCount, Mode=OneWay}" FontFamily="Consolas, Microsoft YaHei UI"/>
                                                 <Run Text=" · "/>
-                                                <Run Text="{Binding StateText}"/>
+                                                <Run Text="{Binding StateText, Mode=OneWay}"/>
                                             </TextBlock>
                                         </Grid>
                                     </DataTemplate>

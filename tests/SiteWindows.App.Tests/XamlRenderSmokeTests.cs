@@ -1,0 +1,290 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.App.ViewModels;
+using SiteWindows.App.Views;
+using SiteWindows.App.Views.Dialogs;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.App.Tests;
+
+[TestClass]
+public sealed class XamlRenderSmokeTests
+{
+    [TestMethod]
+    public void AllPagesAndDialogs_RenderWithoutBindingErrors()
+    {
+        RunOnSta(() =>
+        {
+            var application = CreateApplication();
+            using var bindingErrors = new BindingErrorScope();
+            try
+            {
+                foreach (var (name, factory) in PageFactories())
+                {
+                    RenderPage(factory());
+                    bindingErrors.AssertNone(name);
+                }
+
+                foreach (var (name, factory) in WindowFactories())
+                {
+                    RenderWindow(factory());
+                    bindingErrors.AssertNone(name);
+                }
+            }
+            finally
+            {
+                application.Shutdown();
+            }
+        });
+    }
+
+    private static Application CreateApplication()
+    {
+        var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/C2Theme.xaml"),
+        });
+        return application;
+    }
+
+    private static IEnumerable<(string Name, Func<FrameworkElement> Factory)> PageFactories()
+    {
+        yield return (nameof(DossierDrawer), () => new DossierDrawer());
+        yield return (nameof(IssuesPage), () => new IssuesPage());
+        yield return (nameof(PlaceholderPage), () => new PlaceholderPage());
+        yield return (nameof(ProgressPage), () => new ProgressPage());
+        yield return (nameof(SettingsPage), () => new SettingsPage
+        {
+            DataContext = new SettingsSmokeViewModel(),
+        });
+        yield return (nameof(TimeStreamPage), () => new TimeStreamPage());
+        yield return (nameof(TodoPage), () => new TodoPage());
+        yield return (nameof(WorkbenchPage), () => new WorkbenchPage());
+        yield return (nameof(CompletionPanelView), () => new CompletionPanelView());
+        yield return (nameof(NextStepsEditor), () => new NextStepsEditor());
+    }
+
+    private static IEnumerable<(string Name, Func<Window> Factory)> WindowFactories()
+    {
+        yield return (nameof(MiniPanelWindow), () => new MiniPanelWindow(
+            [new MiniPanelEntry("item-1", "任务", "渲染冒烟", "12:00", true)],
+            _ => Task.CompletedTask,
+            () => { }));
+        yield return (nameof(PlaceholderWindow), () => new PlaceholderWindow("占位弹窗", "渲染冒烟"));
+        yield return (nameof(AuditLogDialog), () => new AuditLogDialog());
+        yield return (nameof(CloseItemDialog), () => new CloseItemDialog());
+        yield return (nameof(CompleteItemDialog), () => new CompleteItemDialog());
+        yield return (nameof(NewItemDialog), () => new NewItemDialog());
+        yield return (nameof(PostponeDialog), () => new PostponeDialog());
+        yield return (nameof(ProgressImportConfirmDialog), () => new ProgressImportConfirmDialog(34));
+        yield return (nameof(ProgressImportResultDialog), () => new ProgressImportResultDialog
+        {
+            DataContext = new ProgressImportResult { Cleared = 34, Loaded = 157 },
+        });
+        yield return (nameof(ProgressNodeEditDialog), () => new ProgressNodeEditDialog());
+        yield return (nameof(PromoteDialog), () => new PromoteDialog());
+        yield return (nameof(RecurrenceDialog), () => new RecurrenceDialog());
+        yield return (nameof(WebDavConfigDialog), () => new WebDavConfigDialog());
+    }
+
+    private static void RenderPage(FrameworkElement content)
+    {
+        var window = new Window
+        {
+            Width = 1280,
+            Height = 900,
+            Content = new Border
+            {
+                Background = (Brush)Application.Current.Resources["CanvasBrush"],
+                Child = content,
+            },
+        };
+        try
+        {
+            window.Show();
+            PumpLayout(window);
+            if (FindVisualChild<ScrollViewer>(content) is { } scroller)
+            {
+                scroller.ScrollToEnd();
+                PumpLayout(window);
+                scroller.ScrollToHome();
+                PumpLayout(window);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void RenderWindow(Window window)
+    {
+        try
+        {
+            if (window is DialogWindow)
+            {
+                window.WindowState = WindowState.Normal;
+                window.Width = 960;
+                window.Height = 720;
+            }
+            window.Show();
+            PumpLayout(window);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void PumpLayout(Window window)
+    {
+        window.UpdateLayout();
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindVisualChild<T>(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(60)), "WPF render smoke timed out.");
+        if (failure is not null)
+            Assert.Fail(failure.ToString());
+    }
+
+    private sealed class BindingErrorScope : IDisposable
+    {
+        private readonly TraceSource _source = PresentationTraceSources.DataBindingSource;
+        private readonly SourceLevels _previousLevel;
+        private readonly BindingErrorListener _listener = new();
+
+        public BindingErrorScope()
+        {
+            _previousLevel = _source.Switch.Level;
+            _source.Switch.Level = SourceLevels.Error;
+            _source.Listeners.Add(_listener);
+        }
+
+        public void AssertNone(string surface)
+        {
+            _source.Flush();
+            if (_listener.Errors.Count > 0)
+                Assert.Fail($"{surface} emitted WPF binding errors:{Environment.NewLine}{string.Join(Environment.NewLine, _listener.Errors)}");
+            _listener.Errors.Clear();
+        }
+
+        public void Dispose()
+        {
+            _source.Listeners.Remove(_listener);
+            _source.Switch.Level = _previousLevel;
+        }
+    }
+
+    private sealed class BindingErrorListener : TraceListener
+    {
+        public List<string> Errors { get; } = [];
+
+        public override void Write(string? message)
+        {
+            if (!string.IsNullOrWhiteSpace(message)) Errors.Add(message);
+        }
+
+        public override void WriteLine(string? message) => Write(message);
+    }
+
+    private sealed class SettingsSmokeViewModel
+    {
+        public string SyncConfigurationText => "隔离配置";
+        public string SyncStateText => "同步正常";
+        public string LastSyncText => "2026-08-10 12:00:00";
+        public string SyncAgeText => "刚刚";
+        public string SyncCountText => "上行 1 · 下行 2";
+        public string SyncFailureText => "无";
+        public string SyncHistoryText => "最近同步成功";
+        public bool CanSync => true;
+        public object? SyncNowCommand => null;
+        public object? OpenWebDavConfigCommand => null;
+        public string AiBaseUrl { get; set; } = "";
+        public string AiModel { get; set; } = "";
+        public string AiKeyPlaceholder => "未配置";
+        public string AiStateText => "AI 未配置";
+        public bool IsAiIdle => true;
+        public RecurrenceSmokeViewModel Recurrence { get; } = new();
+        public bool MultiEndpointEnabled { get; set; } = true;
+        public bool PeerSectionActive => true;
+        public string DeviceId { get; private set; } = "pc-office";
+        public string PeerRemark { get; set; } = "办公室主机";
+        public string PeerRole { get; set; } = "primary";
+        public object? ExchangePeerCommand => null;
+        public string PeerStatusText => "已合并 1 个对端";
+        public ObservableCollection<PeerStatusRowViewModel> PeerSummaries { get; } =
+        [
+            new("pc-home", "2026-08-10 12:00:00", 3, 1, "合并完成"),
+        ];
+        public bool IsAutoStartEnabled { get; set; }
+        public string AutoStartStateText => "未启用";
+        public bool ExitOnClose { get; set; }
+        public string BackupStateText => "最近 2026-08-10 12:00:00";
+        public object? BackupNowCommand => null;
+        public object? OpenAuditLogCommand => null;
+        public string SystemMessage => "";
+    }
+
+    private sealed class RecurrenceSmokeViewModel
+    {
+        public bool HasSuggestion => false;
+        public string SuggestionSourceLabel => "";
+        public string SuggestionText => "";
+        public object? NewCommand => null;
+        public object? IgnoreSuggestionCommand => null;
+        public object? AcceptSuggestionCommand => null;
+        public ObservableCollection<RecurrenceSmokeRow> Rows { get; } =
+        [
+            new(),
+        ];
+    }
+
+    private sealed class RecurrenceSmokeRow
+    {
+        public string Name => "每周巡检";
+        public string RhythmText => "每周";
+        public string LeadText => "提前 1 天";
+        public string NextDueText => "2026-08-11";
+        public bool IsEnabled => true;
+        public string EnabledText => "启用";
+        public object? ToggleCommand => null;
+        public object? EditCommand => null;
+        public object? DeleteCommand => null;
+    }
+}
