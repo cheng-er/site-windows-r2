@@ -496,7 +496,7 @@
 
                                                         <!-- 打开卷宗 -->
                                                         <Button Grid.Column="7" Style="{StaticResource BtnSmall}"
-                                                                Content="打开 →" MinHeight="40"
+                                                                Content="打开" MinHeight="40"
                                                                 Command="{Binding OpenCommand}"
                                                                 CommandParameter="{Binding}"/>
                                                     </Grid>
@@ -584,7 +584,7 @@
                                                    VerticalAlignment="Center"/>
 
                                         <Button Grid.Column="3" Style="{StaticResource BtnSmall}"
-                                                Content="打开 →" MinHeight="40"
+                                                Content="打开" MinHeight="40"
                                                 Command="{Binding OpenCommand}"
                                                 CommandParameter="{Binding}"/>
                                     </Grid>

@@ -295,7 +295,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                     VerticalAlignment="Center">
-                                            <Button Style="{StaticResource BtnSmall}" Content="打开 →"
+                                            <Button Style="{StaticResource BtnSmall}" Content="打开"
                                                     Command="{Binding OpenCommand}"
                                                     CommandParameter="{Binding}"/>
                                             <Button Style="{StaticResource BtnPrimary}" Content="确认入账"
