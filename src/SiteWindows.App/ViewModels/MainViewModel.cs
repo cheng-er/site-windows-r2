@@ -557,7 +557,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             Workbench = new WorkbenchViewModel(this, OpenDossier);
             Todo = new TodoViewModel(this, OpenDossier);
             Issues = new IssuesViewModel(this, OpenDossier);
-            Progress = new ProgressViewModel(_query, OpenDossier);
+            Progress = new ProgressViewModel(
+                _query,
+                factory.OpenProgressNodeWriter(AppEnvironment.DatabasePath),
+                factory.OpenProgressImportService(AppEnvironment.DatabasePath),
+                new ProgressPageInteraction(),
+                OpenDossier);
             _pages["stream"] = Stream;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;

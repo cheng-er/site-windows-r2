@@ -88,6 +88,46 @@ public sealed class ProgressImportServiceTests
         Assert.AreEqual(2L, await database.GetCountAsync("progress_nodes"));
     }
 
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_MissingLockedMarkerIsIdempotent()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            "UPDATE progress_nodes SET locked=1, locked_at='2026-08-08T08:00:00+08:00', locked_by='pc' WHERE id='node-2'");
+        var import = OpenImport(database);
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new
+            {
+                id = "node-1",
+                sequence = "1",
+                title = "节点一",
+                status = "",
+                planned_start = "",
+                target_finish = "",
+                is_summary = 0,
+                is_leaf = 1,
+                level1 = "",
+                unit = "",
+                workface = "",
+                hierarchy = "",
+            },
+        });
+
+        var first = await import.ImportYearlyPlanAsync(jsonPath);
+        var firstSnapshot = await GetNodeImportSnapshotAsync(database, "node-2");
+        var editLogCountAfterFirst = (await database.GetEditLogsAsync()).Count;
+        var second = await import.ImportYearlyPlanAsync(jsonPath);
+        var secondSnapshot = await GetNodeImportSnapshotAsync(database, "node-2");
+        var editLogCountAfterSecond = (await database.GetEditLogsAsync()).Count;
+
+        Assert.AreEqual(1, first.MissingLocked);
+        Assert.AreEqual(1, second.MissingLocked);
+        Assert.AreEqual(firstSnapshot.Source, secondSnapshot.Source);
+        Assert.AreEqual(firstSnapshot.UpdatedAt, secondSnapshot.UpdatedAt);
+        Assert.AreEqual(editLogCountAfterFirst, editLogCountAfterSecond);
+    }
+
     private static IProgressImportService OpenImport(TemporaryV11Database database) =>
         new SiteWindowsCoreFactory().OpenProgressImportService(database.Path);
 
@@ -139,5 +179,19 @@ public sealed class ProgressImportServiceTests
         command.CommandText = "SELECT title FROM progress_nodes WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         return (string)(await command.ExecuteScalarAsync() ?? "");
+    }
+
+    private static async Task<(string Source, string UpdatedAt)> GetNodeImportSnapshotAsync(
+        TemporaryV11Database database,
+        string id)
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT source, updated_at FROM progress_nodes WHERE id=$id";
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.IsTrue(await reader.ReadAsync());
+        return (reader.GetString(0), reader.GetString(1));
     }
 }

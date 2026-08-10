@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
+using SiteWindows.App.Services;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
@@ -35,6 +36,7 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
 {
     public ProgressNodeRowViewModel(ProgressNode node, DateOnly today)
     {
+        Node = node;
         NodeId = node.Id;
         Sequence = string.IsNullOrWhiteSpace(node.Sequence) ? node.Id : node.Sequence;
         Title = string.IsNullOrWhiteSpace(node.Title) ? "未命名节点" : node.Title.Trim();
@@ -87,8 +89,14 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
         LateDaysText = IsLate && TargetFinishDay is { } lateTarget
             ? $"滞后 {Math.Max(1, today.DayNumber - lateTarget.DayNumber)} 天"
             : "";
+        IsLocked = node.Locked == 1;
+        LockBadgeText = IsLocked
+            ? "本地锁 · 不随年度导入更新"
+            : "年度导入可更新";
+        LockActionText = IsLocked ? "解锁" : "上锁";
     }
 
+    public ProgressNode Node { get; }
     public string NodeId { get; }
     public string Sequence { get; }
     public string Title { get; }
@@ -118,6 +126,9 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
     public bool IsNotStarted { get; }
     public bool IsActive { get; }
     public bool HasDelayDetails { get; }
+    public bool IsLocked { get; }
+    public string LockBadgeText { get; }
+    public string LockActionText { get; }
     public DateOnly? PlannedStartDay { get; }
     public DateOnly? TargetFinishDay { get; }
 
@@ -248,19 +259,35 @@ public sealed class ProgressTimeTickViewModel
 }
 
 /// <summary>
-/// 工程进度页（U7）：节点层级分组、状态与关键字筛选、滞后红标、节点详情与关联事项。
-/// Core 当前仅公开节点只读查询，节点更新仍由 MPP 同步链负责。
+/// 工程进度页（U7 + CR-010）：节点层级分组、筛选、可编辑详情、覆盖锁与年度导入。
 /// </summary>
 public sealed class ProgressViewModel : ViewModelBase
 {
     private readonly IQueryService _query;
+    private readonly IProgressNodeWriter _writer;
+    private readonly IProgressImportService _importer;
+    private readonly IProgressPageInteraction _interaction;
     private readonly Action<ItemCardViewModel> _openDossier;
     private List<ProgressNodeRowViewModel> _allNodes = [];
     private IReadOnlyList<SiteItem> _allItems = [];
 
-    public ProgressViewModel(IQueryService query, Action<ItemCardViewModel> openDossier)
+    private readonly RelayCommand _addNodeCommand;
+    private readonly RelayCommand _editSelectedNodeCommand;
+    private readonly RelayCommand _deleteSelectedNodeCommand;
+    private readonly RelayCommand _toggleSelectedLockCommand;
+    private readonly RelayCommand _importYearlyPlanCommand;
+
+    public ProgressViewModel(
+        IQueryService query,
+        IProgressNodeWriter writer,
+        IProgressImportService importer,
+        IProgressPageInteraction interaction,
+        Action<ItemCardViewModel> openDossier)
     {
         _query = query;
+        _writer = writer;
+        _importer = importer;
+        _interaction = interaction;
         _openDossier = openDossier;
         SelectNodeCommand = new RelayCommand(p => SelectNode(p as ProgressNodeRowViewModel));
         OpenRelatedCommand = new RelayCommand(p =>
@@ -276,6 +303,11 @@ public sealed class ProgressViewModel : ViewModelBase
             Raise(nameof(SelectedStatus));
             ApplyFilter();
         });
+        _addNodeCommand = new RelayCommand(async _ => await AddNodeAsync(), _ => IsIdle);
+        _editSelectedNodeCommand = new RelayCommand(async _ => await EditSelectedNodeAsync(), _ => CanEditSelection);
+        _deleteSelectedNodeCommand = new RelayCommand(async _ => await DeleteSelectedNodeAsync(), _ => CanEditSelection);
+        _toggleSelectedLockCommand = new RelayCommand(async _ => await ToggleSelectedLockAsync(), _ => CanEditSelection);
+        _importYearlyPlanCommand = new RelayCommand(async _ => await ImportYearlyPlanAsync(), _ => IsIdle);
     }
 
     public IReadOnlyList<string> StatusOptions { get; } = ["全部状态", "滞后", "正常推进", "未开始", "已完成"];
@@ -303,6 +335,11 @@ public sealed class ProgressViewModel : ViewModelBase
     public ICommand OpenRelatedCommand { get; }
     public ICommand CloseDetailCommand { get; }
     public ICommand ClearFiltersCommand { get; }
+    public ICommand AddNodeCommand => _addNodeCommand;
+    public ICommand EditSelectedNodeCommand => _editSelectedNodeCommand;
+    public ICommand DeleteSelectedNodeCommand => _deleteSelectedNodeCommand;
+    public ICommand ToggleSelectedLockCommand => _toggleSelectedLockCommand;
+    public ICommand ImportYearlyPlanCommand => _importYearlyPlanCommand;
 
     private string _keyword = "";
     public string Keyword
@@ -357,6 +394,22 @@ public sealed class ProgressViewModel : ViewModelBase
     private string _errorText = "";
     public string ErrorText { get => _errorText; private set => Set(ref _errorText, value); }
 
+    private bool _isBusy;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (!Set(ref _isBusy, value)) return;
+            Raise(nameof(IsIdle));
+            Raise(nameof(CanEditSelection));
+            RaiseCommandStates();
+        }
+    }
+
+    public bool IsIdle => !IsBusy;
+    public bool CanEditSelection => !IsBusy && SelectedNode is not null;
+
     private string _timelineRangeText = "";
     public string TimelineRangeText { get => _timelineRangeText; private set => Set(ref _timelineRangeText, value); }
 
@@ -375,7 +428,10 @@ public sealed class ProgressViewModel : ViewModelBase
         get => _selectedNode;
         private set
         {
-            if (Set(ref _selectedNode, value)) Raise(nameof(HasSelection));
+            if (!Set(ref _selectedNode, value)) return;
+            Raise(nameof(HasSelection));
+            Raise(nameof(CanEditSelection));
+            RaiseCommandStates();
         }
     }
     public bool HasSelection => SelectedNode is not null;
@@ -387,6 +443,112 @@ public sealed class ProgressViewModel : ViewModelBase
     public bool HasRelatedItems { get => _hasRelatedItems; private set => Set(ref _hasRelatedItems, value); }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        await LoadAsync(null, openDetail: false, cancellationToken);
+    }
+
+    public async Task AddNodeAsync()
+    {
+        if (IsBusy) return;
+        ErrorText = "";
+        try
+        {
+            if (_interaction.ShowNodeEditor(_writer, null))
+                await LoadAsync(null, openDetail: false, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"新增工程节点失败：{ex.Message}";
+        }
+    }
+
+    public async Task EditSelectedNodeAsync()
+    {
+        if (!CanEditSelection || SelectedNode is null) return;
+        var selected = SelectedNode.Node;
+        ErrorText = "";
+        try
+        {
+            if (_interaction.ShowNodeEditor(_writer, selected))
+                await LoadAsync(selected.Id, openDetail: true, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"编辑工程节点失败：{ex.Message}";
+        }
+    }
+
+    public async Task DeleteSelectedNodeAsync()
+    {
+        if (!CanEditSelection || SelectedNode is null) return;
+        var selected = SelectedNode.Node;
+        try
+        {
+            if (!_interaction.ConfirmDelete(selected)) return;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"打开删除确认失败：{ex.Message}";
+            return;
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            await _writer.DeleteNodeAsync(selected.Id);
+            await LoadAsync(null, openDetail: false, CancellationToken.None);
+        }, "删除工程节点失败");
+    }
+
+    public async Task ToggleSelectedLockAsync()
+    {
+        if (!CanEditSelection || SelectedNode is null) return;
+        var selected = SelectedNode.Node;
+        await RunBusyAsync(async () =>
+        {
+            await _writer.SetLockedAsync(selected.Id, selected.Locked != 1);
+            await LoadAsync(selected.Id, openDetail: true, CancellationToken.None);
+        }, selected.Locked == 1 ? "解锁工程节点失败" : "上锁工程节点失败");
+    }
+
+    public async Task ImportYearlyPlanAsync()
+    {
+        if (IsBusy) return;
+        ErrorText = "";
+        string? jsonPath;
+        try
+        {
+            jsonPath = _interaction.PickYearlyPlanJson();
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"选择年度计划失败：{ex.Message}";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(jsonPath)) return;
+
+        ProgressImportResult? result = null;
+        await RunBusyAsync(async () =>
+        {
+            result = await _importer.ImportYearlyPlanAsync(jsonPath);
+            await LoadAsync(null, openDetail: false, CancellationToken.None);
+        }, "导入年度计划失败");
+        if (result is not null)
+        {
+            try
+            {
+                _interaction.ShowImportResult(result);
+            }
+            catch (Exception ex)
+            {
+                ErrorText = $"年度计划已导入，但结果弹窗打开失败：{ex.Message}";
+            }
+        }
+    }
+
+    private async Task LoadAsync(
+        string? selectedNodeId,
+        bool openDetail,
+        CancellationToken cancellationToken)
     {
         ErrorText = "";
         try
@@ -402,15 +564,50 @@ public sealed class ProgressViewModel : ViewModelBase
             BuildSummary();
             SelectNode(null, openDetail: false);
             ApplyFilter();
+            if (!string.IsNullOrWhiteSpace(selectedNodeId))
+            {
+                var restored = _allNodes.FirstOrDefault(node => node.NodeId == selectedNodeId);
+                if (restored is not null)
+                    SelectNode(restored, openDetail);
+            }
         }
         catch (Exception ex)
         {
             ErrorText = $"工程进度读取失败：{ex.Message}";
             _allNodes = [];
             Groups.Clear();
+            Rows.Clear();
             HasRows = false;
             SelectNode(null, openDetail: false);
         }
+    }
+
+    private async Task RunBusyAsync(Func<Task> action, string failurePrefix)
+    {
+        if (IsBusy) return;
+        ErrorText = "";
+        IsBusy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"{failurePrefix}：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void RaiseCommandStates()
+    {
+        _addNodeCommand?.RaiseCanExecuteChanged();
+        _editSelectedNodeCommand?.RaiseCanExecuteChanged();
+        _deleteSelectedNodeCommand?.RaiseCanExecuteChanged();
+        _toggleSelectedLockCommand?.RaiseCanExecuteChanged();
+        _importYearlyPlanCommand?.RaiseCanExecuteChanged();
     }
 
     private void BuildTimeline(DateOnly today)

@@ -1,0 +1,54 @@
+{
+  "database": "D:\\CCSwitch\\claude\\site-windows\\work\\CR010\\cr010-walkthrough.db",
+  "counts": {
+    "progress_nodes": {
+      "before": 157,
+      "after": 161,
+      "delta": 4
+    },
+    "edit_log": {
+      "before": 368,
+      "after": 385,
+      "delta": 17
+    },
+    "tombstones": {
+      "before": 0,
+      "after": 1,
+      "delta": 1
+    }
+  },
+  "edit": {
+    "persisted": true,
+    "LatestProgress": "55%",
+    "Status": "正常推进",
+    "Locked": 1,
+    "LockedBy": "pc",
+    "audit_rows": 9
+  },
+  "delete": {
+    "tombstone_rows": 1
+  },
+  "first_import": {
+    "Inserted": 1,
+    "Updated": 1,
+    "SkippedLocked": 1,
+    "MissingLocked": 1,
+    "TotalInJson": 3
+  },
+  "second_import": {
+    "Inserted": 0,
+    "Updated": 0,
+    "SkippedLocked": 1,
+    "MissingLocked": 1,
+    "TotalInJson": 3
+  },
+  "import_assertions": {
+    "locked_preserved": true,
+    "unlocked_refreshed": true,
+    "new_inserted_unlocked": true,
+    "missing_locked_marked": true,
+    "repeated_import_no_audit_drift": true,
+    "repeated_import_no_value_drift": true,
+    "win_mpp_audit_rows": 3
+  }
+}

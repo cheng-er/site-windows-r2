@@ -261,9 +261,15 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         string at,
         CancellationToken ct)
     {
+        var markedSource = MarkMppMissing(existing.Source);
+        if (string.Equals(markedSource, existing.Source, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         var values = ToValues(existing);
         values["updated_at"] = at;
-        values["source"] = MarkMppMissing(existing.Source);
+        values["source"] = markedSource;
         await UpdateNodeAsync(connection, transaction, existing.Id, values, ct);
         await InsertEditLogAsync(
             connection,

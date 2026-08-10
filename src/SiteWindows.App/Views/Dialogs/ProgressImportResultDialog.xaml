@@ -1,0 +1,66 @@
+<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.ProgressImportResultDialog"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:dlg="clr-namespace:SiteWindows.App.Views"
+                  FontFamily="Segoe UI, Microsoft YaHei UI">
+    <Border Style="{StaticResource CardPanel}" Width="460">
+        <StackPanel Margin="24,20">
+            <Grid>
+                <TextBlock Text="年度计划导入结果" FontSize="{StaticResource FontTitle}"
+                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
+                    <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
+                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                </Button>
+            </Grid>
+
+            <Border Background="#142B8A3E" CornerRadius="8" Padding="12,10" Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource IconCheck}" Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{StaticResource GoodBrush}" StrokeThickness="1.8" VerticalAlignment="Center"/>
+                    <TextBlock Text="工程进度.json 已合并完成" Margin="8,0,0,0"
+                               FontSize="{StaticResource FontSmall}" Foreground="{StaticResource GoodBrush}"
+                               FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+
+            <UniformGrid Columns="2" Margin="0,16,0,0">
+                <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,6,6">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Inserted}" FontSize="20" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Text="新增节点" Margin="0,4,0,0" Style="{StaticResource MetaText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="6,0,0,6">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Updated}" FontSize="20" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Text="刷新节点" Margin="0,4,0,0" Style="{StaticResource MetaText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="8" Padding="14,12" Margin="0,6,6,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SkippedLocked}" FontSize="20" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Text="保留锁定" Margin="0,4,0,0" Style="{StaticResource MetaText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource WarnBgBrush}" CornerRadius="8" Padding="14,12" Margin="6,6,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding MissingLocked}" FontSize="20" FontWeight="SemiBold"
+                                   Foreground="{StaticResource WarnBrush}"
+                                   Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Text="MPP 已无但仍保留" Margin="0,4,0,0" Style="{StaticResource MetaText}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <TextBlock Text="本地锁只阻止年度导入覆盖，不影响电脑间 C2C 同步。"
+                       Margin="0,14,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+            <Button Content="完成" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right"
+                    Margin="0,18,0,0" Click="OnClose"/>
+        </StackPanel>
+    </Border>
+</dlg:DialogWindow>

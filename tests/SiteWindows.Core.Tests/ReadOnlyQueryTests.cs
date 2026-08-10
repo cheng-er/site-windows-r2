@@ -32,6 +32,9 @@ public sealed class ReadOnlyQueryTests
         CollectionAssert.AreEqual(
             new[] { "1", "1.1" },
             progressNodes.Select(node => node.Sequence).ToArray());
+        Assert.AreEqual(1, progressNodes[0].Locked);
+        Assert.AreEqual("2026-08-08T08:10:00+08:00", progressNodes[0].LockedAt);
+        Assert.AreEqual("pc", progressNodes[0].LockedBy);
         Assert.AreEqual("2026-08-08T09:00:00+08:00", taskItems[0].RemindAt);
         Assert.AreEqual("任务创建", timeline[0].Content);
     }
@@ -144,10 +147,11 @@ public sealed class ReadOnlyQueryTests
             """);
         await database.ExecuteAsync(
             """
-            INSERT INTO progress_nodes(id, sequence, title, updated_at)
+            INSERT INTO progress_nodes(id, sequence, title, updated_at, locked, locked_at, locked_by)
             VALUES
-              ('node-2', '1.1', '基础开挖', '2026-08-08T09:00:00+08:00'),
-              ('node-1', '1', '主体工程', '2026-08-08T08:00:00+08:00')
+              ('node-2', '1.1', '基础开挖', '2026-08-08T09:00:00+08:00', 0, '', ''),
+              ('node-1', '1', '主体工程', '2026-08-08T08:00:00+08:00', 1,
+               '2026-08-08T08:10:00+08:00', 'pc')
             """);
 
         return database;

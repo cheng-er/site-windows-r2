@@ -62,7 +62,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="62"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="72"/>
+                            <ColumnDefinition Width="112"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Node.Sequence}" VerticalAlignment="Center"
                                    FontSize="{StaticResource FontCaption}"
@@ -76,13 +76,22 @@
                                        Foreground="{StaticResource Ink3Brush}"
                                        TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
-                        <Border x:Name="StatusChip" Grid.Column="2" HorizontalAlignment="Right"
-                                Background="{StaticResource SideBrush}" CornerRadius="5"
-                                Padding="7,3" VerticalAlignment="Center">
-                            <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
-                                       FontSize="{StaticResource FontTiny}"
-                                       Foreground="{StaticResource Ink3Brush}"/>
-                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                            <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="5"
+                                    Padding="6,3" Margin="0,0,5,0"
+                                    ToolTip="本地锁只阻止年度 MPP 导入覆盖，不影响电脑间同步"
+                                    Visibility="{Binding Node.IsLocked, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="锁" FontSize="{StaticResource FontTiny}"
+                                           Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border x:Name="StatusChip" Background="{StaticResource SideBrush}" CornerRadius="5"
+                                    Padding="7,3">
+                                <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
+                                           FontSize="{StaticResource FontTiny}"
+                                           Foreground="{StaticResource Ink3Brush}"/>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                 </Grid>
                 <Border.InputBindings>
@@ -274,8 +283,12 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="{StaticResource NeutralBrush}"/>
-                        <TextBlock Text="MPP 同步数据 · 只读" Margin="7,0,0,0"
+                        <TextBlock Text="可编辑 · 锁仅阻止年度导入覆盖" Margin="7,0,14,0"
                                    Style="{StaticResource MetaText}"/>
+                        <Button Content="新增节点" Style="{StaticResource BtnSmall}"
+                                Command="{Binding AddNodeCommand}"/>
+                        <Button Content="导入年度计划" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                                Command="{Binding ImportYearlyPlanCommand}"/>
                     </StackPanel>
                 </Grid>
                 <Grid Grid.Row="1" Margin="0" Background="{StaticResource PanelBrush}">
@@ -511,10 +524,25 @@
                                 <TextBlock Text="{Binding SelectedNode.StatusText}" HorizontalAlignment="Right"
                                            FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink2Brush}"/>
                             </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="6" Padding="8,4">
+                                    <TextBlock Text="{Binding SelectedNode.LockBadgeText}"
+                                               FontSize="{StaticResource FontTiny}"
+                                               Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                                </Border>
+                                <Button Content="{Binding SelectedNode.LockActionText}" Style="{StaticResource BtnSmall}"
+                                        Margin="8,0,0,0" Command="{Binding ToggleSelectedLockCommand}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
                     <StackPanel Margin="20,16,20,20">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                            <Button Content="编辑节点" Style="{StaticResource BtnPrimary}"
+                                    Command="{Binding EditSelectedNodeCommand}"/>
+                            <Button Content="删除节点" Style="{StaticResource Btn}" Margin="8,0,0,0"
+                                    Command="{Binding DeleteSelectedNodeCommand}"/>
+                        </StackPanel>
                         <TextBlock Text="计划与位置" Style="{StaticResource SectionHeader}"/>
                         <Grid Margin="0,11,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -591,7 +619,7 @@
                                    Visibility="{Binding HasRelatedItems, Converter={StaticResource BoolToVisibilityInvert}}"/>
 
                         <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="12,9" Margin="0,18,0,0">
-                            <TextBlock Text="节点数据由 MPP 同步链维护，当前页面只读。"
+                            <TextBlock Text="本地锁只阻止年度 MPP 导入覆盖；电脑间 C2C 同步仍按更新时间处理。"
                                        FontSize="{StaticResource FontTiny}" Foreground="{StaticResource Ink3Brush}"
                                        TextWrapping="Wrap"/>
                         </Border>
