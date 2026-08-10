@@ -170,10 +170,14 @@
                 <TextBlock Grid.Column="6" Text="周日" Style="{StaticResource MetaText}" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink4Brush}" HorizontalAlignment="Center"/>
             </Grid>
 
-            <!-- 日期格 6×7 -->
-            <Border Grid.Row="1" Style="{StaticResource CardPanel}"
-                    CornerRadius="12" ClipToBounds="True">
-                <ItemsControl ItemsSource="{Binding Calendar.Cells}">
+            <!-- 日期格 6×7：套纵向滚动，窗口够高时填满视口、不够高时滚动，杜绝裁剪 -->
+            <ScrollViewer x:Name="CalendarScroll" Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Border Style="{StaticResource CardPanel}"
+                        CornerRadius="12" ClipToBounds="True"
+                        MinHeight="{Binding ViewportHeight, ElementName=CalendarScroll}">
+                    <ItemsControl ItemsSource="{Binding Calendar.Cells}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="7"/>
@@ -267,8 +271,9 @@
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
+                    </ItemsControl>
+                </Border>
+            </ScrollViewer>
         </Grid>
 
         <!-- 列表视图 -->
