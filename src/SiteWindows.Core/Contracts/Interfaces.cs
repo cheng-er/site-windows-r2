@@ -373,6 +373,8 @@ public interface ISiteWindowsCoreFactory
 
     IPeerC2CService OpenPeerC2CService(string databasePath, string configPath);
 
+    IReplicationV2MergeService OpenReplicationV2MergeService(string databasePath);
+
     IProgressNodeWriter OpenProgressNodeWriter(string databasePath);
 
     IProgressImportService OpenProgressImportService(string databasePath);

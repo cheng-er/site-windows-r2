@@ -106,6 +106,9 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
             configured.Options);
     }
 
+    public IReplicationV2MergeService OpenReplicationV2MergeService(string databasePath)
+        => new SqliteReplicationV2MergeService(new SqliteConnectionFactory(databasePath));
+
     public IProgressNodeWriter OpenProgressNodeWriter(string databasePath)
         => new SqliteProgressNodeWriter(new SqliteConnectionFactory(databasePath));
 

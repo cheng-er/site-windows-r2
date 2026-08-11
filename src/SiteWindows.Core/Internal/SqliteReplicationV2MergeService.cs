@@ -1,0 +1,883 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.Core.Internal;
+
+/// <summary>
+/// CR-032：协议 2.0 不可变分段的接收/合并引擎。Core-only，不联网、不发布、不激活。
+/// 全量校验在写门外完成；门内单事务按 设计37 §4 顺序执行，游标最后写。
+/// </summary>
+internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory connections) : IReplicationV2MergeService
+{
+    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+
+    public async Task<ReplicationV2ApplyResult> ApplySegmentAsync(
+        ReplicationV2ApplyRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ExpectedPeerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ExpectedEndpointGeneration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ExpectedFileName);
+
+        // 写门外全量校验：任何失败都不触碰数据库。
+        var segment = ReplicationV2SegmentCodec.Validate(
+            request.SegmentUtf8,
+            request.ExpectedPeerId,
+            request.ExpectedEndpointGeneration,
+            request.ExpectedFileName,
+            request.PeerFirstRelaySeq);
+
+        var applyTime = request.AppliedAt.ToOffset(ChinaOffset)
+            .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+
+        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
+        try
+        {
+            await using var connection = await connections.OpenForWriteAsync(cancellationToken);
+            using var transaction = connection.BeginTransaction(deferred: false);
+            try
+            {
+                await VerifySchemaAsync(connection, transaction, cancellationToken);
+
+                var cursor = await ReadCursorAsync(connection, transaction, request.ExpectedPeerId, cancellationToken);
+                var previousCursor = cursor?.RelayCursor ?? 0;
+                if (cursor is not null)
+                {
+                    if (!string.Equals(cursor.EndpointGeneration, request.ExpectedEndpointGeneration, StringComparison.Ordinal))
+                    {
+                        throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.GenerationMismatch, "游标 generation 与分段不一致。");
+                    }
+
+                    if (!string.Equals(cursor.ProtocolVersion, "2.0", StringComparison.Ordinal))
+                    {
+                        throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.CursorStateCorruption, "游标 protocol_version 损坏。");
+                    }
+                }
+
+                if (previousCursor + 1 < request.PeerFirstRelaySeq)
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.ResetRequired,
+                        "本机落后于 peer head，需要 reset。",
+                        resetRequired: true,
+                        expectedRelaySeq: previousCursor + 1);
+                }
+
+                if (segment.FromRelaySeq > previousCursor + 1)
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.CursorGap,
+                        $"分段起点 {segment.FromRelaySeq} 与游标 {previousCursor} 之间存在缺口。");
+                }
+
+                if (segment.FromRelaySeq <= previousCursor && previousCursor < segment.ToRelaySeq)
+                {
+                    throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.CursorOverlap, "分段与已消费范围部分重叠。");
+                }
+
+                if (segment.ToRelaySeq <= previousCursor)
+                {
+                    // 旧段重放：门内核实每个操作都已存在且不可变载荷一致；零写入。
+                    foreach (var operation in segment.Operations)
+                    {
+                        if (!await StoredIdenticalAsync(connection, transaction, operation, cancellationToken))
+                        {
+                            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.CursorStateCorruption, "游标之后缺少已消费操作。");
+                        }
+                    }
+
+                    transaction.Commit();
+                    return new ReplicationV2ApplyResult(
+                        request.ExpectedPeerId,
+                        request.ExpectedEndpointGeneration,
+                        previousCursor,
+                        previousCursor,
+                        Skipped: true,
+                        InsertedOperationCount: 0,
+                        DuplicateOperationCount: segment.Operations.Count,
+                        AppliedRegisterCount: 0,
+                        TimelineAddedCount: 0,
+                        RetainedStaleCount: 0,
+                        BlockedByDeleteCount: 0,
+                        Conflicts: []);
+                }
+
+                // 身份去重：op_id 与 (origin_device_id, origin_seq) 双唯一；先插全部首见操作。
+                var firstSeen = new List<ValidatedV2Operation>();
+                var firstSeenIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var operation in segment.Operations)
+                {
+                    if (await StoredIdenticalAsync(connection, transaction, operation, cancellationToken))
+                    {
+                        continue;
+                    }
+
+                    if (await IdentityCollidesAsync(connection, transaction, operation, cancellationToken))
+                    {
+                        throw new ReplicationV2ApplyException(
+                            ReplicationV2ApplyErrorCode.OperationIdentityConflict,
+                            $"操作身份冲突：{operation.OpId}");
+                    }
+
+                    firstSeen.Add(operation);
+                    firstSeenIds.Add(operation.OpId);
+                    await InsertOperationAsync(connection, transaction, operation, cancellationToken);
+                }
+
+                var effective = await ReadEffectiveRegistersAsync(connection, transaction, cancellationToken);
+                var outcomeByOp = new Dictionary<string, V2OpOutcome>(StringComparer.Ordinal);
+                var conflicts = new List<ReplicationV2ConflictCandidate>();
+                var pendingBatches = segment.Operations
+                    .GroupBy(op => op.BatchId, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+
+                var appliedRegisters = 0;
+                var timelineAdded = 0;
+                var retainedStale = 0;
+                var blockedByDelete = 0;
+
+                foreach (var operation in segment.Operations)
+                {
+                    if (!pendingBatches.Remove(operation.BatchId, out var batchOps))
+                    {
+                        continue;
+                    }
+
+                    // 1) 分类（仅首见操作）。timeline append 按 event_id 唯一性无条件 union，不进寄存器并发。
+                    foreach (var op in batchOps.Where(op => firstSeenIds.Contains(op.OpId)))
+                    {
+                        if (string.Equals(op.Table, "timeline", StringComparison.Ordinal))
+                        {
+                            outcomeByOp[op.OpId] = V2OpOutcome.Applied;
+                            continue;
+                        }
+
+                        var registerKey = RegisterKey(op.Table, op.ItemId, op.Field);
+                        effective.TryGetValue(registerKey, out var currentOpId);
+                        var outcome = await ClassifyAsync(
+                            connection, transaction, op, currentOpId, conflicts, cancellationToken);
+                        outcomeByOp[op.OpId] = outcome;
+                        if (outcome is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+                        {
+                            effective[registerKey] = op.OpId;
+                        }
+                    }
+
+                    // 2) 实体状态（本批 $entity 结局优先，否则沿用当前有效实体寄存器）。
+                    //    一个 batch 可能混有 timeline append（本地捕获同一事务同批）——
+                    //    timeline 必须在同批域操作（如 items 创建）之后物化，父事项才存在。
+                    var timelineOps = batchOps.Where(op => string.Equals(op.Table, "timeline", StringComparison.Ordinal)).ToList();
+                    var domainOps = batchOps.Where(op => !string.Equals(op.Table, "timeline", StringComparison.Ordinal)).ToList();
+                    var isTimelineBatch = domainOps.Count == 0;
+
+                    var entityDeleted = isTimelineBatch
+                        ? false
+                        : await ResolveEntityDeletedAsync(
+                            connection, transaction, domainOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
+
+                    // 3) 闭环组一致性：status=已闭环 胜出时整组强制应用。
+                    if (!isTimelineBatch)
+                    {
+                        await ApplyClosureGroupAsync(
+                            connection, transaction, domainOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
+                    }
+
+                    // 4) 已删除实体的普通字段 → blocked。
+                    if (entityDeleted && !isTimelineBatch)
+                    {
+                        foreach (var op in domainOps.Where(op => firstSeenIds.Contains(op.OpId)))
+                        {
+                            if (string.Equals(op.Field, "$entity", StringComparison.Ordinal))
+                            {
+                                continue;
+                            }
+
+                            if (outcomeByOp[op.OpId] is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+                            {
+                                outcomeByOp[op.OpId] = V2OpOutcome.BlockedByDelete;
+                                blockedByDelete++;
+                                var registerKey = RegisterKey(op.Table, op.ItemId, op.Field);
+                                effective.Remove(registerKey);
+                            }
+                        }
+                    }
+
+                    // 5) 领域物化（跳过重复操作）；同批 timeline append 在域操作之后物化。
+                    if (domainOps.Count > 0)
+                    {
+                        var domain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
+                            connection,
+                            transaction,
+                            domainOps,
+                            outcomeByOp,
+                            entityDeleted,
+                            applyTime,
+                            cancellationToken);
+                        timelineAdded += domain.TimelineAdded;
+                    }
+
+                    if (timelineOps.Count > 0)
+                    {
+                        var timelineDomain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
+                            connection, transaction, timelineOps, outcomeByOp, entityDeleted: false, applyTime, cancellationToken);
+                        timelineAdded += timelineDomain.TimelineAdded;
+                    }
+
+                    // 6) 有效寄存器物化：applied 的 set/delete（含 $entity）更新 field_versions。
+                    foreach (var op in domainOps.Where(op => firstSeenIds.Contains(op.OpId)))
+                    {
+                        if (string.Equals(op.Table, "timeline", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        if (outcomeByOp[op.OpId] is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+                        {
+                            await UpsertFieldVersionAsync(connection, transaction, op, cancellationToken);
+                            appliedRegisters++;
+                        }
+                        else if (outcomeByOp[op.OpId] == V2OpOutcome.RetainedStale)
+                        {
+                            retainedStale++;
+                        }
+                    }
+                }
+
+                // 7) 审计：每个首见操作恰好一行。
+                foreach (var operation in firstSeen)
+                {
+                    await InsertAuditAsync(
+                        connection, transaction, operation, outcomeByOp[operation.OpId], applyTime, cancellationToken);
+                }
+
+                // 8) 游标最后写。
+                await UpsertCursorAsync(
+                    connection, transaction, request.ExpectedPeerId, request.ExpectedEndpointGeneration, segment.ToRelaySeq, cancellationToken);
+
+                transaction.Commit();
+                return new ReplicationV2ApplyResult(
+                    request.ExpectedPeerId,
+                    request.ExpectedEndpointGeneration,
+                    previousCursor,
+                    segment.ToRelaySeq,
+                    Skipped: false,
+                    InsertedOperationCount: firstSeen.Count,
+                    DuplicateOperationCount: segment.Operations.Count - firstSeen.Count,
+                    AppliedRegisterCount: appliedRegisters,
+                    TimelineAddedCount: timelineAdded,
+                    RetainedStaleCount: retainedStale,
+                    BlockedByDeleteCount: blockedByDelete,
+                    Conflicts: conflicts);
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+        finally
+        {
+            SqliteWriteGate.Instance.Release();
+        }
+    }
+
+    private static async Task<bool> ResolveEntityDeletedAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<ValidatedV2Operation> batchOps,
+        IReadOnlyDictionary<string, V2OpOutcome> outcomeByOp,
+        ISet<string> firstSeenIds,
+        IReadOnlyDictionary<string, string> effective,
+        CancellationToken ct)
+    {
+        var entityOp = batchOps.FirstOrDefault(op => string.Equals(op.Field, "$entity", StringComparison.Ordinal));
+        if (entityOp is not null && firstSeenIds.Contains(entityOp.OpId))
+        {
+            if (outcomeByOp[entityOp.OpId] is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+            {
+                return string.Equals(entityOp.Kind, "delete", StringComparison.Ordinal);
+            }
+        }
+
+        var entityKey = RegisterKey(batchOps[0].Table, batchOps[0].ItemId, "$entity");
+        if (effective.TryGetValue(entityKey, out var effectiveEntityOpId))
+        {
+            var kind = await ReadOpKindAsync(connection, transaction, effectiveEntityOpId, ct);
+            return string.Equals(kind, "delete", StringComparison.Ordinal);
+        }
+
+        return false;
+    }
+
+    private static async Task ApplyClosureGroupAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<ValidatedV2Operation> batchOps,
+        IDictionary<string, V2OpOutcome> outcomeByOp,
+        ISet<string> firstSeenIds,
+        IDictionary<string, string> effective,
+        CancellationToken ct)
+    {
+        var statusOp = batchOps.FirstOrDefault(op =>
+            string.Equals(op.Table, "items", StringComparison.Ordinal)
+            && string.Equals(op.Field, "status", StringComparison.Ordinal)
+            && firstSeenIds.Contains(op.OpId));
+        if (statusOp is null || outcomeByOp[statusOp.OpId] is not (V2OpOutcome.Applied or V2OpOutcome.ConflictWinner))
+        {
+            return;
+        }
+
+        if (statusOp.Value.ValueKind != JsonValueKind.String
+            || !string.Equals(statusOp.Value.GetString(), "已闭环", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        foreach (var required in new[] { "result", "closed_at", "closed_by" })
+        {
+            var groupOp = batchOps.FirstOrDefault(op =>
+                string.Equals(op.Table, "items", StringComparison.Ordinal)
+                && string.Equals(op.Field, required, StringComparison.Ordinal));
+            if (groupOp is null)
+            {
+                throw new ReplicationV2ApplyException(
+                    ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                    $"闭环批缺少 {required}。");
+            }
+
+            outcomeByOp[groupOp.OpId] = V2OpOutcome.Applied;
+            effective[RegisterKey(groupOp.Table, groupOp.ItemId, groupOp.Field)] = groupOp.OpId;
+        }
+    }
+
+    private static async Task<V2OpOutcome> ClassifyAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation incoming,
+        string? currentOpId,
+        ICollection<ReplicationV2ConflictCandidate> conflicts,
+        CancellationToken ct)
+    {
+        if (currentOpId is null)
+        {
+            return V2OpOutcome.Applied;
+        }
+
+        // items.status 闭环单调规则在祖先判定之后应用：非闭环操作在闭环有效态下
+        // 无论后继/祖先/并发都不得重开（后继与祖先 → retained_stale；并发 → closed_state 冲突败者）。
+        var isStatus = string.Equals(incoming.Table, "items", StringComparison.Ordinal)
+                       && string.Equals(incoming.Field, "status", StringComparison.Ordinal);
+
+        var incomingReachesCurrent = await ChainReachesAsync(
+            connection, transaction, incoming.OpId, currentOpId, incoming.Table, incoming.ItemId, incoming.Field, ct);
+        if (incomingReachesCurrent)
+        {
+            if (isStatus && !IsClosedValue(incoming.Value)
+                && await OpValueEqualsAsync(connection, transaction, currentOpId, "已闭环", ct))
+            {
+                return V2OpOutcome.RetainedStale;
+            }
+
+            return V2OpOutcome.Applied;
+        }
+
+        var currentReachesIncoming = await ChainReachesAsync(
+            connection, transaction, currentOpId, incoming.OpId, incoming.Table, incoming.ItemId, incoming.Field, ct);
+        if (currentReachesIncoming)
+        {
+            return V2OpOutcome.RetainedStale;
+        }
+
+        // 真并发。
+        if (isStatus)
+        {
+            var incomingClosed = IsClosedValue(incoming.Value);
+            var currentClosed = await OpValueEqualsAsync(connection, transaction, currentOpId, "已闭环", ct);
+            if (incomingClosed != currentClosed)
+            {
+                var winner = incomingClosed ? incoming.OpId : currentOpId;
+                var loser = incomingClosed ? currentOpId : incoming.OpId;
+                conflicts.Add(await BuildConflictAsync(connection, transaction, incoming, currentOpId, winner, loser, "closed_state", ct));
+                return incomingClosed ? V2OpOutcome.ConflictWinner : V2OpOutcome.ConflictLoser;
+            }
+        }
+
+        var currentTuple = await ReadOpTupleAsync(connection, transaction, currentOpId, ct);
+        var incomingWins = CompareTuple(
+            (incoming.LogicalVersion, incoming.OriginDeviceId, incoming.OpId),
+            currentTuple) > 0;
+        if (incomingWins)
+        {
+            conflicts.Add(await BuildConflictAsync(connection, transaction, incoming, currentOpId, incoming.OpId, currentOpId, "lww", ct));
+            return V2OpOutcome.ConflictWinner;
+        }
+
+        conflicts.Add(await BuildConflictAsync(connection, transaction, incoming, currentOpId, currentOpId, incoming.OpId, "lww", ct));
+        return V2OpOutcome.ConflictLoser;
+    }
+
+    private static async Task<ReplicationV2ConflictCandidate> BuildConflictAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation incoming,
+        string? currentOpId,
+        string winnerOpId,
+        string loserOpId,
+        string reason,
+        CancellationToken ct)
+    {
+        var winnerValue = winnerOpId == incoming.OpId
+            ? incoming.Value.GetRawText()
+            : await ReadOpValueAsync(connection, transaction, winnerOpId, ct);
+        var loserValue = loserOpId == incoming.OpId
+            ? incoming.Value.GetRawText()
+            : await ReadOpValueAsync(connection, transaction, loserOpId, ct);
+        var opA = string.CompareOrdinal(winnerOpId, loserOpId) < 0 ? winnerOpId : loserOpId;
+        var opB = string.CompareOrdinal(winnerOpId, loserOpId) < 0 ? loserOpId : winnerOpId;
+        return new ReplicationV2ConflictCandidate(
+            incoming.Table,
+            incoming.ItemId,
+            incoming.Field,
+            opA,
+            opB,
+            winnerOpId,
+            loserOpId,
+            winnerValue,
+            loserValue,
+            reason);
+    }
+
+    private static bool IsClosedValue(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && string.Equals(value.GetString(), "已闭环", StringComparison.Ordinal);
+
+    private static int CompareTuple((long LogicalVersion, string OriginDeviceId, string OpId) left, (long, string, string) right)
+    {
+        var version = left.LogicalVersion.CompareTo(right.Item1);
+        if (version != 0)
+        {
+            return version;
+        }
+
+        var device = string.CompareOrdinal(left.OriginDeviceId, right.Item2);
+        return device != 0 ? device : string.CompareOrdinal(left.OpId, right.Item3);
+    }
+
+    private static async Task<string> ReadOpValueAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT value_json FROM replication_ops WHERE op_id=$opId";
+        command.Parameters.AddWithValue("$opId", opId);
+        return Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private static async Task<(long LogicalVersion, string OriginDeviceId, string OpId)> ReadOpTupleAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT logical_version, origin_device_id, op_id FROM replication_ops WHERE op_id=$opId";
+        command.Parameters.AddWithValue("$opId", opId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.CursorStateCorruption, "有效寄存器引用的操作缺失。");
+        }
+
+        return (reader.GetInt64(0), reader.GetString(1), reader.GetString(2));
+    }
+
+    private static async Task<bool> OpValueEqualsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        string expected,
+        CancellationToken ct)
+    {
+        var text = await ReadOpValueAsync(connection, transaction, opId, ct);
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind == JsonValueKind.String
+                   && string.Equals(document.RootElement.GetString(), expected, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ChainReachesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string startOpId,
+        string targetOpId,
+        string table,
+        string itemId,
+        string field,
+        CancellationToken ct)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = startOpId;
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (string.Equals(current, targetOpId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (!visited.Add(current))
+            {
+                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.OperationIdentityConflict, "祖先链成环。");
+            }
+
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT base_op_id, tbl, item_id, field FROM replication_ops WHERE op_id=$opId";
+            command.Parameters.AddWithValue("$opId", current);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+            {
+                return false; // 缺失 base → 并发
+            }
+
+            var baseOpId = reader.GetString(0);
+            if (!string.Equals(reader.GetString(1), table, StringComparison.Ordinal)
+                || !string.Equals(reader.GetString(2), itemId, StringComparison.Ordinal)
+                || !string.Equals(reader.GetString(3), field, StringComparison.Ordinal))
+            {
+                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.OperationIdentityConflict, "祖先链跨寄存器。");
+            }
+
+            current = baseOpId;
+        }
+
+        return false;
+    }
+
+    private static async Task<bool> StoredIdenticalAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation incoming,
+        CancellationToken ct)
+    {
+        var stored = await FindByIdentityAsync(connection, transaction, incoming.OpId, incoming.OriginDeviceId, incoming.OriginSeq, ct);
+        if (stored is null)
+        {
+            return false;
+        }
+
+        if (!string.Equals(stored.OpId, incoming.OpId, StringComparison.Ordinal)
+            || !string.Equals(stored.OriginDeviceId, incoming.OriginDeviceId, StringComparison.Ordinal)
+            || stored.OriginSeq != incoming.OriginSeq
+            || !string.Equals(stored.BatchId, incoming.BatchId, StringComparison.Ordinal)
+            || !string.Equals(stored.Table, incoming.Table, StringComparison.Ordinal)
+            || !string.Equals(stored.ItemId, incoming.ItemId, StringComparison.Ordinal)
+            || !string.Equals(stored.Field, incoming.Field, StringComparison.Ordinal)
+            || !string.Equals(stored.Kind, incoming.Kind, StringComparison.Ordinal)
+            || stored.LogicalVersion != incoming.LogicalVersion
+            || !string.Equals(stored.BaseOpId, incoming.BaseOpId, StringComparison.Ordinal)
+            || !string.Equals(stored.CreatedAt, incoming.CreatedAt, StringComparison.Ordinal))
+        {
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.OperationIdentityConflict, "同身份不同载荷。");
+        }
+
+        return ValueStructurallyEqual(stored.ValueJson, incoming.Value);
+    }
+
+    private static async Task<bool> IdentityCollidesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation incoming,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT EXISTS(
+              SELECT 1 FROM replication_ops
+              WHERE op_id=$opId
+                 OR (origin_device_id=$origin AND origin_seq=$originSeq))
+            """;
+        command.Parameters.AddWithValue("$opId", incoming.OpId);
+        command.Parameters.AddWithValue("$origin", incoming.OriginDeviceId);
+        command.Parameters.AddWithValue("$originSeq", incoming.OriginSeq);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1;
+    }
+
+    private static async Task<StoredOp?> FindByIdentityAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        string originDeviceId,
+        long originSeq,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field, kind,
+                   value_json, logical_version, base_op_id, created_at
+            FROM replication_ops
+            WHERE op_id=$opId
+               OR (origin_device_id=$origin AND origin_seq=$originSeq)
+            LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$opId", opId);
+        command.Parameters.AddWithValue("$origin", originDeviceId);
+        command.Parameters.AddWithValue("$originSeq", originSeq);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return new StoredOp(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetInt64(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            reader.GetString(6),
+            reader.GetString(7),
+            reader.GetString(8),
+            reader.GetInt64(9),
+            reader.GetString(10),
+            reader.GetString(11));
+    }
+
+    private static bool ValueStructurallyEqual(string storedJson, JsonElement incoming)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(storedJson);
+            return JsonElement.DeepEquals(document.RootElement, incoming);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string RegisterKey(string table, string itemId, string field) =>
+        $"{table}\u001f{itemId}\u001f{field}";
+
+    private static async Task InsertOperationAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation operation,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO replication_ops(
+              op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field,
+              kind, value_json, logical_version, base_op_id, created_at)
+            VALUES($opId, $originDeviceId, $originSeq, $batchId, $table, $itemId, $field,
+              $kind, $valueJson, $logicalVersion, $baseOpId, $createdAt)
+            """;
+        command.Parameters.AddWithValue("$opId", operation.OpId);
+        command.Parameters.AddWithValue("$originDeviceId", operation.OriginDeviceId);
+        command.Parameters.AddWithValue("$originSeq", operation.OriginSeq);
+        command.Parameters.AddWithValue("$batchId", operation.BatchId);
+        command.Parameters.AddWithValue("$table", operation.Table);
+        command.Parameters.AddWithValue("$itemId", operation.ItemId);
+        command.Parameters.AddWithValue("$field", operation.Field);
+        command.Parameters.AddWithValue("$kind", operation.Kind);
+        command.Parameters.AddWithValue("$valueJson", operation.Value.GetRawText());
+        command.Parameters.AddWithValue("$logicalVersion", operation.LogicalVersion);
+        command.Parameters.AddWithValue("$baseOpId", operation.BaseOpId);
+        command.Parameters.AddWithValue("$createdAt", operation.CreatedAt);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task UpsertFieldVersionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation operation,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO replication_field_versions(tbl, item_id, field, logical_version, origin_device_id, op_id)
+            VALUES($table, $itemId, $field, $logicalVersion, $originDeviceId, $opId)
+            ON CONFLICT(tbl, item_id, field) DO UPDATE SET
+              logical_version=excluded.logical_version,
+              origin_device_id=excluded.origin_device_id,
+              op_id=excluded.op_id
+            """;
+        command.Parameters.AddWithValue("$table", operation.Table);
+        command.Parameters.AddWithValue("$itemId", operation.ItemId);
+        command.Parameters.AddWithValue("$field", operation.Field);
+        command.Parameters.AddWithValue("$logicalVersion", operation.LogicalVersion);
+        command.Parameters.AddWithValue("$originDeviceId", operation.OriginDeviceId);
+        command.Parameters.AddWithValue("$opId", operation.OpId);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task InsertAuditAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation operation,
+        V2OpOutcome outcome,
+        string applyTime,
+        CancellationToken ct)
+    {
+        var token = outcome switch
+        {
+            V2OpOutcome.Applied => "applied",
+            V2OpOutcome.RetainedStale => "retained_stale",
+            V2OpOutcome.ConflictWinner => "conflict_winner",
+            V2OpOutcome.ConflictLoser => "conflict_loser",
+            V2OpOutcome.BlockedByDelete => "blocked_deleted",
+            _ => "applied",
+        };
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES($at, 'c2c-v2', $table, $itemId, $field, $kind, '', $valueJson, $result)
+            """;
+        command.Parameters.AddWithValue("$at", applyTime);
+        command.Parameters.AddWithValue("$table", operation.Table);
+        command.Parameters.AddWithValue("$itemId", operation.ItemId);
+        command.Parameters.AddWithValue("$field", operation.Field);
+        command.Parameters.AddWithValue("$kind", operation.Kind);
+        command.Parameters.AddWithValue("$valueJson", operation.Value.GetRawText());
+        command.Parameters.AddWithValue("$result", token);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task UpsertCursorAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string peerId,
+        string generation,
+        long cursor,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO replication_peer_cursors(peer_id, endpoint_generation, relay_cursor, last_success_at, protocol_version)
+            VALUES($peerId, $generation, $cursor, $at, '2.0')
+            ON CONFLICT(peer_id) DO UPDATE SET
+              endpoint_generation=excluded.endpoint_generation,
+              relay_cursor=excluded.relay_cursor,
+              last_success_at=excluded.last_success_at,
+              protocol_version=excluded.protocol_version
+            """;
+        command.Parameters.AddWithValue("$peerId", peerId);
+        command.Parameters.AddWithValue("$generation", generation);
+        command.Parameters.AddWithValue("$cursor", cursor);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToOffset(ChinaOffset).ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<CursorRow?> ReadCursorAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string peerId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT endpoint_generation, relay_cursor, protocol_version FROM replication_peer_cursors WHERE peer_id=$peerId";
+        command.Parameters.AddWithValue("$peerId", peerId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return new CursorRow(reader.GetString(0), reader.GetInt64(1), reader.GetString(2));
+    }
+
+    private static async Task VerifySchemaAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
+        var version = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        if (!string.Equals(version, "1.6", StringComparison.Ordinal))
+        {
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.6（实际 {version ?? "(空)"}）。");
+        }
+
+        await using var mode = connection.CreateCommand();
+        mode.Transaction = transaction;
+        mode.CommandText = "SELECT v FROM meta WHERE k='replication_v2_mode'";
+        var modeValue = Convert.ToString(await mode.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        if (!string.Equals(modeValue, "shadow", StringComparison.Ordinal))
+        {
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, "replication_v2_mode 不是 shadow。");
+        }
+    }
+
+    private static async Task<string> ReadOpKindAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT kind FROM replication_ops WHERE op_id=$opId";
+        command.Parameters.AddWithValue("$opId", opId);
+        return Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private static async Task<Dictionary<string, string>> ReadEffectiveRegistersAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT tbl, item_id, field, op_id FROM replication_field_versions";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            result[RegisterKey(reader.GetString(0), reader.GetString(1), reader.GetString(2))] = reader.GetString(3);
+        }
+
+        return result;
+    }
+
+    private sealed record StoredOp(
+        string OpId,
+        string OriginDeviceId,
+        long OriginSeq,
+        string BatchId,
+        string Table,
+        string ItemId,
+        string Field,
+        string Kind,
+        string ValueJson,
+        long LogicalVersion,
+        string BaseOpId,
+        string CreatedAt);
+
+    private sealed record CursorRow(string EndpointGeneration, long RelayCursor, string ProtocolVersion);
+}

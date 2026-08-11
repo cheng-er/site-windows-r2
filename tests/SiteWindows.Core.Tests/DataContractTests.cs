@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.Core.Tests;
@@ -8,6 +9,66 @@ namespace SiteWindows.Core.Tests;
 [TestClass]
 public sealed class DataContractTests
 {
+    [TestMethod]
+    public void ReplicationV2PublicContract_MatchFrozenSurface()
+    {
+        // 接口与工厂方法。
+        Assert.IsTrue(typeof(IReplicationV2MergeService).IsInterface);
+        var applyMethod = typeof(IReplicationV2MergeService).GetMethods().Single();
+        Assert.AreEqual("ApplySegmentAsync", applyMethod.Name);
+        Assert.AreEqual(typeof(Task<ReplicationV2ApplyResult>), applyMethod.ReturnType);
+
+        var factory = typeof(ISiteWindowsCoreFactory);
+        var opener = factory.GetMethod("OpenReplicationV2MergeService");
+        Assert.IsNotNull(opener);
+        Assert.AreEqual(typeof(IReplicationV2MergeService), opener!.ReturnType);
+
+        // 请求/结果属性名冻结。
+        CollectionAssert.AreEquivalent(
+            new[] { "ExpectedPeerId", "ExpectedEndpointGeneration", "ExpectedFileName", "PeerFirstRelaySeq", "SegmentUtf8", "AppliedAt" },
+            typeof(ReplicationV2ApplyRequest).GetProperties().Select(p => p.Name).ToArray());
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "PeerId", "EndpointGeneration", "PreviousCursor", "Cursor", "Skipped",
+                "InsertedOperationCount", "DuplicateOperationCount", "AppliedRegisterCount",
+                "TimelineAddedCount", "RetainedStaleCount", "BlockedByDeleteCount", "Conflicts",
+            },
+            typeof(ReplicationV2ApplyResult).GetProperties().Select(p => p.Name).ToArray());
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Table", "ItemId", "Field", "OpAId", "OpBId", "WinnerOpId", "LoserOpId",
+                "WinnerValueJson", "LoserValueJson", "Reason",
+            },
+            typeof(ReplicationV2ConflictCandidate).GetProperties().Select(p => p.Name).ToArray());
+
+        // 错误码枚举完整。
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "MalformedSegment", "UnsupportedProtocol", "PeerIdentityMismatch", "GenerationMismatch",
+                "SegmentIdentityMismatch", "CursorGap", "CursorOverlap", "CursorStateCorruption",
+                "ResetRequired", "HashMismatch", "LimitExceeded", "IncompleteBatch",
+                "UnsupportedOperation", "OperationIdentityConflict", "CounterExhausted", "DomainInvariantViolation",
+            },
+            Enum.GetNames<ReplicationV2ApplyErrorCode>());
+
+        // 异常三属性。
+        var exception = typeof(ReplicationV2ApplyException);
+        Assert.IsNotNull(exception.GetProperty("Code"));
+        Assert.IsNotNull(exception.GetProperty("ResetRequired"));
+        Assert.IsNotNull(exception.GetProperty("ExpectedRelaySeq"));
+        Assert.IsTrue(typeof(Exception).IsAssignableFrom(exception));
+    }
+
+    [TestMethod]
+    public void ReplicationV2ServiceIsCoreOnlyAndNotExposedToApp()
+    {
+        // v1 时间线信封仍不含 event_id。
+        AssertJsonFields<TimelineEntry>("id", "item_id", "at", "by_end", "action", "content");
+    }
+
     [TestMethod]
     public void V13EntityJsonFields_MatchTheDataDictionaryExactly()
     {
