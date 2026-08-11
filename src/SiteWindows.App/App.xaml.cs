@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels;
@@ -12,6 +13,7 @@ public partial class App : System.Windows.Application
     private MainWindow? _shell;
     private System.Windows.Threading.DispatcherTimer? _secondaryToastExitTimer;
     private bool _exitStarted;
+    private CancellationTokenSource? _exitEscalation;
     private bool _startedInBackground;
 
     public new static App Current => (App)System.Windows.Application.Current;
@@ -97,21 +99,55 @@ public partial class App : System.Windows.Application
 
     public async Task RequestExitAsync()
     {
-        if (_exitStarted) return;
+        if (_exitStarted)
+        {
+            // 第二次请求 = 用户等不下去了：取消在途步骤并立即强制退出。
+            _exitEscalation?.Cancel();
+            ForceExit("用户再次请求退出");
+            return;
+        }
+
         _exitStarted = true;
         ExitRequested = true;
-        _tray?.Dispose();
-        _tray = null;
         WindowsNotificationService.Activated -= OnToastActivated;
+        _exitEscalation = new CancellationTokenSource();
+
+        ShutdownReport? report = null;
         try
         {
-            if (_shell is not null) await _shell.ViewModel.StopDesktopServicesAsync();
+            if (_shell is not null)
+                report = await _shell.ViewModel.StopDesktopServicesAsync(_exitEscalation.Token);
         }
-        finally
+        catch (Exception exception)
         {
-            _shell?.Close();
-            Shutdown();
+            // 编排本身出错不能阻塞退出；照常往下走收尾。
+            Trace.WriteLine($"[CR-022] 关停编排异常：{exception.Message}");
         }
+
+        // 托盘留到这里才释放：等待期间用户仍要能再点一次退出以升级为强制。
+        _tray?.Dispose();
+        _tray = null;
+
+        if (report is not null) Trace.WriteLine($"[CR-022] 关停结果：{report.Summary}");
+
+        if (report?.ForceRequired == true)
+        {
+            ForceExit("未收尾步骤：" + string.Join("、", report.Unfinished.Select(outcome => outcome.Name)));
+            return;
+        }
+
+        _shell?.Close();
+        Shutdown();
+    }
+
+    /// <summary>
+    /// CR-022：最终强制路径。安全性依据：所有库写入都经写门单事务、库为 WAL +
+    /// synchronous=NORMAL，中途终止只会丢掉未完成的工作，下次打开自动回滚，不会损坏库。
+    /// </summary>
+    private static void ForceExit(string reason)
+    {
+        Trace.WriteLine($"[CR-022] 强制退出：{reason}");
+        Environment.Exit(0);
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -119,7 +119,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     private DateOnly? _lastBackupDay;
     private DateOnly? _lastSettlementDay;
     private volatile bool _isStopping;
-    private Task? _stopDesktopServicesTask;
+    private Task<ShutdownReport>? _stopDesktopServicesTask;
 
     public MainViewModel()
     {
@@ -907,65 +907,96 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         }
     }
 
-    public Task StopDesktopServicesAsync() =>
-        _stopDesktopServicesTask ??= StopDesktopServicesCoreAsync();
+    public Task<ShutdownReport> StopDesktopServicesAsync(CancellationToken cancellationToken = default) =>
+        _stopDesktopServicesTask ??= StopDesktopServicesCoreAsync(cancellationToken);
 
-    private async Task StopDesktopServicesCoreAsync()
+    private Task<ShutdownReport> StopDesktopServicesCoreAsync(CancellationToken cancellationToken)
     {
+        // 前置动作必须同步先做，且不进步骤表：它们瞬时完成，且要先挡住新的后台写入。
         _isStopping = true;
         _aiLifetime.Cancel();
         _reminderTimer.Stop();
 
-        // 等待已开始的通知落账与备份完整结束；stopping 标志阻止新的后台写入抢到 gate。
-        await _reminderGate.WaitAsync();
-        _reminderGate.Release();
-        await _backupGate.WaitAsync();
-        _backupGate.Release();
-        await _settlementGate.WaitAsync();
-        _settlementGate.Release();
+        var sequencer = new ShutdownSequencer(
+            perStepBudget: TimeSpan.FromSeconds(2),
+            totalBudget: TimeSpan.FromSeconds(5));
+        return sequencer.RunAsync(BuildShutdownSteps(), cancellationToken);
+    }
 
-        await _syncConfigurationGate.WaitAsync();
-        try
+    /// <summary>
+    /// CR-022：原先九处无超时无 token 的 await 拆成七个具名步骤。
+    /// gate 的获取/释放配对与原顺序**逐字保持不变**；变的只是「等多久」。
+    /// 注意：gate 获取超时时会抛 OperationCanceledException，此时并未持有 gate，
+    /// 因此不能释放——这也是每个 gate 步骤都把 Release 放在获取成功之后的原因。
+    /// </summary>
+    private IReadOnlyList<ShutdownStep> BuildShutdownSteps() =>
+    [
+        new ShutdownStep("提醒扫描收尾", async ct =>
         {
-            await StopPhoneSyncAsync();
-        }
-        finally
+            await _reminderGate.WaitAsync(ct);
+            _reminderGate.Release();
+        }),
+        new ShutdownStep("每日备份收尾", async ct =>
         {
-            _syncConfigurationGate.Release();
-        }
-
-        if (_peerSync is not null)
+            await _backupGate.WaitAsync(ct);
+            _backupGate.Release();
+        }),
+        new ShutdownStep("结算写入收尾", async ct =>
         {
+            await _settlementGate.WaitAsync(ct);
+            _settlementGate.Release();
+        }),
+        new ShutdownStep("手机同步停止", async ct =>
+        {
+            await _syncConfigurationGate.WaitAsync(ct);
+            try
+            {
+                await StopPhoneSyncAsync();
+            }
+            finally
+            {
+                _syncConfigurationGate.Release();
+            }
+        }),
+        new ShutdownStep("电脑间同步停止", async _ =>
+        {
+            if (_peerSync is null) return;
             _peerSync.StatusChanged -= OnPeerSyncStatusChanged;
             await _peerSync.DisposeAsync();
             _peerSync = null;
-        }
+        }),
+        new ShutdownStep("AI 请求收尾", async ct =>
+        {
+            await _aiGate.WaitAsync(ct);
+            Task aiIdle;
+            try
+            {
+                aiIdle = _aiIdle.Task;
+            }
+            finally
+            {
+                _aiGate.Release();
+            }
 
-        await _aiGate.WaitAsync();
-        Task aiIdle;
-        try
+            await aiIdle.WaitAsync(ct);
+        }),
+        new ShutdownStep("AI 客户端释放", async ct =>
         {
-            aiIdle = _aiIdle.Task;
-        }
-        finally
-        {
-            _aiGate.Release();
-        }
-        await aiIdle;
-        await _aiGate.WaitAsync();
-        try
-        {
-            _aiClient?.Dispose();
-            foreach (var retired in _retiredAiClients) retired.Dispose();
-            _retiredAiClients.Clear();
-            _aiClient = null;
-            _isAiConfigured = false;
-        }
-        finally
-        {
-            _aiGate.Release();
-        }
-    }
+            await _aiGate.WaitAsync(ct);
+            try
+            {
+                _aiClient?.Dispose();
+                foreach (var retired in _retiredAiClients) retired.Dispose();
+                _retiredAiClients.Clear();
+                _aiClient = null;
+                _isAiConfigured = false;
+            }
+            finally
+            {
+                _aiGate.Release();
+            }
+        }),
+    ];
 
     private async Task ScanRemindersAsync()
     {
