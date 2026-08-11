@@ -237,6 +237,14 @@ internal static class SyncConfigurationLoader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+
+        // CR-023B：先判存在。原先直接 ReadAllText，FileNotFoundException 一路穿透到
+        // MainViewModel 的兜底 catch，被贴成「数据库打开失败」——库其实是好的。
+        if (!File.Exists(configPath))
+        {
+            throw new SyncConfigurationException($"同步配置文件不存在：{configPath}");
+        }
+
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(configPath, Encoding.UTF8));
@@ -298,9 +306,14 @@ internal static class SyncConfigurationLoader
                 new LocalFolderRemoteStore(siteRecordDirectory, remoteRoot),
                 options);
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            throw new InvalidOperationException("同步配置无法解析。");
+            throw new SyncConfigurationException($"同步配置无法解析：{configPath}", exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // 存在但读不出来（占用、权限、坏扇区）同样是配置问题，不是数据库问题。
+            throw new SyncConfigurationException($"同步配置无法读取：{configPath}", exception);
         }
     }
 

@@ -641,6 +641,13 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             // 窗口退出期间的初始化取消不伪装成数据库故障。
         }
+        catch (SyncConfigurationException ex)
+        {
+            // CR-023B：配置文件的问题不冒充数据库故障。库是好的，同步不可用而已。
+            DatabaseError = $"同步配置有问题：{ex.Message}";
+            SyncDot = CritDot;
+            SyncStatusText = "同步配置有问题";
+        }
         catch (Exception ex)
         {
             DatabaseError = $"数据库打开失败：{ex.Message}";
