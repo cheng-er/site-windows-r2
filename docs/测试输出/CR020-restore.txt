@@ -1,0 +1,5 @@
+﻿  姝ｅ湪纭畾瑕佽繕鍘熺殑椤圭洰鈥?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj (鐢ㄦ椂 144 姣)銆?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\SiteWindows.App.Tests.csproj (鐢ㄦ椂 144 姣)銆?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\SiteWindows.App.csproj (鐢ㄦ椂 144 姣)銆?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\SiteWindows.Core.csproj (鐢ㄦ椂 144 姣)銆?
