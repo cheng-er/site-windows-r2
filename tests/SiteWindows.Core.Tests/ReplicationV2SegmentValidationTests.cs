@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -383,8 +383,308 @@ public sealed class ReplicationV2SegmentValidationTests
         Assert.AreEqual(ReplicationV2ApplyErrorCode.LimitExceeded, exception.Code);
     }
 
+    [TestMethod]
+    public async Task OperationUnknownDuplicateWrongCaseProperties_AreRejected()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var service = Open(database.Path);
+
+        var unknown = PerturbOperation("items", "text", "\"x\"", json => json.Replace("\"kind\":\"set\"", "\"kind\":\"set\",\"extra\":1", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, unknown, ReplicationV2ApplyErrorCode.MalformedSegment);
+
+        var duplicate = PerturbOperation("items", "text", "\"x\"", json => json.Replace("\"tbl\":\"items\"", "\"tbl\":\"items\",\"tbl\":\"items\"", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, duplicate, ReplicationV2ApplyErrorCode.MalformedSegment);
+
+        var wrongCase = PerturbOperation("items", "text", "\"x\"", json => json.Replace("\"tbl\":\"items\"", "\"Tbl\":\"items\"", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, wrongCase, ReplicationV2ApplyErrorCode.MalformedSegment);
+    }
+
+    [TestMethod]
+    public async Task BatchUnknownDuplicateWrongCaseProperties_AreRejected()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var service = Open(database.Path);
+
+        var unknown = PerturbBatch(json => json.Replace("\"op_count\":1", "\"op_count\":1,\"extra\":1", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, unknown, ReplicationV2ApplyErrorCode.MalformedSegment);
+
+        var duplicate = PerturbBatch(json => json.Replace("\"batch_id\":", "\"batch_id\":", StringComparison.Ordinal));
+        var duplicate2 = PerturbBatch(json => json.Replace("\"batch_id\":\"", "\"batch_id\":\"", StringComparison.Ordinal) + string.Empty);
+        duplicate = PerturbBatch(json => json.Replace("\"batch_id\":\"c0000000000000000000000000000003\"", "\"batch_id\":\"c0000000000000000000000000000003\",\"batch_id\":\"c0000000000000000000000000000003\"", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, duplicate, ReplicationV2ApplyErrorCode.MalformedSegment);
+
+        var wrongCase = PerturbBatch(json => json.Replace("\"op_count\":1", "\"Op_Count\":1", StringComparison.Ordinal));
+        await AssertRejectedAsync(service, database, wrongCase, ReplicationV2ApplyErrorCode.MalformedSegment);
+    }
+
+    [TestMethod]
+    public async Task TimelineEventUnknownOrDuplicateProperty_IsRejected()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var service = Open(database.Path);
+
+        var unknownEvent = PerturbOperation(
+            "timeline", "$event", """{"event_id":"c0000000000000000000000000000003","at":"2026-08-11T12:34:56.789+08:00","by_end":"pc","action":"note","content":"x","extra":1}""",
+            json => json);
+        await AssertRejectedAsync(service, database, unknownEvent, ReplicationV2ApplyErrorCode.UnsupportedOperation);
+
+        var duplicateEvent = PerturbOperation(
+            "timeline", "$event", """{"event_id":"c0000000000000000000000000000003","event_id":"c0000000000000000000000000000003","at":"2026-08-11T12:34:56.789+08:00","by_end":"pc","action":"note","content":"x"}""",
+            json => json);
+        await AssertRejectedAsync(service, database, duplicateEvent, ReplicationV2ApplyErrorCode.UnsupportedOperation);
+    }
+
+    [TestMethod]
+    public async Task PropertyReordering_ValueJsonBeforeTuple_IsAccepted()
+    {
+        await using var database = await CreateDatabaseAsync();
+        await CreateItemAsync(database, "reorder-item");
+        var reordered = ReorderValueJsonFirst(ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp("c0000000000000000000000000000003", "items", "reorder-item", "text", "\"重排\"", logicalVersion: 2, originSeq: 200),
+        ], fromRelaySeq: 33));
+
+        var result = await Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(reordered));
+
+        Assert.AreEqual(1, result.InsertedOperationCount, "纯属性重排必须被接受。");
+        Assert.AreEqual("重排", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='reorder-item'"));
+    }
+
+    [TestMethod]
+    public async Task PropertyReordering_WithUnknownEventProperty_IsRejected()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "reorder-event-item");
+        var original = ReplicationV2SegmentBuilder.SegmentAsJson(ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            new ReplicationV2SegmentBuilder.BuildOp(
+                "c0000000000000000000000000000003",
+                ReplicationV2SegmentBuilder.DeviceId,
+                0,
+                "c0000000000000000000000000000003",
+                "timeline",
+                "reorder-event-item",
+                "$event",
+                "append",
+                """{"event_id":"c0000000000000000000000000000003","at":"2026-08-11T12:34:56.789+08:00","by_end":"pc","action":"note","content":"x","extra":1}""",
+                1,
+                "",
+                "2026-08-11T12:34:56.789+08:00"),
+        ], fromRelaySeq: 33));
+
+        // value_json 提前到 tbl/field/kind 之前，且事件对象带未知属性。
+        var reordered = ReorderValueJsonFirst(System.Text.Encoding.UTF8.GetBytes(original));
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(reordered)));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.UnsupportedOperation, exception.Code);
+    }
+
+    [TestMethod]
+    public async Task ValueJson_600000AsciiChars_IsAccepted()
+    {
+        await using var database = await CreateDatabaseAsync();
+        await CreateItemAsync(database, "big-ascii");
+        var big = new string('a', 600_000);
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp("c0000000000000000000000000000003", "items", "big-ascii", "text", JsonSerializer.Serialize(big), logicalVersion: 2, originSeq: 200),
+        ], fromRelaySeq: 33);
+
+        var result = await Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(segment));
+
+        Assert.AreEqual(1, result.InsertedOperationCount, "600000 ASCII 字符的 raw token 小于 1 MiB，必须接受。");
+    }
+
+    [TestMethod]
+    public async Task ValueJson_400000ChineseChars_IsLimitExceeded()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var big = new string('中', 400_000);
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp("c0000000000000000000000000000003", "items", "big-cjk", "text", JsonSerializer.Serialize(big), originSeq: 200),
+        ]);
+        using var document = JsonDocument.Parse(segment);
+        var valueText = document.RootElement.GetProperty("operations")[0].GetProperty("value_json").GetRawText();
+        var rawBytes = System.Text.Encoding.UTF8.GetByteCount(valueText);
+        Assert.IsTrue(rawBytes > 1 * 1024 * 1024, $"预期 raw token 超 1 MiB，实测 {rawBytes} 字节。");
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(segment)));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.LimitExceeded, exception.Code);
+    }
+
+    private static byte[] ReorderValueJsonFirst(byte[] segment)
+    {
+        using var document = JsonDocument.Parse(segment);
+        var root = document.RootElement;
+        using var stream = new MemoryStream();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("protocol_version", root.GetProperty("protocol_version").GetString());
+            writer.WriteString("device_id", root.GetProperty("device_id").GetString());
+            writer.WriteString("endpoint_generation", root.GetProperty("endpoint_generation").GetString());
+            writer.WriteString("segment_id", root.GetProperty("segment_id").GetString());
+            writer.WriteNumber("from_relay_seq", root.GetProperty("from_relay_seq").GetInt64());
+            writer.WriteNumber("to_relay_seq", root.GetProperty("to_relay_seq").GetInt64());
+            writer.WriteString("created_at", root.GetProperty("created_at").GetString());
+            writer.WriteStartArray("batches");
+            foreach (var batch in root.GetProperty("batches").EnumerateArray())
+            {
+                writer.WriteStartObject();
+                writer.WriteString("batch_id", batch.GetProperty("batch_id").GetString());
+                writer.WriteNumber("op_count", batch.GetProperty("op_count").GetInt32());
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteStartArray("operations");
+            foreach (var op in root.GetProperty("operations").EnumerateArray())
+            {
+                writer.WriteStartObject();
+                writer.WritePropertyName("value_json");
+                op.GetProperty("value_json").WriteTo(writer);
+                writer.WriteNumber("relay_seq", op.GetProperty("relay_seq").GetInt64());
+                writer.WriteString("op_id", op.GetProperty("op_id").GetString());
+                writer.WriteString("origin_device_id", op.GetProperty("origin_device_id").GetString());
+                writer.WriteNumber("origin_seq", op.GetProperty("origin_seq").GetInt64());
+                writer.WriteString("batch_id", op.GetProperty("batch_id").GetString());
+                writer.WriteString("tbl", op.GetProperty("tbl").GetString());
+                writer.WriteString("item_id", op.GetProperty("item_id").GetString());
+                writer.WriteString("field", op.GetProperty("field").GetString());
+                writer.WriteString("kind", op.GetProperty("kind").GetString());
+                writer.WriteNumber("logical_version", op.GetProperty("logical_version").GetInt64());
+                writer.WriteString("base_op_id", op.GetProperty("base_op_id").GetString());
+                writer.WriteString("created_at", op.GetProperty("created_at").GetString());
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteString("operations_sha256", root.GetProperty("operations_sha256").GetString());
+            writer.WriteEndObject();
+        }
+
+        return stream.ToArray();
+    }
+
+    private static byte[] PerturbOperation(string table, string field, string valueJson, Func<string, string> transform)
+    {
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            new ReplicationV2SegmentBuilder.BuildOp(
+                "c0000000000000000000000000000003",
+                ReplicationV2SegmentBuilder.DeviceId,
+                1,
+                "c0000000000000000000000000000003",
+                table,
+                "i",
+                field,
+                "set",
+                valueJson,
+                1,
+                "",
+                "2026-08-11T12:34:56.789+08:00"),
+        ]);
+        var json = ReplicationV2SegmentBuilder.SegmentAsJson(segment);
+        return System.Text.Encoding.UTF8.GetBytes(transform(json));
+    }
+
+    private static byte[] PerturbBatch(Func<string, string> transform)
+    {
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp("c0000000000000000000000000000003", "items", "i", "text", "\"x\""),
+        ]);
+        var json = ReplicationV2SegmentBuilder.SegmentAsJson(segment);
+        return System.Text.Encoding.UTF8.GetBytes(transform(json));
+    }
+
+    private static async Task AssertRejectedAsync(
+        IReplicationV2MergeService service,
+        TemporaryV11Database database,
+        byte[] segment,
+        ReplicationV2ApplyErrorCode expectedCode)
+    {
+        var before = await SnapshotAsync(database.Path);
+        ReplicationV2ApplyException? exception = null;
+        try
+        {
+            await service.ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(segment));
+        }
+        catch (ReplicationV2ApplyException ex)
+        {
+            exception = ex;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("DIAG: " + ex.ToString());
+            throw;
+        }
+
+        Assert.IsNotNull(exception, "预期 ReplicationV2ApplyException。");
+        Assert.AreEqual(expectedCode, exception!.Code);
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path), "拒绝后五面必须零写入。");
+    }
+
+    private static async Task<TemporaryV11Database> CreateItemAsync(TemporaryV11Database database, string itemId)
+    {
+        var batchId = "90000000000000000000000000000009";
+        var ops = new List<ReplicationV2SegmentBuilder.BuildOp>
+        {
+            ReplicationV2SegmentBuilder.SetOp("d0000000000000000000000000000005", "items", itemId, "$entity", """{"state":"active"}""", originSeq: 100, batchId: batchId),
+        };
+        var index = 2;
+        foreach (var field in AllItemFields)
+        {
+            ops.Add(ReplicationV2SegmentBuilder.SetOp($"0000000000000000000000000000{100 + index:D4}", "items", itemId, field, ItemFieldValue(field), originSeq: 100 + index, batchId: batchId));
+            index++;
+        }
+
+        await Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(ReplicationV2SegmentBuilder.BuildSegment(ops)));
+        return database;
+    }
+
+    private static async Task<string> ScalarTextAsync(string path, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static readonly string[] AllItemFields =
+    {
+        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
+        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
+        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
+        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
+        "pending_decision", "origin_ref",
+    };
+
+    private static string ItemFieldValue(string field) => field switch
+    {
+        "item_type" => "\"task\"",
+        "text" => "\"新建\"",
+        "photos" => "[]",
+        "created_at" => "\"2026-08-11T08:00:00+08:00\"",
+        "created_by" => "\"pc-abcdefgh\"",
+        "tags" => "[]",
+        "status" => "\"未处理\"",
+        "priority" => "\"跟进\"",
+        "next_steps" => "[]",
+        "needs_report" => "0",
+        "archived" => "0",
+        "pending_decision" => "0",
+        "rectify_photos" => "[]",
+        _ => "\"\"",
+    };
+
     private static ReplicationV2ApplyRequest Request(byte[] segment) =>
         ReplicationV2SegmentBuilder.Request(segment);
+
 
     /// <summary>畸形输入专用请求：不做任何预解析，文件名按固定 D20 范围构造。</summary>
     private static ReplicationV2ApplyRequest MalformedRequest(byte[] segment) =>

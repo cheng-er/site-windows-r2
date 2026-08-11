@@ -56,16 +56,19 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                     }
                 }
 
-                if (previousCursor + 1 < request.PeerFirstRelaySeq)
+                // 游标饱和边界：cursor 已达 Int64.MaxValue 时不得做 +1（溢出回绕会误报 reset）。
+                var nextCursor = previousCursor == long.MaxValue ? long.MaxValue : previousCursor + 1;
+
+                if (nextCursor < request.PeerFirstRelaySeq)
                 {
                     throw new ReplicationV2ApplyException(
                         ReplicationV2ApplyErrorCode.ResetRequired,
                         "本机落后于 peer head，需要 reset。",
                         resetRequired: true,
-                        expectedRelaySeq: previousCursor + 1);
+                        expectedRelaySeq: nextCursor);
                 }
 
-                if (segment.FromRelaySeq > previousCursor + 1)
+                if (segment.FromRelaySeq > nextCursor)
                 {
                     throw new ReplicationV2ApplyException(
                         ReplicationV2ApplyErrorCode.CursorGap,
@@ -123,7 +126,22 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
 
                     firstSeen.Add(operation);
                     firstSeenIds.Add(operation.OpId);
-                    await InsertOperationAsync(connection, transaction, operation, cancellationToken);
+                }
+
+                if (firstSeen.Count > 0)
+                {
+                    var capacity = await ReadRelayCounterAsync(connection, transaction, cancellationToken);
+                    if (capacity < firstSeen.Count)
+                    {
+                        throw new ReplicationV2ApplyException(
+                            ReplicationV2ApplyErrorCode.CounterExhausted,
+                            $"relay 计数已耗尽（剩余 {capacity}），无法容纳本段 {firstSeen.Count} 个操作。");
+                    }
+
+                    foreach (var operation in firstSeen)
+                    {
+                        await InsertOperationAsync(connection, transaction, operation, cancellationToken);
+                    }
                 }
 
                 var effective = await ReadEffectiveRegistersAsync(connection, transaction, cancellationToken);
@@ -165,59 +183,61 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                         }
                     }
 
-                    // 2) 实体状态（本批 $entity 结局优先，否则沿用当前有效实体寄存器）。
-                    //    一个 batch 可能混有 timeline append（本地捕获同一事务同批）——
-                    //    timeline 必须在同批域操作（如 items 创建）之后物化，父事项才存在。
+                    // 2) 实体状态与领域物化按实体分组：同一 batch 允许混有多个实体的操作
+                    //    （本地捕获同一事务的跨实体改动），各实体独立解析删除态并物化。
+                    //    timeline append 按 event_id 无条件 union，且必须在同批域操作之后物化。
                     var timelineOps = batchOps.Where(op => string.Equals(op.Table, "timeline", StringComparison.Ordinal)).ToList();
                     var domainOps = batchOps.Where(op => !string.Equals(op.Table, "timeline", StringComparison.Ordinal)).ToList();
-                    var isTimelineBatch = domainOps.Count == 0;
+                    var entityGroups = domainOps
+                        .GroupBy(op => (op.Table, op.ItemId))
+                        .Select(group => group.ToList())
+                        .ToList();
 
-                    var entityDeleted = isTimelineBatch
-                        ? false
-                        : await ResolveEntityDeletedAsync(
-                            connection, transaction, domainOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
-
-                    // 3) 闭环组一致性：status=已闭环 胜出时整组强制应用。
-                    if (!isTimelineBatch)
+                    foreach (var entityOps in entityGroups)
                     {
+                        var entityDeleted = await ResolveEntityDeletedAsync(
+                            connection, transaction, entityOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
+
+                        // 3) 闭环组一致性：status=已闭环 胜出时整组强制应用。
                         await ApplyClosureGroupAsync(
-                            connection, transaction, domainOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
-                    }
+                            connection, transaction, entityOps, outcomeByOp, firstSeenIds, effective, cancellationToken);
 
-                    // 4) 已删除实体的普通字段 → blocked。
-                    if (entityDeleted && !isTimelineBatch)
-                    {
-                        foreach (var op in domainOps.Where(op => firstSeenIds.Contains(op.OpId)))
+                        // 4) 已删除实体的普通字段 → blocked。
+                        if (entityDeleted)
                         {
-                            if (string.Equals(op.Field, "$entity", StringComparison.Ordinal))
+                            foreach (var op in entityOps.Where(op => firstSeenIds.Contains(op.OpId)))
                             {
-                                continue;
-                            }
+                                if (string.Equals(op.Field, "$entity", StringComparison.Ordinal))
+                                {
+                                    continue;
+                                }
 
-                            if (outcomeByOp[op.OpId] is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
-                            {
-                                outcomeByOp[op.OpId] = V2OpOutcome.BlockedByDelete;
-                                blockedByDelete++;
-                                var registerKey = RegisterKey(op.Table, op.ItemId, op.Field);
-                                effective.Remove(registerKey);
+                                if (outcomeByOp[op.OpId] is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+                                {
+                                    outcomeByOp[op.OpId] = V2OpOutcome.BlockedByDelete;
+                                    blockedByDelete++;
+                                    var registerKey = RegisterKey(op.Table, op.ItemId, op.Field);
+                                    effective.Remove(registerKey);
+                                }
                             }
+                        }
+
+                        // 5) 领域物化（跳过重复操作）。
+                        if (entityOps.Count > 0)
+                        {
+                            var domain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
+                                connection,
+                                transaction,
+                                entityOps,
+                                outcomeByOp,
+                                entityDeleted,
+                                applyTime,
+                                cancellationToken);
+                            timelineAdded += domain.TimelineAdded;
                         }
                     }
 
-                    // 5) 领域物化（跳过重复操作）；同批 timeline append 在域操作之后物化。
-                    if (domainOps.Count > 0)
-                    {
-                        var domain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
-                            connection,
-                            transaction,
-                            domainOps,
-                            outcomeByOp,
-                            entityDeleted,
-                            applyTime,
-                            cancellationToken);
-                        timelineAdded += domain.TimelineAdded;
-                    }
-
+                    // 同批 timeline append 在所有域操作之后物化，父事项才存在。
                     if (timelineOps.Count > 0)
                     {
                         var timelineDomain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
@@ -350,6 +370,27 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
             outcomeByOp[groupOp.OpId] = V2OpOutcome.Applied;
             effective[RegisterKey(groupOp.Table, groupOp.ItemId, groupOp.Field)] = groupOp.OpId;
         }
+    }
+
+    private static async Task<long> ReadRelayCounterAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        await using var exists = connection.CreateCommand();
+        exists.Transaction = transaction;
+        exists.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence')";
+        if (Convert.ToInt64(await exists.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+        {
+            return long.MaxValue;
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT seq FROM sqlite_sequence WHERE name='replication_ops'";
+        var value = await command.ExecuteScalarAsync(ct);
+        var seq = value is null or DBNull ? 0L : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+        return seq >= long.MaxValue ? 0 : long.MaxValue - seq;
     }
 
     private static async Task<V2OpOutcome> ClassifyAsync(

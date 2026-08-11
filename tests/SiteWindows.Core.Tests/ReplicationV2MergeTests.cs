@@ -535,6 +535,359 @@ public sealed class ReplicationV2MergeTests
 
     private static string OpId(int n) => $"0000000000000000000000000000{n:D4}";
 
+    private const int RecurrenceCreateOpCount = 7;
+
+    // ─────────────────────────── 纠偏 C 组：多实体完整 batch ───────────────────────────
+
+    [TestMethod]
+    public async Task MultiEntityBatch_ItemsAAndB_UpdatesEachFieldIndependently()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var createdA = BuildItemCreate("multi-a", 1, originSeqBase: 100);
+        var createdB = BuildItemCreate("multi-b", 1, originSeqBase: 1000, opIdBase: 200);
+        var createOps = createdA.Ops.Concat(
+            createdB.Ops.Select(op => op with { BatchId = BatchId(201) })).ToArray();
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(createOps));
+
+        var batchId = BatchId(500);
+        var ops = new[]
+        {
+            ReplicationV2SegmentBuilder.SetOp(OpId(501), "items", "multi-a", "text", "\"甲改\"", logicalVersion: 2, baseOpId: createdA.FieldOpIds["text"], originSeq: 600, batchId: batchId),
+            ReplicationV2SegmentBuilder.SetOp(OpId(502), "items", "multi-b", "owner", "\"乙主\"", logicalVersion: 2, baseOpId: createdB.FieldOpIds["owner"], originSeq: 601, batchId: batchId),
+        };
+        var result = await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: CreateOpCount * 2 + 1));
+
+        Assert.AreEqual(2, result.AppliedRegisterCount);
+        Assert.AreEqual("甲改", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='multi-a'"));
+        Assert.AreEqual("乙主", await ScalarTextAsync(database.Path, "SELECT owner FROM items WHERE id='multi-b'"));
+        Assert.AreEqual("新建", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='multi-b'"), "B 的 text 不得被 A 的批改动。");
+        Assert.AreEqual(OpId(501), await EffectiveOpIdAsync(database.Path, "multi-a", "text"));
+        Assert.AreEqual(OpId(502), await EffectiveOpIdAsync(database.Path, "multi-b", "owner"));
+    }
+
+    [TestMethod]
+    public async Task MultiEntityBatch_TwoProgressNodeCreates_LandBothRows()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var batchId = BatchId(510);
+        var node1 = BuildNodeCreate("pn-a", 1, batchId, 700, OpId(511));
+        var node2 = BuildNodeCreate("pn-b", 1, batchId, 750, OpId(512));
+        var ops = node1.Concat(node2).ToArray();
+
+        var result = await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops));
+
+        Assert.AreEqual(2, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM progress_nodes"));
+        Assert.AreEqual("节点甲", await ScalarTextAsync(database.Path, "SELECT title FROM progress_nodes WHERE id='pn-a'"));
+        Assert.AreEqual("节点乙", await ScalarTextAsync(database.Path, "SELECT title FROM progress_nodes WHERE id='pn-b'"));
+        Assert.IsTrue(result.AppliedRegisterCount >= 4, $"两个节点的寄存器都应落地，实际 {result.AppliedRegisterCount}。");
+    }
+
+    [TestMethod]
+    public async Task MultiEntityBatch_ItemCreatePlusRecurrenceUpdatePlusTimeline_AllMaterialize()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var createdRec = await CreateRecurrenceAsync(database, "r-update");
+        var relay = RecurrenceCreateOpCount + 1;
+
+        var batchId = BatchId(520);
+        var itemOps = BuildItemCreate("multi-item", 1, originSeqBase: 800);
+        var itemOpsWithBatch = itemOps.Ops.Select(op => op with { BatchId = batchId }).ToArray();
+        var recOp = ReplicationV2SegmentBuilder.SetOp(OpId(521), "recurrences", "r-update", "enabled", "0", logicalVersion: 2, baseOpId: createdRec.EnabledOpId, originSeq: 850, batchId: batchId);
+        var timelineOp = ReplicationV2SegmentBuilder.TimelineAppendOp("multi-item", OpId(522), "同批事件", originSeq: 851);
+        var timelineOpWithBatch = timelineOp with { BatchId = batchId };
+        var ops = itemOpsWithBatch.Append(recOp).Append(timelineOpWithBatch).ToArray();
+
+        var result = await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: relay));
+
+        Assert.AreEqual("新建", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='multi-item'"));
+        Assert.AreEqual(0, await ScalarLongAsync(database.Path, "SELECT enabled FROM recurrences WHERE id='r-update'"));
+        Assert.AreEqual(1, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM timeline WHERE item_id='multi-item'"));
+        Assert.AreEqual(1, result.TimelineAddedCount);
+        Assert.AreEqual(OpId(521), await EffectiveOpIdAsync(database.Path, "r-update", "enabled", "recurrences"));
+    }
+
+    // ─────────────────────────── 纠偏 D 组：四表生命周期矩阵 ───────────────────────────
+
+    [TestMethod]
+    public async Task FourTableLifecycle_Matrix()
+    {
+        foreach (var table in new[] { "items", "recurrences", "progress_nodes", "daily_logs" })
+        {
+            await using var database = await CreateDatabaseAsync();
+            await RunLifecycleMatrixAsync(database, table);
+        }
+    }
+
+    [TestMethod]
+    public async Task RestoreBatch_WithNonWinningRequiredField_IsDomainInvariantViolation()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = BuildItemCreate("rw-item", 1, originSeqBase: 100);
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(created.Ops));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp(OpId(60), "items", "rw-item", "$entity", "null", kind: "delete", logicalVersion: 2, baseOpId: created.EntityOpId, batchId: BatchId(60), originSeq: 200),
+        ], fromRelaySeq: CreateOpCount + 1));
+
+        // restore 批字段齐全，但 text 的 op 不是 winning（base 指向旧 text，版本低于删除态）。
+        var restoreBatch = BuildItemCreate("rw-item", 3, originSeqBase: 2000);
+        var ops = restoreBatch.Ops
+            .Select(op => op.Field == "text"
+                ? op with { BaseOpId = created.FieldOpIds["text"], LogicalVersion = 1 }
+                : op)
+            .ToArray();
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: CreateOpCount + 2)));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
+        Assert.AreEqual(1, await CountAsync(database.Path, "tombstones"), "非 winning 必需字段的恢复必须整体回滚。");
+    }
+
+    // ─────────────────────────── 纠偏 E 组：计数耗尽 ───────────────────────────
+
+    [TestMethod]
+    public async Task CounterExhaustion_AutoincrementCannotFitFirstSeen_ThrowsCounterExhausted()
+    {
+        await using var database = await CreateDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO sqlite_sequence(name, seq) VALUES('replication_ops', 9223372036854775806)");
+        var before = await SnapshotAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(
+            [
+                ReplicationV2SegmentBuilder.SetOp(OpId(1), "recurrences", "r1", "enabled", "1", originSeq: 200),
+                ReplicationV2SegmentBuilder.SetOp(OpId(2), "recurrences", "r2", "enabled", "1", originSeq: 201),
+            ])));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.CounterExhausted, exception.Code);
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path), "计数耗尽必须零写入。");
+    }
+
+    [TestMethod]
+    public async Task CounterExhaustion_CursorAtInt64Max_ReplayDoesNotOverflow()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "max-item");
+        await database.ExecuteAsync(
+            "UPDATE replication_peer_cursors SET relay_cursor = 9223372036854775807 WHERE peer_id = 'pc-abcdefgh'");
+
+        // 旧段重放：to <= MaxValue，previousCursor+1 不得溢出。
+        var replay = ReplicationV2SegmentBuilder.BuildSegment(created.Ops);
+        var result = await ApplyAsync(database, replay);
+
+        Assert.IsTrue(result.Skipped);
+        Assert.AreEqual(9223372036854775807L, result.Cursor);
+    }
+
+    private static async Task RunLifecycleMatrixAsync(TemporaryV11Database database, string table)
+    {
+        var id = "lifecycle-1";
+        var ordinaryValue = table switch
+        {
+            "items" => "\"普通\"",
+            "recurrences" => "\"weekly:TUE\"",
+            "progress_nodes" => "\"跟进中\"",
+            "daily_logs" => "\"卷首改\"",
+            _ => "\"普通\"",
+        };
+
+        // 1) 无行 + 普通字段 → DomainInvariantViolation，零写入。
+        var ordinaryOp = OrdinaryOp(table, id, FieldFor(table), ordinaryValue, 200);
+        await AssertThrowsDviAsync(database, table, ordinaryOp, 1);
+        Assert.AreEqual(0, await RowCountAsync(database.Path, table), $"{table} 无行普通字段不得建行。");
+
+        // 2) 无行 + 完整创建 → 成功。
+        await CreateEntityAsync(database, table, id, 1, 100);
+        Assert.AreEqual(1, await RowCountAsync(database.Path, table), $"{table} 创建必须落行。");
+
+        // 3) active + 普通字段 → 仅更新指定字段。
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp(OpId(201), table, id, FieldFor(table), ordinaryValue, logicalVersion: 2, baseOpId: await CreatedFieldOpId(database.Path, table, id), originSeq: 300),
+        ], fromRelaySeq: (await RowCountAsync(database.Path, "replication_ops")) + 1));
+
+        // 4) active + delete → 物理规则（items 归档，其余删行）+ 墓碑。
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp(OpId(202), table, id, "$entity", "null", kind: "delete", logicalVersion: 3, baseOpId: await EntityOpId(database.Path, table, id), originSeq: 301),
+        ], fromRelaySeq: (await RowCountAsync(database.Path, "replication_ops")) + 1));
+        Assert.AreEqual(1, await CountAsync(database.Path, "tombstones"), $"{table} delete 必须写墓碑。");
+
+        // 5) deleted + 普通字段 → 不复活。
+        var blocked = await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.SetOp(OpId(203), table, id, FieldFor(table), "\"复活企图\"", logicalVersion: 2, baseOpId: await CreatedFieldOpId(database.Path, table, id), originSeq: 302),
+        ], fromRelaySeq: (await RowCountAsync(database.Path, "replication_ops")) + 1));
+        Assert.AreEqual(1, blocked.BlockedByDeleteCount, $"{table} deleted 后普通字段必须 blocked。");
+        if (table == "items")
+        {
+            Assert.AreEqual(1, await ScalarLongAsync(database.Path, "SELECT archived FROM items WHERE id='lifecycle-1'"));
+        }
+        else
+        {
+            Assert.AreEqual(0, await RowCountAsync(database.Path, table), $"{table} deleted 后普通字段不得复活行。");
+        }
+
+        // 6) deleted + 完整显式 restore → 重建。
+        await CreateEntityAsync(database, table, id, 4, 2000);
+        Assert.AreEqual(0, await CountAsync(database.Path, "tombstones"), $"{table} restore 必须清墓碑。");
+        Assert.AreEqual(1, await RowCountAsync(database.Path, table), $"{table} restore 必须重建行。");
+    }
+
+    private static async Task AssertThrowsDviAsync(TemporaryV11Database database, string table, ReplicationV2SegmentBuilder.BuildOp op, long from)
+    {
+        var before = await SnapshotAsync(database.Path);
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(new[] { op }, fromRelaySeq: from)));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path), "无行普通字段必须零写入。");
+    }
+
+    private static ReplicationV2SegmentBuilder.BuildOp OrdinaryOp(string table, string id, string field, string valueJson, long originSeq) =>
+        ReplicationV2SegmentBuilder.SetOp(OpId((int)originSeq), table, id, field, valueJson, originSeq: originSeq);
+
+    private static string FieldFor(string table) => table switch
+    {
+        "recurrences" => "rule",
+        "daily_logs" => "front",
+        "progress_nodes" => "status",
+        _ => "text",
+    };
+
+    private static async Task CreateEntityAsync(TemporaryV11Database database, string table, string id, int lv, int originBase)
+    {
+        var ops = new List<ReplicationV2SegmentBuilder.BuildOp>();
+        var batchId = BatchId(400 + lv * 10);
+        switch (table)
+        {
+            case "items":
+                ops.AddRange(BuildItemCreate(id, lv, originSeqBase: originBase).Ops);
+                break;
+            case "recurrences":
+                ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + 1), table, id, "$entity", """{"state":"active"}""", logicalVersion: lv, batchId: batchId, originSeq: originBase));
+                foreach (var (field, value, index) in new (string, string, int)[]
+                         {
+                             ("enabled", "1", 2), ("template", """{"text":"规则"}""", 3), ("rule", "\"weekly:MON\"", 4),
+                             ("lead_days", "0", 5), ("next_due", "\"2026-08-17T09:00:00+08:00\"", 6), ("created_at", "\"2026-08-11T08:00:00+08:00\"", 7),
+                         })
+                {
+                    ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + index), table, id, field, value, logicalVersion: lv, batchId: batchId, originSeq: originBase + index));
+                }
+
+                break;
+            case "progress_nodes":
+                ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + 1), table, id, "$entity", """{"state":"active"}""", logicalVersion: lv, batchId: batchId, originSeq: originBase));
+                foreach (var (field, value, index) in new (string, string, int)[]
+                         {
+                             ("sequence", "\"1\"", 2), ("title", "\"节点\"", 3), ("level1", "\"一层\"", 4), ("unit", "\"工区A\"", 5),
+                             ("workface", "\"面1\"", 6), ("hierarchy", "\"1\"", 7), ("is_summary", "0", 8), ("is_leaf", "1", 9),
+                             ("status", "\"未开始\"", 10), ("planned_start", "\"2026-08-17T09:00:00+08:00\"", 11), ("target_finish", "\"2026-08-24T09:00:00+08:00\"", 12),
+                             ("latest_progress", "\"\"", 13), ("actual_finish_date", "\"\"", 14), ("delay_reason", "\"\"", 15), ("impact_assessment", "\"\"", 16),
+                             ("recovery_action", "\"\"", 17), ("delay_note", "\"\"", 18), ("needs_report", "0", 19), ("gantt", "\"\"", 20), ("source", "\"manual\"", 21),
+                         })
+                {
+                    ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + index), table, id, field, value, logicalVersion: lv, batchId: batchId, originSeq: originBase + index));
+                }
+
+                break;
+            case "daily_logs":
+                ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + 1), table, id, "$entity", """{"state":"active"}""", logicalVersion: lv, batchId: batchId, originSeq: originBase));
+                foreach (var (field, value, index) in new (string, string, int)[]
+                         {
+                             ("front", "\"卷首\"", 2), ("sections", """{"一":1}""", 3), ("src_mtime", "1.0", 4), ("imported_at", "\"2026-08-11T08:00:00+08:00\"", 5),
+                         })
+                {
+                    ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(lv * 100 + index), table, id, field, value, logicalVersion: lv, batchId: batchId, originSeq: originBase + index));
+                }
+
+                break;
+        }
+
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: (await RowCountAsync(database.Path, "replication_ops")) + 1));
+    }
+
+    private static async Task<long> RowCountAsync(string path, string table) =>
+        await ScalarLongAsync(path, $"SELECT COUNT(*) FROM {table}");
+
+    private static async Task<string> CreatedFieldOpId(string path, string table, string id)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT op_id FROM replication_field_versions WHERE tbl=$t AND item_id=$i AND field='text' LIMIT 1";
+        command.Parameters.AddWithValue("$t", table);
+        command.Parameters.AddWithValue("$i", id);
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static async Task<string> EntityOpId(string path, string table, string id)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT op_id FROM replication_field_versions WHERE tbl=$t AND item_id=$i AND field='$entity' LIMIT 1";
+        command.Parameters.AddWithValue("$t", table);
+        command.Parameters.AddWithValue("$i", id);
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static async Task<string> EffectiveOpIdAsync(string path, string itemId, string field, string table = "items")
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT op_id FROM replication_field_versions WHERE tbl=$t AND item_id=$i AND field=$f";
+        command.Parameters.AddWithValue("$t", table);
+        command.Parameters.AddWithValue("$i", itemId);
+        command.Parameters.AddWithValue("$f", field);
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static async Task<RecurrenceCreate> CreateRecurrenceAsync(TemporaryV11Database database, string id)
+    {
+        var batchId = BatchId(530);
+        var entityOpId = OpId(531);
+        var ops = new[]
+        {
+            ReplicationV2SegmentBuilder.SetOp(entityOpId, "recurrences", id, "$entity", """{"state":"active"}""", batchId: batchId, originSeq: 600),
+            ReplicationV2SegmentBuilder.SetOp(OpId(532), "recurrences", id, "enabled", "1", batchId: batchId, originSeq: 601),
+            ReplicationV2SegmentBuilder.SetOp(OpId(533), "recurrences", id, "template", """{"text":"周期"}""", batchId: batchId, originSeq: 602),
+            ReplicationV2SegmentBuilder.SetOp(OpId(534), "recurrences", id, "rule", "\"weekly:MON\"", batchId: batchId, originSeq: 603),
+            ReplicationV2SegmentBuilder.SetOp(OpId(535), "recurrences", id, "lead_days", "0", batchId: batchId, originSeq: 604),
+            ReplicationV2SegmentBuilder.SetOp(OpId(536), "recurrences", id, "next_due", "\"2026-08-17T09:00:00+08:00\"", batchId: batchId, originSeq: 605),
+            ReplicationV2SegmentBuilder.SetOp(OpId(537), "recurrences", id, "created_at", "\"2026-08-11T08:00:00+08:00\"", batchId: batchId, originSeq: 606),
+        };
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: 1));
+        return new RecurrenceCreate(entityOpId, OpId(532));
+    }
+
+    private sealed record RecurrenceCreate(string EntityOpId, string EnabledOpId);
+
+    private static ReplicationV2SegmentBuilder.BuildOp[] BuildNodeCreate(string id, int lv, string batchId, int originBase, string entityOpId)
+    {
+        var ops = new List<ReplicationV2SegmentBuilder.BuildOp>
+        {
+            ReplicationV2SegmentBuilder.SetOp(entityOpId, "progress_nodes", id, "$entity", """{"state":"active"}""", logicalVersion: lv, batchId: batchId, originSeq: originBase),
+        };
+        var index = 1;
+        var fields = new (string Field, string Value)[]
+        {
+            ("sequence", "\"1\""), ("title", id == "pn-a" ? "\"节点甲\"" : "\"节点乙\""), ("level1", "\"一层\""), ("unit", "\"工区A\""),
+            ("workface", "\"面1\""), ("hierarchy", "\"1\""), ("is_summary", "0"), ("is_leaf", "1"),
+            ("status", "\"未开始\""), ("planned_start", "\"2026-08-17T09:00:00+08:00\""), ("target_finish", "\"2026-08-24T09:00:00+08:00\""),
+            ("latest_progress", "\"\""), ("actual_finish_date", "\"\""), ("delay_reason", "\"\""), ("impact_assessment", "\"\""),
+            ("recovery_action", "\"\""), ("delay_note", "\"\""), ("needs_report", "0"), ("gantt", "\"\""), ("source", "\"manual\""),
+        };
+        foreach (var (field, value) in fields)
+        {
+            ops.Add(ReplicationV2SegmentBuilder.SetOp(OpId(originBase + index), "progress_nodes", id, field, value, logicalVersion: lv, batchId: batchId, originSeq: originBase + index));
+            index++;
+        }
+
+        return ops.ToArray();
+    }
+
     private static string BatchId(int n) => $"1000000000000000000000000000{n:D4}";
 
     private static string ItemFieldValue(string field) => field switch
@@ -557,11 +910,12 @@ public sealed class ReplicationV2MergeTests
 
     private sealed record CreatedBatch(ReplicationV2SegmentBuilder.BuildOp[] Ops, string EntityOpId, Dictionary<string, string> FieldOpIds);
 
-    private static CreatedBatch BuildItemCreate(string itemId, int logicalVersion, string[]? excludeFields = null, int originSeqBase = 100)
+    private static CreatedBatch BuildItemCreate(string itemId, int logicalVersion, string[]? excludeFields = null, int originSeqBase = 100, int? opIdBase = null)
     {
         var excluded = excludeFields?.ToHashSet(StringComparer.Ordinal) ?? [];
         var ops = new List<ReplicationV2SegmentBuilder.BuildOp>();
-        var entityOpId = OpId(logicalVersion * 100 + 1);
+        var baseNumber = opIdBase ?? logicalVersion * 100;
+        var entityOpId = OpId(baseNumber + 1);
         ops.Add(ReplicationV2SegmentBuilder.SetOp(entityOpId, "items", itemId, "$entity", """{"state":"active"}""", logicalVersion: logicalVersion, batchId: BatchId(logicalVersion * 100), originSeq: originSeqBase));
         var fieldIds = new Dictionary<string, string>(StringComparer.Ordinal);
         var index = 2;
@@ -572,7 +926,7 @@ public sealed class ReplicationV2MergeTests
                 continue;
             }
 
-            var opId = OpId(logicalVersion * 100 + index);
+            var opId = OpId(baseNumber + index);
             fieldIds[field] = opId;
             ops.Add(ReplicationV2SegmentBuilder.SetOp(opId, "items", itemId, field, ItemFieldValue(field), logicalVersion: logicalVersion, batchId: BatchId(logicalVersion * 100), originSeq: originSeqBase + index));
             index++;

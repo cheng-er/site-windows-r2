@@ -88,7 +88,7 @@ internal static class SqliteReplicationV2DomainWriter
 
         if (entitySetApplied)
         {
-            EnsureCompleteCreationBatch(entityTable, batchOps);
+            await EnsureCompleteCreationBatchAsync(connection, transaction, entityTable, entityItemId, batchOps, ct);
             var restored = await EnsureRowAsync(connection, transaction, entityTable, entityItemId, applyTime, ct);
             if (restored)
             {
@@ -165,10 +165,19 @@ internal static class SqliteReplicationV2DomainWriter
 
         if (string.Equals(table, "daily_logs", StringComparison.Ordinal))
         {
+            await using var exists = connection.CreateCommand();
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT EXISTS(SELECT 1 FROM daily_logs WHERE date=$id)";
+            exists.Parameters.AddWithValue("$id", itemId);
+            if (Convert.ToInt64(await exists.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+            {
+                throw new ReplicationV2ApplyException(
+                    ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                    $"daily_logs 行不存在，普通字段无法物化：{itemId}（实体必须经 $entity/set 完整批创建）。");
+            }
+
             var parts = assignments.Select(a => $"{a.Field}=${a.Field}");
-            var sql = $"INSERT INTO daily_logs(date, {string.Join(", ", assignments.Select(a => a.Field))}) " +
-                      $"VALUES($id, {string.Join(", ", assignments.Select(a => "$" + a.Field))}) " +
-                      $"ON CONFLICT(date) DO UPDATE SET {string.Join(", ", parts)}";
+            var sql = $"UPDATE daily_logs SET {string.Join(", ", parts)} WHERE date=$id";
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = sql;
@@ -332,7 +341,8 @@ internal static class SqliteReplicationV2DomainWriter
             var placeholder = string.Join(", ", columns.Select((_, index) => "$f" + index));
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = $"INSERT INTO {table}({string.Join(", ", columns)}) VALUES({placeholder})";
+            command.CommandText = $"INSERT INTO {table}({key}, {string.Join(", ", columns)}) VALUES($id, {placeholder})";
+            command.Parameters.AddWithValue("$id", itemId);
             for (var index = 0; index < columns.Length; index++)
             {
                 var field = columns[index];
@@ -361,7 +371,13 @@ internal static class SqliteReplicationV2DomainWriter
         return true;
     }
 
-    private static void EnsureCompleteCreationBatch(string table, IReadOnlyList<ValidatedV2Operation> batchOps)
+    private static async Task EnsureCompleteCreationBatchAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string table,
+        string itemId,
+        IReadOnlyList<ValidatedV2Operation> batchOps,
+        CancellationToken ct)
     {
         var required = table switch
         {
@@ -372,17 +388,62 @@ internal static class SqliteReplicationV2DomainWriter
             _ => throw new InvalidOperationException($"不支持的物化表 {table}"),
         };
 
-        var present = batchOps
+        var byField = batchOps
             .Where(op => !string.Equals(op.Field, "$entity", StringComparison.Ordinal))
-            .Select(op => op.Field)
-            .ToHashSet(StringComparer.Ordinal);
-        var missing = required.Where(field => !present.Contains(field)).ToArray();
+            .ToDictionary(op => op.Field, StringComparer.Ordinal);
+        var missing = required.Where(field => !byField.ContainsKey(field)).ToArray();
         if (missing.Length > 0)
         {
             throw new ReplicationV2ApplyException(
                 ReplicationV2ApplyErrorCode.DomainInvariantViolation,
                 $"创建/恢复批缺少必填字段：{string.Join(",", missing)}");
         }
+
+        // 恢复语义：实体已删除（墓碑在册）时，必填字段的每个操作都必须严格新于删除态；
+        // 非获胜的必填字段（版本不高于删除）会被删除态拒绝，恢复必须整体回滚。
+        var deleteVersion = await ReadDeleteLogicalVersionAsync(connection, transaction, table, itemId, ct);
+        if (deleteVersion is null)
+        {
+            return;
+        }
+
+        var stale = required.Where(field => byField[field].LogicalVersion <= deleteVersion).ToArray();
+        if (stale.Length > 0)
+        {
+            throw new ReplicationV2ApplyException(
+                ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                $"恢复批必填字段未战胜删除态：{string.Join(",", stale)}");
+        }
+    }
+
+    private static async Task<long?> ReadDeleteLogicalVersionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string table,
+        string itemId,
+        CancellationToken ct)
+    {
+        await using var tombstone = connection.CreateCommand();
+        tombstone.Transaction = transaction;
+        tombstone.CommandText = "SELECT EXISTS(SELECT 1 FROM tombstones WHERE tbl=$t AND id=$i)";
+        tombstone.Parameters.AddWithValue("$t", table);
+        tombstone.Parameters.AddWithValue("$i", itemId);
+        if (Convert.ToInt64(await tombstone.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+        {
+            return null;
+        }
+
+        await using var version = connection.CreateCommand();
+        version.Transaction = transaction;
+        version.CommandText = """
+            SELECT o.logical_version FROM replication_field_versions fv
+            JOIN replication_ops o ON o.op_id = fv.op_id
+            WHERE fv.tbl=$t AND fv.item_id=$i AND fv.field='$entity'
+            """;
+        version.Parameters.AddWithValue("$t", table);
+        version.Parameters.AddWithValue("$i", itemId);
+        var value = await version.ExecuteScalarAsync(ct);
+        return value is null or DBNull ? null : Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
     private static async Task ApplyTimelineAppendAsync(

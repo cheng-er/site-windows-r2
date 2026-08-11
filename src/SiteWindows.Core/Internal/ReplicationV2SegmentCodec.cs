@@ -218,7 +218,10 @@ internal static class ReplicationV2SegmentCodec
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, "operation 必须是对象。");
             }
 
-            var relaySeq = GetOpLong(element, "relay_seq");
+            // 第二层：精确属性集与重复项（EnumerateObject 保留重复属性，能发现双写）。
+            var properties = ReadExactObjectProperties(element, OperationProperties, "operation");
+
+            var relaySeq = GetPropLong(properties, "relay_seq");
             if (relaySeq <= 0)
             {
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, "wire relay_seq 必须大于 0。");
@@ -233,17 +236,18 @@ internal static class ReplicationV2SegmentCodec
 
             expectedRelay++;
 
-            var opId = GetOpString(element, "op_id");
-            var originDevice = GetOpString(element, "origin_device_id");
-            var originSeq = GetOpLong(element, "origin_seq");
-            var batchId = GetOpString(element, "batch_id");
-            var table = GetOpString(element, "tbl");
-            var itemId = GetOpString(element, "item_id");
-            var field = GetOpString(element, "field");
-            var kind = GetOpString(element, "kind");
-            var logicalVersion = GetOpLong(element, "logical_version");
-            var baseOpId = GetOpString(element, "base_op_id");
-            var opCreatedAt = GetOpString(element, "created_at");
+            var opId = GetPropString(properties, "op_id");
+            var originDevice = GetPropString(properties, "origin_device_id");
+            var originSeq = GetPropLong(properties, "origin_seq");
+            var batchId = GetPropString(properties, "batch_id");
+            var table = GetPropString(properties, "tbl");
+            var itemId = GetPropString(properties, "item_id");
+            var field = GetPropString(properties, "field");
+            var kind = GetPropString(properties, "kind");
+            var logicalVersion = GetPropLong(properties, "logical_version");
+            var baseOpId = GetPropString(properties, "base_op_id");
+            var opCreatedAt = GetPropString(properties, "created_at");
+            var valueElement = properties["value_json"];
 
             ValidateIdFormat(opId, Hex32, "op_id");
             ValidateIdFormat(originDevice, DeviceIdPattern, "origin_device_id");
@@ -269,12 +273,7 @@ internal static class ReplicationV2SegmentCodec
 
             ValidateTimestamp(opCreatedAt, "operation created_at");
 
-            if (!element.TryGetProperty("value_json", out var valueElement))
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, "operation 缺少 value_json。");
-            }
-
-            var valueBytes = valueElement.GetRawText().Length * 2;
+            var valueBytes = (long)Encoding.UTF8.GetByteCount(valueElement.GetRawText());
             if (valueBytes > MaxValueBytes)
             {
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.LimitExceeded, "value_json 超过 1 MiB。");
@@ -282,14 +281,16 @@ internal static class ReplicationV2SegmentCodec
 
             ValidateValueShape(table, field, kind, valueElement);
 
-            if (string.Equals(table, "timeline", StringComparison.Ordinal)
-                && (!valueElement.TryGetProperty("event_id", out var eventIdProperty)
-                    || eventIdProperty.ValueKind != JsonValueKind.String
-                    || !string.Equals(eventIdProperty.GetString(), opId, StringComparison.Ordinal)))
+            if (string.Equals(table, "timeline", StringComparison.Ordinal))
             {
-                throw new ReplicationV2ApplyException(
-                    ReplicationV2ApplyErrorCode.UnsupportedOperation,
-                    "timeline 事件 event_id 必须等于操作 op_id。");
+                // 时间线事件精确属性集：EnumerateObject 保留重复属性，重复/未知/不全都拒绝。
+                var eventProps = ReadExactObjectProperties(valueElement, EventProperties, "timeline 事件", ReplicationV2ApplyErrorCode.UnsupportedOperation);
+                if (!string.Equals(eventProps["event_id"].GetString(), opId, StringComparison.Ordinal))
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                        "timeline 事件 event_id 必须等于操作 op_id。");
+                }
             }
 
             list.Add(new ValidatedV2Operation(
@@ -328,14 +329,15 @@ internal static class ReplicationV2SegmentCodec
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, "batch 必须是对象。");
             }
 
-            var batchId = GetOpString(element, "batch_id");
+            var properties = ReadExactObjectProperties(element, BatchProperties, "batch");
+            var batchId = GetPropString(properties, "batch_id");
             ValidateIdFormat(batchId, Hex32, "batch_id");
             if (!seen.Add(batchId))
             {
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.IncompleteBatch, "batch_id 重复声明。");
             }
 
-            var opCount = GetOpLong(element, "op_count");
+            var opCount = GetPropLong(properties, "op_count");
             if (opCount <= 0)
             {
                 throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.IncompleteBatch, "op_count 必须为正整数。");
@@ -469,8 +471,9 @@ internal static class ReplicationV2SegmentCodec
     }
 
     /// <summary>
-    /// 严格结构走查：按冻结对象层级拒绝重复/未知/大小写错误的属性，
-    /// 并对 value_json 的 $entity/set、$entity/delete、timeline 事件做精确形状校验。
+    /// 严格结构走查（第一层）：只校验 root、batch、operation 对象的未知/重复/大小写属性。
+    /// value_json 的值整体 Skip，精确形状由 ParseOperations/ValidateValueShape 在
+    /// JsonElement 层做 EnumerateObject 校验，不依赖属性顺序。
     /// </summary>
     private static void StrictWalk(string text)
     {
@@ -482,9 +485,6 @@ internal static class ReplicationV2SegmentCodec
         });
 
         var frames = new Stack<Frame>();
-        string? opTable = null;
-        string? opField = null;
-        string? opKind = null;
         string? lastProperty = null;
 
         while (reader.Read())
@@ -492,20 +492,31 @@ internal static class ReplicationV2SegmentCodec
             switch (reader.TokenType)
             {
                 case JsonTokenType.StartObject:
-                    frames.Push(new Frame(RoleForObject(frames, opTable, opField, opKind)));
-                    break;
-                case JsonTokenType.EndObject:
-                    if (frames.Peek().IsOperation)
+                    HashSet<string>? objectAllowed;
+                    if (frames.Count == 0)
                     {
-                        opTable = null;
-                        opField = null;
-                        opKind = null;
+                        objectAllowed = RootProperties;
+                    }
+                    else
+                    {
+                        var parent = frames.Peek();
+                        objectAllowed = parent.ArrayChildAllowed;
                     }
 
+                    frames.Push(new Frame(objectAllowed, null));
+                    break;
+                case JsonTokenType.EndObject:
                     frames.Pop();
                     break;
                 case JsonTokenType.StartArray:
-                    frames.Push(new Frame(null));
+                    frames.Push(new Frame(
+                        null,
+                        arrayChildAllowed: lastProperty switch
+                        {
+                            "operations" => OperationProperties,
+                            "batches" => BatchProperties,
+                            _ => null,
+                        }));
                     break;
                 case JsonTokenType.EndArray:
                     frames.Pop();
@@ -529,150 +540,18 @@ internal static class ReplicationV2SegmentCodec
                     lastProperty = name;
                     if (top.IsOperation && name == "value_json")
                     {
-                        // value_json 的值按操作上下文做精确形状校验，然后跳过其余嵌套。
+                        // 值整体跳过：第一层不解析嵌套内容（Utf8JsonReader 按值传递会留下副本推进的假象）。
                         if (!reader.Read())
                         {
                             throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, "value_json 缺少值。");
                         }
 
-                        if (opField == "$entity" && opKind == "set")
-                        {
-                            ValidateExactObject(reader, "state", requireStateActive: true);
-                        }
-                        else if (opTable == "timeline" && opField == "$event" && opKind == "append")
-                        {
-                            ValidateExactObject(reader, EventProperties);
-                        }
-                        else if (opField == "$entity" && opKind == "delete")
-                        {
-                            if (reader.TokenType != JsonTokenType.Null)
-                            {
-                                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "$entity/delete 的值必须是 null。");
-                            }
-                        }
-                        else
-                        {
-                            reader.Skip();
-                        }
-
+                        reader.Skip();
                         break;
                     }
 
                     break;
-                case JsonTokenType.String:
-                    if (frames.Peek().IsOperation && !string.Equals(lastProperty, "value_json", StringComparison.Ordinal))
-                    {
-                        if (string.Equals(lastProperty, "tbl", StringComparison.Ordinal)) opTable = reader.GetString();
-                        else if (string.Equals(lastProperty, "field", StringComparison.Ordinal)) opField = reader.GetString();
-                        else if (string.Equals(lastProperty, "kind", StringComparison.Ordinal)) opKind = reader.GetString();
-                    }
-
-                    break;
             }
-        }
-
-        return;
-
-        HashSet<string>? RoleForObject(Stack<Frame> stack, string? tbl, string? fld, string? knd)
-        {
-            var parent = stack.Count == 0 ? null : stack.Peek();
-            if (parent is null)
-            {
-                return RootProperties;
-            }
-
-            if (parent.IsOperation)
-            {
-                return OperationProperties;
-            }
-
-            if (parent.IsBatch)
-            {
-                return BatchProperties;
-            }
-
-            return null;
-        }
-    }
-
-    /// <summary>消费一个必须精确匹配 allowed 属性集合的对象；可选要求 state=="active"。</summary>
-    private static void ValidateExactObject(Utf8JsonReader reader, string singleProperty, bool requireStateActive)
-    {
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "值必须是对象。");
-        }
-
-        var seen = false;
-        while (reader.Read())
-        {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                break;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName
-                || !string.Equals(reader.GetString(), singleProperty, StringComparison.Ordinal)
-                || seen)
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, $"对象必须恰好含 '{singleProperty}'。");
-            }
-
-            seen = true;
-            reader.Read();
-            if (requireStateActive
-                && (reader.TokenType != JsonTokenType.String || !string.Equals(reader.GetString(), "active", StringComparison.Ordinal)))
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "state 必须为 \"active\"。");
-            }
-
-            reader.Skip();
-        }
-
-        if (!seen)
-        {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "对象缺少属性。");
-        }
-    }
-
-    private static void ValidateExactObject(Utf8JsonReader reader, HashSet<string> allowed)
-    {
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "事件值必须是对象。");
-        }
-
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (reader.Read())
-        {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                break;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "事件对象属性无效。");
-            }
-
-            var name = reader.GetString()!;
-            if (!allowed.Contains(name) || !seen.Add(name))
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, $"事件对象属性 '{name}' 重复或未知。");
-            }
-
-            reader.Read();
-            if (reader.TokenType != JsonTokenType.String)
-            {
-                throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, $"事件属性 {name} 必须是字符串。");
-            }
-
-            reader.Skip();
-        }
-
-        if (seen.Count != allowed.Count)
-        {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, "事件对象属性不全。");
         }
     }
 
@@ -776,24 +655,50 @@ internal static class ReplicationV2SegmentCodec
         return parsed;
     }
 
-    private static string GetOpString(JsonElement element, string name)
+    /// <summary>精确属性集读取：EnumerateObject 保留重复属性，重复/未知/大小写错误直接拒绝。</summary>
+    private static Dictionary<string, JsonElement> ReadExactObjectProperties(
+        JsonElement element,
+        HashSet<string> allowed,
+        string label,
+        ReplicationV2ApplyErrorCode code = ReplicationV2ApplyErrorCode.MalformedSegment)
     {
-        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
+        var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, $"operation 属性 {name} 缺失或类型错误。");
+            if (!allowed.Contains(property.Name) || !result.TryAdd(property.Name, property.Value))
+            {
+                throw new ReplicationV2ApplyException(code, $"{label} 重复或未知属性 '{property.Name}'。");
+            }
+        }
+
+        if (result.Count != allowed.Count)
+        {
+            var missing = allowed.Where(name => !result.ContainsKey(name)).ToArray();
+            throw new ReplicationV2ApplyException(code, $"{label} 缺少属性：{string.Join(",", missing)}。");
+        }
+
+        return result;
+    }
+
+    private static string GetPropString(IReadOnlyDictionary<string, JsonElement> properties, string name)
+    {
+        var value = properties[name];
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, $"operation 属性 {name} 类型错误。");
         }
 
         return value.GetString()!;
     }
 
-    private static long GetOpLong(JsonElement element, string name)
+    private static long GetPropLong(IReadOnlyDictionary<string, JsonElement> properties, string name)
     {
-        if (!element.TryGetProperty(name, out var value)
-            || value.ValueKind != JsonValueKind.Number
+        var value = properties[name];
+        if (value.ValueKind != JsonValueKind.Number
             || !value.TryGetInt64(out var parsed)
             || parsed < 0)
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, $"operation 属性 {name} 缺失或类型错误。");
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.MalformedSegment, $"operation 属性 {name} 类型错误。");
         }
 
         return parsed;
@@ -830,12 +735,15 @@ internal static class ReplicationV2SegmentCodec
 
     private sealed class Frame
     {
-        public Frame(HashSet<string>? allowed)
+        public Frame(HashSet<string>? allowed, HashSet<string>? arrayChildAllowed)
         {
             Allowed = allowed;
+            ArrayChildAllowed = arrayChildAllowed;
         }
 
         public HashSet<string>? Allowed { get; }
+
+        public HashSet<string>? ArrayChildAllowed { get; }
 
         public HashSet<string> Seen { get; } = new(StringComparer.Ordinal);
 

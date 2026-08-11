@@ -164,3 +164,52 @@ CR-025 scratch  F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
 ## 十四、提交
 
 单提交（逐文件 git add，未 push）：见最终回报。提交信息：`CR-032 add v2 segment merge engine`
+
+## 十五、纠偏附录（2026-08-11 复核后补记）
+
+原提交（`7c2e84c2…`）后执行严格纠偏：codec 严格校验重构为两层 + 实体级 batch 物化修正。复核命令与计数如下。
+
+### 15.1 工作区与差异
+
+- `git status --porcelain` 仅 5 个预期文件：`ReplicationV2SegmentCodec.cs`、`SqliteReplicationV2DomainWriter.cs`、`SqliteReplicationV2MergeService.cs`、`ReplicationV2MergeTests.cs`、`ReplicationV2SegmentValidationTests.cs`；无 untracked、无 `TestResults/`、无临时 debug 输出。
+- `git diff --check` 退出码 0。
+
+### 15.2 构建与测试计数
+
+| 项目 | 结果 |
+|---|---|
+| Debug 全解决方案构建（SiteWindows.sln） | 0 Warning / 0 Error |
+| focused ReplicationV2（Core） | 54 通过 / 0 失败 |
+| Core 全量 | 266 通过 / 0 失败 |
+| App 全量 | 44 通过 / 0 失败（基线不变） |
+| Core+App 合计 | 310 通过 / 0 失败 |
+| Release SiteWindows.App 构建 | 0 Warning / 0 Error |
+
+### 15.3 场景与故障注入
+
+- final-cursor 故障注入独立命令 10 轮（每轮内部 10 次）：10/10 全过；`FaultInjection_EveryWritePointRollsBackAllSurfaces` 通过。
+- 真实双副本（`TwoCopiesRelaySameThirdPartyOperation_IdentityUnchangedAndNoLoop`）、多实体 captured batch（`MultiEntityBatch_*` ×3）、四表生命周期（`FourTableLifecycle_Matrix`）、counter/cursor 边界（`CounterExhaustion_*` ×2、`Cursor_GapOverlapReplayAndResetAreStructured`）：共 8 项全过。
+
+### 15.4 独立审计探针（CR032-review-probes，独立 harness，仅公共 API）
+
+| 探针 | 结果 |
+|---|---|
+| unknown_operation_property | ReplicationV2ApplyException/MalformedSegment |
+| ascii_value_600k_under_1MiB | ACCEPTED |
+| utf8_value_400k_chinese_over_1MiB | ReplicationV2ApplyException/LimitExceeded（raw 1200002 字节） |
+| daily_log_without_entity_register | ReplicationV2ApplyException/DomainInvariantViolation，domain_rows=0 |
+| one_batch_two_item_entities | ACCEPTED（A text 更新、owner 不变；B text 不变、owner 更新） |
+| complete_recurrence_entity_create | ACCEPTED，domain_rows=1 |
+| relay_counter_exhaustion | ReplicationV2ApplyException/CounterExhausted |
+
+### 15.5 保护文件哈希（before = after，全部一致）
+
+```text
+console.db      5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+sealed baseline 0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+CR-025 scratch  F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+```
+
+### 15.6 纠偏提交
+
+单提交（逐文件 git add，未 push）：`CR-032 correct strict validation and entity batch materialization`，hash 见最终回报。
