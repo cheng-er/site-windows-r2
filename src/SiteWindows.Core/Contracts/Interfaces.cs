@@ -375,7 +375,22 @@ public interface ISiteWindowsCoreFactory
 
     IReplicationV2MergeService OpenReplicationV2MergeService(string databasePath);
 
+    ISyncConflictService OpenSyncConflictService(string databasePath);
+
     IProgressNodeWriter OpenProgressNodeWriter(string databasePath);
 
     IProgressImportService OpenProgressImportService(string databasePath);
+}
+
+/// <summary>CR-033：冲突箱查询与 Writer 型恢复。实现只在 Core 中打开 SQLite。</summary>
+public interface ISyncConflictService
+{
+    /// <summary>只查 status='open'，顺序固定 detected_at DESC, conflict_id。</summary>
+    Task<IReadOnlyList<SyncConflictRecord>> ListOpenAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>四种解决动作；reapply_loser/custom 必须是 Core Writer 事务。</summary>
+    Task<SyncConflictResolutionResult> ResolveAsync(
+        SyncConflictResolutionRequest request,
+        CancellationToken cancellationToken = default);
 }

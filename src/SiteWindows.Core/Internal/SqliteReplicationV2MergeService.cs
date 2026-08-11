@@ -272,6 +272,12 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                         connection, transaction, operation, outcomeByOp[operation.OpId], applyTime, cancellationToken);
                 }
 
+                // 7.5) 冲突持久化：与审计/ops/领域/field_versions 同一事务，cursor 之前。
+                foreach (var conflict in conflicts)
+                {
+                    await PersistConflictAsync(connection, transaction, conflict, request.AppliedAt, cancellationToken);
+                }
+
                 // 8) 游标最后写。
                 await UpsertCursorAsync(
                     connection, transaction, request.ExpectedPeerId, request.ExpectedEndpointGeneration, segment.ToRelaySeq, cancellationToken);
@@ -492,6 +498,185 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
 
     private static bool IsClosedValue(JsonElement value) =>
         value.ValueKind == JsonValueKind.String && string.Equals(value.GetString(), "已闭环", StringComparison.Ordinal);
+
+    /// <summary>CR-033：规范化冲突行持久化。conflict_id 只由 (tbl,item_id,field,op_a_id,op_b_id) 决定，
+    /// 同一 pair 幂等（不改首次 detected_at、不重开 resolved/dismissed）；已存在同 ID 行逐字段核对不可变载荷。</summary>
+    private static async Task PersistConflictAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ReplicationV2ConflictCandidate conflict,
+        DateTimeOffset appliedAt,
+        CancellationToken ct)
+    {
+        var conflictId = ComputeConflictId(conflict.Table, conflict.ItemId, conflict.Field, conflict.OpAId, conflict.OpBId);
+        var detectedAt = appliedAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+
+        // 从 replication_ops 读取 A/B 的 value、logical_version、origin_device_id，不信任 UI/推断。
+        var opA = await ReadOpPayloadAsync(connection, transaction, conflict.OpAId, ct);
+        var opB = await ReadOpPayloadAsync(connection, transaction, conflict.OpBId, ct);
+        if (opA is null || opB is null)
+        {
+            throw new ReplicationV2ApplyException(
+                ReplicationV2ApplyErrorCode.OperationIdentityConflict,
+                $"冲突操作缺失于 replication_ops：{conflict.OpAId}/{conflict.OpBId}");
+        }
+
+        var existing = await ReadConflictIdentityAsync(connection, transaction, conflictId, ct);
+        if (existing is not null)
+        {
+            // 已存在：完整核对全部不可变身份/载荷（tbl/item_id/field/双方 payload 字段/winner/loser）。
+            // detected_at/status/resolution 等可变或本地字段不参与。任一不一致 → 结构化失败并整段回滚。
+            var verified = string.Equals(existing.Table, conflict.Table, StringComparison.Ordinal)
+                && string.Equals(existing.ItemId, conflict.ItemId, StringComparison.Ordinal)
+                && string.Equals(existing.Field, conflict.Field, StringComparison.Ordinal)
+                && string.Equals(existing.OpAId, conflict.OpAId, StringComparison.Ordinal)
+                && string.Equals(existing.OpAValueJson, opA.ValueJson, StringComparison.Ordinal)
+                && existing.OpALogicalVersion == opA.LogicalVersion
+                && string.Equals(existing.OpAOriginDeviceId, opA.OriginDeviceId, StringComparison.Ordinal)
+                && string.Equals(existing.OpBId, conflict.OpBId, StringComparison.Ordinal)
+                && string.Equals(existing.OpBValueJson, opB.ValueJson, StringComparison.Ordinal)
+                && existing.OpBLogicalVersion == opB.LogicalVersion
+                && string.Equals(existing.OpBOriginDeviceId, opB.OriginDeviceId, StringComparison.Ordinal)
+                && string.Equals(existing.WinnerOpId, conflict.WinnerOpId, StringComparison.Ordinal)
+                && string.Equals(existing.LoserOpId, conflict.LoserOpId, StringComparison.Ordinal);
+            if (!verified)
+            {
+                throw new ReplicationV2ApplyException(
+                    ReplicationV2ApplyErrorCode.OperationIdentityConflict,
+                    $"冲突身份不可变载荷不一致：{conflictId}");
+            }
+
+            return;
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO sync_conflicts(
+              conflict_id, tbl, item_id, field, detected_at,
+              op_a_id, op_a_value_json, op_a_logical_version, op_a_origin_device_id,
+              op_b_id, op_b_value_json, op_b_logical_version, op_b_origin_device_id,
+              winner_op_id, loser_op_id,
+              status, resolution, resolution_op_id, resolution_note, resolved_at)
+            VALUES(
+              $conflictId, $tbl, $itemId, $field, $detectedAt,
+              $opAId, $opAValueJson, $opALogicalVersion, $opAOriginDeviceId,
+              $opBId, $opBValueJson, $opBLogicalVersion, $opBOriginDeviceId,
+              $winnerOpId, $loserOpId,
+              'open', '', '', '', '')
+            """;
+        command.Parameters.AddWithValue("$conflictId", conflictId);
+        command.Parameters.AddWithValue("$tbl", conflict.Table);
+        command.Parameters.AddWithValue("$itemId", conflict.ItemId);
+        command.Parameters.AddWithValue("$field", conflict.Field);
+        command.Parameters.AddWithValue("$detectedAt", detectedAt);
+        command.Parameters.AddWithValue("$opAId", conflict.OpAId);
+        command.Parameters.AddWithValue("$opAValueJson", opA.ValueJson);
+        command.Parameters.AddWithValue("$opALogicalVersion", opA.LogicalVersion);
+        command.Parameters.AddWithValue("$opAOriginDeviceId", opA.OriginDeviceId);
+        command.Parameters.AddWithValue("$opBId", conflict.OpBId);
+        command.Parameters.AddWithValue("$opBValueJson", opB.ValueJson);
+        command.Parameters.AddWithValue("$opBLogicalVersion", opB.LogicalVersion);
+        command.Parameters.AddWithValue("$opBOriginDeviceId", opB.OriginDeviceId);
+        command.Parameters.AddWithValue("$winnerOpId", conflict.WinnerOpId);
+        command.Parameters.AddWithValue("$loserOpId", conflict.LoserOpId);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static string ComputeConflictId(string table, string itemId, string field, string opAId, string opBId)
+    {
+        var ordered = new[] { opAId, opBId }.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var payload = string.Join("\n", table, itemId, field, ordered[0], ordered[1]);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+    }
+
+    private static async Task<StoredOp?> ReadOpPayloadAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field, kind,
+                   value_json, logical_version, base_op_id, created_at
+            FROM replication_ops WHERE op_id=$opId
+            """;
+        command.Parameters.AddWithValue("$opId", opId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return new StoredOp(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetInt64(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            reader.GetString(6),
+            reader.GetString(7),
+            reader.GetString(8),
+            reader.GetInt64(9),
+            reader.GetString(10),
+            reader.GetString(11));
+    }
+
+    private static async Task<StoredConflictIdentity?> ReadConflictIdentityAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string conflictId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT tbl, item_id, field,
+                   op_a_id, op_a_value_json, op_a_logical_version, op_a_origin_device_id,
+                   op_b_id, op_b_value_json, op_b_logical_version, op_b_origin_device_id,
+                   winner_op_id, loser_op_id
+            FROM sync_conflicts WHERE conflict_id=$conflictId
+            """;
+        command.Parameters.AddWithValue("$conflictId", conflictId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return new StoredConflictIdentity(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.GetInt64(5),
+            reader.GetString(6),
+            reader.GetString(7),
+            reader.GetString(8),
+            reader.GetInt64(9),
+            reader.GetString(10),
+            reader.GetString(11),
+            reader.GetString(12));
+    }
+
+    private sealed record StoredConflictIdentity(
+        string Table,
+        string ItemId,
+        string Field,
+        string OpAId,
+        string OpAValueJson,
+        long OpALogicalVersion,
+        string OpAOriginDeviceId,
+        string OpBId,
+        string OpBValueJson,
+        long OpBLogicalVersion,
+        string OpBOriginDeviceId,
+        string WinnerOpId,
+        string LoserOpId);
 
     private static int CompareTuple((long LogicalVersion, string OriginDeviceId, string OpId) left, (long, string, string) right)
     {
@@ -860,9 +1045,9 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Transaction = transaction;
         command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
         var version = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        if (!string.Equals(version, "1.6", StringComparison.Ordinal))
+        if (!string.Equals(version, "1.7", StringComparison.Ordinal))
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.6（实际 {version ?? "(空)"}）。");
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.7（实际 {version ?? "(空)"}）。");
         }
 
         await using var mode = connection.CreateCommand();

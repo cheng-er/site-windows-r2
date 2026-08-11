@@ -1,0 +1,56 @@
+===== CR-033 同步冲突收件箱与 Writer 恢复 — 测试输出 =====
+
+===== 1. DEBUG 全解决方案构建（SiteWindows.sln）=====
+  Build succeeded.  0 Warning(s)  0 Error(s)
+
+===== 2. focused（ReplicationV2 | SyncConflict | SchemaMigration | ReplicationShadowWriter）=====
+  Passed!  - Failed: 0, Passed: 151, Skipped: 0, Total: 151
+
+===== 3. Core 全量 =====
+  Passed!  - Failed: 0, Passed: 299, Skipped: 0, Total: 299
+
+===== 4. App 全量 =====
+  Passed!  - Failed: 0, Passed: 58, Skipped: 0, Total: 58
+  Core+App 合计：357
+
+===== 5. Release SiteWindows.App 构建 =====
+  Build succeeded.  0 Warning(s)  0 Error(s)
+
+===== 6. 故障注入循环 =====
+  CR-032 游标末写（外层独立命令 ×10，每轮内部 ×10 = 100 次）：10/10 轮全绿
+  CR-033 resolution 冲突状态末写（外层 ×10）：10/10 轮全绿
+
+===== 7. resolution 五写点故障注入（每点独立 trigger，均断言全快照回滚 + 冲突仍 open）=====
+  业务写（items BEFORE UPDATE OF owner）：PASS
+  edit_log 写（BEFORE INSERT WHEN op='resolve_conflict'）：PASS
+  replication_ops 写（BEFORE INSERT WHEN field='owner' AND logical_version>=6）：PASS
+  replication_field_versions 写（BEFORE INSERT 限定 tbl/item/field）：PASS
+  sync_conflicts 状态末写（BEFORE UPDATE OF status WHEN NEW.status='resolved'）：PASS
+  → 5/5 独立命中，无“同事务理论上覆盖”替代。
+
+===== 8. 真实副本两阶段迁移证据（git archive 归档 CR-032 源码，前置准备，不改源 scratch）=====
+  前置准备（归档 CR-032 Core 迁移 real-copy.db）：
+    schema=1.6 / integrity=ok / first AppliedChangeCount=4 / second AppliedChangeCount=0
+  当前 CR-033 Core 迁移该 1.6 副本（work\CR033\real-1.7.db）：
+    schema=1.7 / mode=shadow / integrity=ok
+    sync_conflicts=0 / endpoint/baseline/authority meta=0 / v1 peer_cursor meta=0
+    items=53
+    first AppliedChangeCount=1（1.6→1.7 增量恰为 1）
+    first SyncConflictsTableCreated=True
+    second AppliedChangeCount=0（幂等）
+  源 restored.db SHA256 全程不变：F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+
+===== 9. 两库对拍（共同基线 + 12 字段身份完整保留）=====
+  TwoCopyProbe_SamePairConflictIdentical_AndResolutionRelaysToB：PASS
+  - 共同基线：单次 BuildItemCreate 的 createOps 原样 apply 到 A/B
+  - 并发对：a(pc-aaaaaaa1)/b(pc-bbbbbbb2) 不同 origin，A 按 a→b、B 按 b→a（segment_id 不同）
+  - A/B 的 conflict_id、op_a/op_b、双方 value/version/origin、winner/loser 完全一致
+  - A ReapplyLoser 后新 op 全 12 字段（op_id/origin_device_id/origin_seq/batch_id/tbl/item_id/field/kind/value_json/logical_version/base_op_id/created_at）原样投 B
+  - B 落盘同一 op 12 字段逐字段 = A；field_version 与业务值收敛
+  - 原 a/b 两条 op 在 B 的 12 字段身份与 A 完全一致
+  - 同 resolution 段重投后 op 仍 1 行（无 loop/重复）
+
+===== 10. 保护文件 SHA256（before = after）=====
+  console.db      5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+  sealed baseline 0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+  CR-025 scratch  F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931

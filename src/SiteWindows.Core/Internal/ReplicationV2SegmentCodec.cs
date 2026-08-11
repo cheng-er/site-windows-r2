@@ -349,8 +349,8 @@ internal static class ReplicationV2SegmentCodec
         return batches;
     }
 
-    /// <summary>§3.6：按 (table,field,kind) 校验操作元组与值形状。</summary>
-    private static void ValidateValueShape(string table, string field, string kind, JsonElement value)
+    /// <summary>§3.6：按 (table,field,kind) 校验操作元组与值形状。CR-033 恢复路径复用。</summary>
+    internal static void ValidateValueShape(string table, string field, string kind, JsonElement value)
     {
         if (string.Equals(table, "timeline", StringComparison.Ordinal))
         {

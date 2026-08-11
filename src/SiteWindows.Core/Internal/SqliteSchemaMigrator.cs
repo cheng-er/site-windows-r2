@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.6";
+    private const string TargetSchemaVersion = "1.7";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -96,10 +96,10 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
                 if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not "1.5" and not TargetSchemaVersion)
+                    and not "1.5" and not "1.6" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -419,6 +419,73 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         cancellationToken);
                 }
 
+                // ── CR-033：schema 1.7 —— 持久化冲突箱 ──
+                var syncConflictsTableCreated = false;
+                if (!await TableExistsAsync(connection, transaction, "sync_conflicts", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE sync_conflicts (
+                          conflict_id            TEXT    PRIMARY KEY,
+                          tbl                    TEXT    NOT NULL,
+                          item_id                TEXT    NOT NULL,
+                          field                  TEXT    NOT NULL,
+                          detected_at            TEXT    NOT NULL,
+                          op_a_id                TEXT    NOT NULL,
+                          op_a_value_json        TEXT    NOT NULL,
+                          op_a_logical_version   INTEGER NOT NULL,
+                          op_a_origin_device_id  TEXT    NOT NULL,
+                          op_b_id                TEXT    NOT NULL,
+                          op_b_value_json        TEXT    NOT NULL,
+                          op_b_logical_version   INTEGER NOT NULL,
+                          op_b_origin_device_id  TEXT    NOT NULL,
+                          winner_op_id           TEXT    NOT NULL,
+                          loser_op_id            TEXT    NOT NULL,
+                          status                 TEXT    NOT NULL DEFAULT 'open' CHECK (
+                                                   status IN ('open','resolved','dismissed')
+                                                 ),
+                          resolution             TEXT    NOT NULL DEFAULT '' CHECK (
+                                                   resolution IN ('','keep_winner','reapply_loser','custom')
+                                                 ),
+                          resolution_op_id       TEXT    NOT NULL DEFAULT '',
+                          resolution_note        TEXT    NOT NULL DEFAULT '',
+                          resolved_at            TEXT    NOT NULL DEFAULT '',
+                          CHECK (op_a_id < op_b_id),
+                          CHECK (winner_op_id IN (op_a_id, op_b_id)),
+                          CHECK (loser_op_id IN (op_a_id, op_b_id)),
+                          CHECK (winner_op_id <> loser_op_id)
+                        );
+                        """,
+                        cancellationToken);
+                    syncConflictsTableCreated = true;
+                }
+
+                if (!await ObjectExistsAsync(connection, transaction, "index", "idx_sync_conflicts_status_time", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE INDEX idx_sync_conflicts_status_time
+                          ON sync_conflicts(status, detected_at DESC, conflict_id)
+                        """,
+                        cancellationToken);
+                }
+
+                if (!await ObjectExistsAsync(connection, transaction, "index", "idx_sync_conflicts_entity", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE INDEX idx_sync_conflicts_entity
+                          ON sync_conflicts(tbl, item_id, field, detected_at DESC)
+                        """,
+                        cancellationToken);
+                }
+
                 // CR-031：固定本地激活态 meta。CR-035 之前只允许 shadow。
                 await ExecuteNonQueryAsync(
                     connection,
@@ -457,7 +524,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(replicationOpsTableCreated)
                     + Convert.ToInt32(replicationFieldVersionsTableCreated)
                     + Convert.ToInt32(replicationPeerCursorsTableCreated)
-                    + Convert.ToInt32(timelineEventIdAdded);
+                    + Convert.ToInt32(timelineEventIdAdded)
+                    + Convert.ToInt32(syncConflictsTableCreated);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -473,7 +541,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     replicationOpsTableCreated,
                     replicationFieldVersionsTableCreated,
                     replicationPeerCursorsTableCreated,
-                    timelineEventIdAdded);
+                    timelineEventIdAdded,
+                    syncConflictsTableCreated);
             }
             catch
             {

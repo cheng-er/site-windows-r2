@@ -132,6 +132,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         ProjectNav = BuildGroup("工程",
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
+            ("conflicts", "同步冲突", "IconIssue"),
             ("settings", "设置与同步", "IconSettings"));
 
         Dossier = new DossierViewModel();
@@ -184,6 +185,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
     public ProgressViewModel? Progress { get; private set; }
+    public SyncConflictViewModel? SyncConflicts { get; private set; }
     public DossierViewModel Dossier { get; }
     public SettingsViewModel? Settings { get; private set; }
 
@@ -464,10 +466,16 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
             ProgressViewModel => "工程进度",
+            SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
             _ => "",
         };
         if (page is SettingsViewModel settings) settings.RefreshRegistryState();
+        if (page is SyncConflictViewModel conflicts && !conflicts.HasLoaded)
+        {
+            _ = conflicts.LoadAsync();
+        }
+
         IsDrawerOpen = false;
     }
 
@@ -570,11 +578,19 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 OpenDossier,
                 () => _appSettings.MultiEndpointEnabled,
                 () => _appSettings.PeerRole);
+            SyncConflicts = new SyncConflictViewModel(
+                factory.OpenSyncConflictService(AppEnvironment.DatabasePath),
+                message => System.Windows.MessageBox.Show(
+                    message,
+                    "同步冲突",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Warning) == System.Windows.MessageBoxResult.Yes);
             _pages["stream"] = Stream;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
+            _pages["conflicts"] = SyncConflicts;
             var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
             _peerSync = new PeerSyncCoordinator(
                 factory.OpenPeerC2CService(AppEnvironment.DatabasePath, AppEnvironment.SyncConfigPath),
@@ -596,6 +612,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             Raise(nameof(Todo));
             Raise(nameof(Issues));
             Raise(nameof(Progress));
+            Raise(nameof(SyncConflicts));
             Raise(nameof(Settings));
 
             await LoadCountsAsync(cancellationToken);

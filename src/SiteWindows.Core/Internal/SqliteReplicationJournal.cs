@@ -29,8 +29,9 @@ internal sealed class ReplicationCollector
 
     public IReadOnlyList<ReplicationMutation> Mutations => _mutations;
 
-    /// <summary>记录 set/delete。同一 (tbl,item_id,field) 在同一事务内合并为最终语义值。</summary>
-    public void AddRegister(
+    /// <summary>记录 set/delete。同一 (tbl,item_id,field) 在同一事务内合并为最终语义值。
+    /// 返回该操作的预分配 op_id；合并更新时返回既有 op_id。</summary>
+    public string AddRegister(
         string table,
         string itemId,
         string field,
@@ -53,18 +54,20 @@ internal sealed class ReplicationCollector
         {
             var existing = _mutations[index];
             _mutations[index] = existing with { Kind = kind, Value = value };
-            return;
+            return existing.OperationId;
         }
 
+        var opId = Guid.NewGuid().ToString("N");
         _registerIndex.Add(key, _mutations.Count);
         _mutations.Add(new ReplicationMutation(
-            Guid.NewGuid().ToString("N"),
+            opId,
             table,
             itemId,
             field,
             kind,
             value,
             createdAt));
+        return opId;
     }
 
     /// <summary>记录 timeline append；返回预分配的 op_id，业务行用它写 event_id。永不合并。</summary>

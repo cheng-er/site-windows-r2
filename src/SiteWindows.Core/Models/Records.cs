@@ -332,7 +332,8 @@ public sealed record MigrationResult(
     bool ReplicationOpsTableCreated,
     bool ReplicationFieldVersionsTableCreated,
     bool ReplicationPeerCursorsTableCreated,
-    bool TimelineEventIdAdded);
+    bool TimelineEventIdAdded,
+    bool SyncConflictsTableCreated);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

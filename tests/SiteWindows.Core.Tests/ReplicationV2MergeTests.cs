@@ -471,9 +471,15 @@ public sealed class ReplicationV2MergeTests
         Assert.AreEqual(ReplicationV2ApplyErrorCode.GenerationMismatch, mismatch.Code);
         Assert.AreEqual("7", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='peer_cursor:pc-abcdefgh'"), "v1 游标不得被改动。");
         Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM meta WHERE k IN ('replication_endpoint_generation','replication_baseline_id','replication_authority_device_id')"));
-        Assert.AreEqual("1.6", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
+        Assert.AreEqual("1.7", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
         Assert.AreEqual("shadow", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='replication_v2_mode'"));
-        Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"), "schema 1.7 必须由迁移创建 sync_conflicts 表。");
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"), "成功 apply 段中的真实并发必须先落冲突行。");
+        var conflictBefore = await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts");
+        var rejected = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            ApplyAsync(database, segment, generation: GenerationB));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.GenerationMismatch, rejected.Code);
+        Assert.AreEqual(conflictBefore, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"), "拒绝路径不得写冲突行。");
     }
 
     [TestMethod]
@@ -1096,5 +1102,286 @@ public sealed class ReplicationV2MergeTests
         }
 
         return counts;
+    }
+
+    // ─────────────────────────── 冲突持久化（CR-033 阶段 B）───────────────────────────
+
+    private static async Task<List<long>> ConflictSnapshotAsync(string path)
+    {
+        var snapshot = await SnapshotAsync(path);
+        snapshot.Add(await CountAsync(path, "sync_conflicts"));
+        return snapshot;
+    }
+
+    private static async Task<ConflictRow> ReadConflictAsync(string path, string conflictId)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT conflict_id, tbl, item_id, field, detected_at,
+                   op_a_id, op_a_value_json, op_a_logical_version, op_a_origin_device_id,
+                   op_b_id, op_b_value_json, op_b_logical_version, op_b_origin_device_id,
+                   winner_op_id, loser_op_id, status, resolution, resolution_op_id, resolution_note, resolved_at
+            FROM sync_conflicts WHERE conflict_id=$id
+            """;
+        command.Parameters.AddWithValue("$id", conflictId);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException($"冲突行不存在：{conflictId}");
+        }
+
+        return new ConflictRow(
+            reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+            reader.GetString(5), reader.GetString(6), reader.GetInt64(7), reader.GetString(8),
+            reader.GetString(9), reader.GetString(10), reader.GetInt64(11), reader.GetString(12),
+            reader.GetString(13), reader.GetString(14), reader.GetString(15), reader.GetString(16),
+            reader.GetString(17), reader.GetString(18), reader.GetString(19));
+    }
+
+    private static string ComputeConflictId(string table, string itemId, string field, string opAId, string opBId)
+    {
+        var ordered = new[] { opAId, opBId }.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var payload = string.Join("\n", table, itemId, field, ordered[0], ordered[1]);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+    }
+
+    private sealed record ConflictRow(
+        string ConflictId, string Table, string ItemId, string Field, string DetectedAt,
+        string OpAId, string OpAValueJson, long OpALogicalVersion, string OpAOriginDeviceId,
+        string OpBId, string OpBValueJson, long OpBLogicalVersion, string OpBOriginDeviceId,
+        string WinnerOpId, string LoserOpId, string Status, string Resolution,
+        string ResolutionOpId, string ResolutionNote, string ResolvedAt);
+
+    [TestMethod]
+    public async Task ConflictPersistence_ABAndBAInputOrders_YieldSameNormalizedRow()
+    {
+        var expectedId = ComputeConflictId("items", "x", "owner", OpId(1), OpId(2));
+
+        await using var databaseA = await CreateDatabaseAsync();
+        var createdA = await CreateItemAsync(databaseA, "x");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: createdA.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: createdA.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        await ApplyAsync(databaseA, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(databaseA, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+
+        await using var databaseB = await CreateDatabaseAsync();
+        var createdB = await CreateItemAsync(databaseB, "x");
+        await ApplyAsync(databaseB, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(databaseB, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 2));
+
+        Assert.AreEqual(1L, await CountAsync(databaseA.Path, "sync_conflicts"));
+        Assert.AreEqual(1L, await CountAsync(databaseB.Path, "sync_conflicts"));
+        var rowA = await ReadConflictAsync(databaseA.Path, expectedId);
+        var rowB = await ReadConflictAsync(databaseB.Path, expectedId);
+        Assert.AreEqual(OpId(1), rowA.OpAId, "op_a_id 必须是 ordinal 较小者。");
+        Assert.AreEqual(OpId(2), rowA.OpBId);
+        Assert.AreEqual(rowA.ConflictId, rowB.ConflictId);
+        Assert.AreEqual(rowA.OpAId, rowB.OpAId);
+        Assert.AreEqual(rowA.OpBId, rowB.OpBId);
+        Assert.AreEqual(rowA.WinnerOpId, rowB.WinnerOpId);
+        Assert.AreEqual(rowA.LoserOpId, rowB.LoserOpId);
+        Assert.AreEqual(rowA.OpAValueJson, rowB.OpAValueJson);
+        Assert.AreEqual(rowA.OpBValueJson, rowB.OpBValueJson);
+        Assert.AreEqual("open", rowA.Status);
+        Assert.AreEqual("", rowA.Resolution);
+        Assert.AreEqual("", rowA.ResolutionOpId);
+        Assert.AreEqual("", rowA.ResolvedAt);
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_SamePairRepeatedAndSecondPeer_StaysOneRow()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+        var detectedAt = (await ReadConflictAsync(database.Path, ComputeConflictId("items", "x", "owner", OpId(1), OpId(2)))).DetectedAt;
+
+        for (var i = 0; i < 10; i++)
+        {
+            await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+        }
+
+        Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"), "同 pair 重放 10 次不得新增行。");
+        Assert.AreEqual(detectedAt, (await ReadConflictAsync(database.Path, ComputeConflictId("items", "x", "owner", OpId(1), OpId(2)))).DetectedAt, "不得改写首次 detected_at。");
+
+        // 同一 pair 经第二 peer 身份投递：cursor 从 0 起步，逐段消费后仍只一行。
+        var replayCreate = ReplicationV2SegmentBuilder.BuildSegment(created.Ops, deviceId: PeerB, generation: GenerationB);
+        await ApplyAsync(database, replayCreate, peerId: PeerB, generation: GenerationB);
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1, deviceId: PeerB, generation: GenerationB), peerId: PeerB, generation: GenerationB);
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2, deviceId: PeerB, generation: GenerationB), peerId: PeerB, generation: GenerationB);
+        Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"), "第二 peer 重放同一 pair 不得新增行。");
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_ResolvedAndDismissedRows_AreNotReopened()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+        var conflictId = ComputeConflictId("items", "x", "owner", OpId(1), OpId(2));
+
+        await database.ExecuteAsync(
+            "UPDATE sync_conflicts SET status='resolved', resolution='keep_winner', resolved_at='2026-08-11T14:00:00.000+08:00' WHERE conflict_id=$id",
+            ("$id", conflictId));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+        var resolvedRow = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("resolved", resolvedRow.Status, "resolved 行不得被同 pair 重开。");
+        Assert.AreEqual("keep_winner", resolvedRow.Resolution);
+
+        await database.ExecuteAsync(
+            "UPDATE sync_conflicts SET status='dismissed', resolution='', resolved_at='2026-08-11T15:00:00.000+08:00' WHERE conflict_id=$id",
+            ("$id", conflictId));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        var dismissedRow = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("dismissed", dismissedRow.Status, "dismissed 行不得被同 pair 重开。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"));
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_LwwAndClosedState_PreserveBothPayloads()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2));
+        var lwwRow = await ReadConflictAsync(database.Path, ComputeConflictId("items", "x", "owner", OpId(1), OpId(2)));
+        var storedA = await ScalarTextAsync(database.Path, "SELECT value_json FROM replication_ops WHERE op_id='" + OpId(1) + "'");
+        var storedB = await ScalarTextAsync(database.Path, "SELECT value_json FROM replication_ops WHERE op_id='" + OpId(2) + "'");
+        Assert.AreEqual(storedA, lwwRow.OpAValueJson, "冲突行载荷必须与 replication_ops 一致。");
+        Assert.AreEqual(storedB, lwwRow.OpBValueJson);
+        Assert.AreEqual(5L, lwwRow.OpALogicalVersion);
+        Assert.AreEqual(4L, lwwRow.OpBLogicalVersion);
+        Assert.AreEqual("pc-abcdefgh", lwwRow.OpAOriginDeviceId);
+        Assert.AreEqual(OpId(1), lwwRow.WinnerOpId);
+        Assert.AreEqual(OpId(2), lwwRow.LoserOpId);
+
+        // closed_state：闭环分支（低全序）对抗未闭环分支（高全序），闭环必须保留败方证据。
+        await using var closedDatabase = await CreateDatabaseAsync();
+        var createdClosed = await CreateItemAsync(closedDatabase, "closed-item");
+        var closeOps = new[]
+        {
+            ReplicationV2SegmentBuilder.SetOp(OpId(70), "items", "closed-item", "status", "\"已闭环\"", logicalVersion: 2, baseOpId: createdClosed.FieldOpIds["status"], originSeq: 300, batchId: BatchId(70)),
+            ReplicationV2SegmentBuilder.SetOp(OpId(72), "items", "closed-item", "result", "\"验收通过\"", logicalVersion: 2, baseOpId: createdClosed.FieldOpIds["result"], originSeq: 302, batchId: BatchId(70)),
+            ReplicationV2SegmentBuilder.SetOp(OpId(73), "items", "closed-item", "closed_at", "\"2026-08-11T10:00:00+08:00\"", logicalVersion: 2, baseOpId: createdClosed.FieldOpIds["closed_at"], originSeq: 303, batchId: BatchId(70)),
+            ReplicationV2SegmentBuilder.SetOp(OpId(74), "items", "closed-item", "closed_by", "\"pc-abcdefgh\"", logicalVersion: 2, baseOpId: createdClosed.FieldOpIds["closed_by"], originSeq: 304, batchId: BatchId(70)),
+        };
+        await ApplyAsync(closedDatabase, ReplicationV2SegmentBuilder.BuildSegment(closeOps, fromRelaySeq: CreateOpCount + 1));
+        var openB = ReplicationV2SegmentBuilder.SetOp(OpId(71), "items", "closed-item", "status", "\"处理中\"", logicalVersion: 9, baseOpId: createdClosed.FieldOpIds["status"], originSeq: 301, batchId: BatchId(71));
+        var resultB = await ApplyAsync(closedDatabase, ReplicationV2SegmentBuilder.BuildSegment([openB], fromRelaySeq: CreateOpCount + 5));
+        Assert.AreEqual(1, resultB.Conflicts.Count);
+        Assert.AreEqual("closed_state", resultB.Conflicts[0].Reason);
+        var closedRow = await ReadConflictAsync(closedDatabase.Path, ComputeConflictId("items", "closed-item", "status", OpId(70), OpId(71)));
+        var storedClosed = await ScalarTextAsync(closedDatabase.Path, "SELECT value_json FROM replication_ops WHERE op_id='" + OpId(70) + "'");
+        var storedOpen = await ScalarTextAsync(closedDatabase.Path, "SELECT value_json FROM replication_ops WHERE op_id='" + OpId(71) + "'");
+        Assert.AreEqual(storedClosed, closedRow.OpAValueJson, "closed_state 冲突行必须保留双方准确载荷。");
+        Assert.AreEqual(storedOpen, closedRow.OpBValueJson);
+        Assert.AreEqual(OpId(70), closedRow.WinnerOpId, "closed_state 规则下闭环分支胜出。");
+        Assert.AreEqual("open", closedRow.Status);
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_ConflictInsertFailure_RollsBackAllSurfaces()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        await database.ExecuteAsync(
+            "CREATE TRIGGER fail_conflict BEFORE INSERT ON sync_conflicts BEGIN SELECT RAISE(ABORT,'injected'); END");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        var before = await ConflictSnapshotAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<SqliteException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a, b], fromRelaySeq: CreateOpCount + 1)));
+
+        CollectionAssert.AreEqual(before, await ConflictSnapshotAsync(database.Path), "冲突插入失败必须使业务/审计/ops/field_versions/游标/冲突六面完全回滚。");
+        StringAssert.Contains(exception.Message, "injected");
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_CursorWriteAfterConflict_RollsBackAllSurfaces()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        await database.ExecuteAsync(
+            "CREATE TRIGGER fail_cursor BEFORE UPDATE OF relay_cursor ON replication_peer_cursors WHEN NEW.peer_id='pc-abcdefgh' BEGIN SELECT RAISE(ABORT,'injected'); END");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        var before = await ConflictSnapshotAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<SqliteException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a, b], fromRelaySeq: CreateOpCount + 1)));
+
+        CollectionAssert.AreEqual(before, await ConflictSnapshotAsync(database.Path), "冲突后游标写失败必须六面完全回滚。");
+        StringAssert.Contains(exception.Message, "injected");
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_NoFalseConflicts_ForSuccessorStaleAndDifferentField()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+
+        // 顺序后继：b.base=a 已在库 → 应用，不冲突。
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 2, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 3, baseOpId: OpId(1), originSeq: 201, batchId: BatchId(2));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a, b], fromRelaySeq: CreateOpCount + 1));
+
+        // stale 祖先：a 重放 → retained_stale，不冲突。
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1));
+
+        // 不同字段：不同寄存器，不冲突。
+        var c = ReplicationV2SegmentBuilder.SetOp(OpId(3), "items", "x", "priority", "\"督办\"", logicalVersion: 2, baseOpId: created.FieldOpIds["priority"], originSeq: 202, batchId: BatchId(3));
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([c], fromRelaySeq: CreateOpCount + 3));
+
+        Assert.AreEqual(0L, await CountAsync(database.Path, "sync_conflicts"), "后继/stale/异字段均不得产生假冲突。");
+    }
+
+    [TestMethod]
+    public async Task ConflictPersistence_TamperedExistingPayload_IsRejectedAndRollsBack()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var created = await CreateItemAsync(database, "x");
+        var a = ReplicationV2SegmentBuilder.SetOp(OpId(1), "items", "x", "owner", "\"甲\"", logicalVersion: 5, baseOpId: created.FieldOpIds["owner"], originSeq: 200, batchId: BatchId(1));
+        var b = ReplicationV2SegmentBuilder.SetOp(OpId(2), "items", "x", "owner", "\"乙\"", logicalVersion: 4, baseOpId: created.FieldOpIds["owner"], originSeq: 201, batchId: BatchId(2));
+        var conflictId = ComputeConflictId("items", "x", "owner", OpId(1), OpId(2));
+
+        // 预置已存在冲突行（模拟恢复/对拍遗留），op_a_value_json 被篡改，ID/winner/loser 保持不变。
+        await database.ExecuteAsync(
+            """
+            INSERT INTO sync_conflicts(conflict_id, tbl, item_id, field, detected_at,
+              op_a_id, op_a_value_json, op_a_logical_version, op_a_origin_device_id,
+              op_b_id, op_b_value_json, op_b_logical_version, op_b_origin_device_id,
+              winner_op_id, loser_op_id, status)
+            VALUES($id, 'items', 'x', 'owner', '2026-08-11T13:00:00.000+08:00',
+              $opA, '"被篡改"', 5, 'pc-abcdefgh',
+              $opB, '"乙"', 4, 'pc-abcdefgh',
+              $opA, $opB, 'open')
+            """,
+            ("$id", conflictId),
+            ("$opA", OpId(1)),
+            ("$opB", OpId(2)));
+
+        // 第二 peer 首见投递同一 pair：b 段分类并发时触发已存在行完整核对。
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(created.Ops, deviceId: PeerB, generation: GenerationB), peerId: PeerB, generation: GenerationB);
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([a], fromRelaySeq: CreateOpCount + 1, deviceId: PeerB, generation: GenerationB), peerId: PeerB, generation: GenerationB);
+        var before = await ConflictSnapshotAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([b], fromRelaySeq: CreateOpCount + 2, deviceId: PeerB, generation: GenerationB), peerId: PeerB, generation: GenerationB));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.OperationIdentityConflict, exception.Code);
+        CollectionAssert.AreEqual(before, await ConflictSnapshotAsync(database.Path), "载荷不一致必须使游标/业务/冲突行快照完全不变。");
+        Assert.AreEqual("\"被篡改\"", (await ReadConflictAsync(database.Path, conflictId)).OpAValueJson, "失败不得改写冲突行。");
     }
 }

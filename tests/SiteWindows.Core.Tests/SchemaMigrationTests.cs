@@ -52,7 +52,7 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
         var columns = await database.GetColumnsAsync("items");
 
-        Assert.AreEqual(12, first.AppliedChangeCount);
+        Assert.AreEqual(13, first.AppliedChangeCount);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.AreEqual(1, columns.Count(column => column == "sj_last_status"));
     }
@@ -104,7 +104,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -113,7 +113,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
-        Assert.AreEqual(12, result.AppliedChangeCount);
+        Assert.AreEqual(13, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -130,7 +130,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -138,7 +138,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(9, result.AppliedChangeCount);
+        Assert.AreEqual(10, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -157,12 +157,12 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.6", first.SchemaVersion);
+        Assert.AreEqual("1.7", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
-        Assert.AreEqual(8, first.AppliedChangeCount);
-        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(9, first.AppliedChangeCount);
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
         Assert.IsFalse(second.TombstonesTableCreated);
@@ -179,8 +179,8 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(12, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(13, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
@@ -298,7 +298,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
-        Assert.AreEqual(12, result.AppliedChangeCount);
+        Assert.AreEqual(13, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -398,11 +398,206 @@ public sealed class SchemaMigrationTests
 
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
         Assert.IsTrue(second.SchemaVersionUpdated);
-        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+    }
+
+    // ─────────────────────── 阶段 A 红灯：schema 1.6 -> 1.7 sync_conflicts ───────────────────────
+
+    /// <summary>构造精确 1.6 状态：先完整迁移到目标版本，再摘除 sync_conflicts 并回写版本号。</summary>
+    private static async Task<TemporaryV11Database> CreateV16BaselineAsync()
+    {
+        var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+        await migrator.MigrateAsync();
+        await database.ExecuteAsync("DROP TABLE IF EXISTS sync_conflicts");
+        await database.ExecuteAsync("DROP INDEX IF EXISTS idx_sync_conflicts_status_time");
+        await database.ExecuteAsync("DROP INDEX IF EXISTS idx_sync_conflicts_entity");
+        await database.ExecuteAsync("UPDATE meta SET v='1.6' WHERE k='schema_version'");
+        return database;
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV16_CreatesSyncConflictsWithExactDdl()
+    {
+        await using var database = await CreateV16BaselineAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var result = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.7", result.SchemaVersion);
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.7 必须创建 sync_conflicts。");
+        Assert.AreEqual(1, result.AppliedChangeCount, "真实 1.6 副本迁移只新增 sync_conflicts 一步。");
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA table_info(sync_conflicts)";
+            await using var reader = await command.ExecuteReaderAsync();
+            var columns = new List<(string Name, string Type, bool NotNull, string Default)>();
+            while (await reader.ReadAsync())
+            {
+                columns.Add((reader.GetString(1), reader.GetString(2), reader.GetInt64(3) == 1, reader.IsDBNull(4) ? "" : reader.GetString(4)));
+            }
+
+            var expected = new[]
+            {
+                (Name: "conflict_id", Type: "TEXT", NotNull: false, Default: ""),
+                (Name: "tbl", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "item_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "field", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "detected_at", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_a_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_a_value_json", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_a_logical_version", Type: "INTEGER", NotNull: true, Default: ""),
+                (Name: "op_a_origin_device_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_b_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_b_value_json", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "op_b_logical_version", Type: "INTEGER", NotNull: true, Default: ""),
+                (Name: "op_b_origin_device_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "winner_op_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "loser_op_id", Type: "TEXT", NotNull: true, Default: ""),
+                (Name: "status", Type: "TEXT", NotNull: true, Default: "'open'"),
+                (Name: "resolution", Type: "TEXT", NotNull: true, Default: "''"),
+                (Name: "resolution_op_id", Type: "TEXT", NotNull: true, Default: "''"),
+                (Name: "resolution_note", Type: "TEXT", NotNull: true, Default: "''"),
+                (Name: "resolved_at", Type: "TEXT", NotNull: true, Default: "''"),
+            };
+            Assert.AreEqual(expected.Length, columns.Count, "sync_conflicts 必须恰好 20 列。");
+            for (var index = 0; index < expected.Length; index++)
+            {
+                Assert.AreEqual(expected[index].Name, columns[index].Name, $"第 {index + 1} 列名。");
+                Assert.AreEqual(expected[index].Type, columns[index].Type, $"列 {expected[index].Name} 类型。");
+                Assert.AreEqual(expected[index].NotNull, columns[index].NotNull, $"列 {expected[index].Name} NOT NULL。");
+                Assert.AreEqual(expected[index].Default, columns[index].Default, $"列 {expected[index].Name} 默认值。");
+            }
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { "conflict_id" },
+            (await database.GetPrimaryKeyColumnsAsync("sync_conflicts")).ToList());
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='sync_conflicts'";
+            var sql = Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+            foreach (var fragment in new[]
+                     {
+                         "CHECK (op_a_id < op_b_id)",
+                         "CHECK (winner_op_id IN (op_a_id, op_b_id))",
+                         "CHECK (loser_op_id IN (op_a_id, op_b_id))",
+                         "CHECK (winner_op_id <> loser_op_id)",
+                         "status IN ('open','resolved','dismissed')",
+                         "resolution IN ('','keep_winner','reapply_loser','custom')",
+                     })
+            {
+                StringAssert.Contains(sql, fragment, $"表 DDL 必须含 {fragment}。");
+            }
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT name, tbl_name, sql FROM sqlite_master
+                WHERE type='index' AND name LIKE 'idx_sync_conflicts%' ORDER BY name
+                """;
+            await using var reader = await command.ExecuteReaderAsync();
+            var indexes = new List<string>();
+            while (await reader.ReadAsync())
+            {
+                indexes.Add(reader.GetString(0));
+            }
+
+            CollectionAssert.AreEqual(
+                new[] { "idx_sync_conflicts_entity", "idx_sync_conflicts_status_time" },
+                indexes.ToArray());
+        }
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV16_AddsIndexesOnStatusAndEntity()
+    {
+        await using var database = await CreateV16BaselineAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await migrator.MigrateAsync();
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA index_info(idx_sync_conflicts_status_time)";
+            await using var reader = await command.ExecuteReaderAsync();
+            var columns = new List<string>();
+            while (await reader.ReadAsync())
+            {
+                columns.Add(reader.GetString(2));
+            }
+
+            CollectionAssert.AreEqual(new[] { "status", "detected_at", "conflict_id" }, columns.ToArray());
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA index_info(idx_sync_conflicts_entity)";
+            await using var reader = await command.ExecuteReaderAsync();
+            var columns = new List<string>();
+            while (await reader.ReadAsync())
+            {
+                columns.Add(reader.GetString(2));
+            }
+
+            CollectionAssert.AreEqual(new[] { "tbl", "item_id", "field", "detected_at" }, columns.ToArray());
+        }
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_RerunIsIdempotent_AppliedChangeCountZero()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.IsFalse(second.SyncConflictsTableCreated);
+        Assert.IsFalse(second.SchemaVersionUpdated);
+        Assert.IsTrue(first.SyncConflictsTableCreated);
+        Assert.AreEqual(1L, await database.GetCountAsync("items"), "重跑不得改动业务行。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenFinalSchemaVersionWriteFails_RollsBackSyncConflicts()
+    {
+        await using var database = await CreateV16BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER trg_inject_v17_fail
+            BEFORE UPDATE OF v ON meta
+            WHEN NEW.k='schema_version' AND NEW.v='1.7'
+            BEGIN
+              SELECT RAISE(ABORT, 'injected');
+            END
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"), "版本写失败必须整体回滚。");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*) FROM sqlite_master
+            WHERE name IN ('sync_conflicts', 'idx_sync_conflicts_status_time', 'idx_sync_conflicts_entity')
+            """;
+        Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "表与索引必须回滚到迁移前。");
     }
 
     private static async Task<List<(string Id, string Table, string DeletedAt, string ByDevice)>> ReadTombstonesAsync(string path)
