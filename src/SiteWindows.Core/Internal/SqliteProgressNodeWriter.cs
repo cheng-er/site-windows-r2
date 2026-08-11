@@ -146,7 +146,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             tombstoneCommand.CommandText = """
                 INSERT INTO tombstones(id, tbl, deleted_at, by_device)
                 VALUES($id, 'progress_nodes', $at, $deviceId)
-                  ON CONFLICT(id) DO UPDATE SET tbl=excluded.tbl, deleted_at=excluded.deleted_at, by_device=excluded.by_device
+                  ON CONFLICT(tbl, id) DO UPDATE SET deleted_at=excluded.deleted_at, by_device=excluded.by_device
                 """;
             tombstoneCommand.Parameters.AddWithValue("$id", id);
             tombstoneCommand.Parameters.AddWithValue("$at", at);

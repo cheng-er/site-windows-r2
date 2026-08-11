@@ -325,7 +325,8 @@ public sealed record MigrationResult(
     bool NextStepsAdded,
     bool ReminderFiredTableCreated,
     bool TombstonesTableCreated,
-    bool ProgressNodesLockedAdded);
+    bool ProgressNodesLockedAdded,
+    bool TombstonesPrimaryKeyRebuilt);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

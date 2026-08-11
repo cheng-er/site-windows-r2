@@ -816,7 +816,7 @@ internal sealed class SqlitePeerMergeService(
             """
             INSERT INTO tombstones(id, tbl, deleted_at, by_device)
             VALUES($id, $table, $deletedAt, $byDevice)
-            ON CONFLICT(id) DO UPDATE SET tbl=excluded.tbl, deleted_at=excluded.deleted_at,
+            ON CONFLICT(tbl, id) DO UPDATE SET deleted_at=excluded.deleted_at,
               by_device=excluded.by_device
             """, ct,
             ("$id", row.Id), ("$table", row.Table), ("$deletedAt", row.DeletedAt), ("$byDevice", row.ByDevice));
@@ -956,6 +956,24 @@ internal sealed class SqlitePeerMergeService(
         EnsureUnique(state.Recurrences.Select(row => row.Id), "recurrences");
         EnsureUnique(state.ProgressNodes.Select(row => row.Id), "progress_nodes");
         EnsureUnique(state.DailyLogs.Select(row => row.Date), "daily_logs");
+
+        // CR-021：墓碑主键已是 (tbl, id)，唯一性必须按复合键判，不能按 id 判——
+        // 同一个 id 出现在不同表是合法的（这正是本 CR 要修的 D2），按 id 判会误杀。
+        // 用「表名长度:表名:id」做键：长度前缀让切分唯一，任何分隔符都拼不出假冲突。
+        EnsureUnique(
+            state.Tombstones.Select(row => $"{row.Table.Length}:{row.Table}:{row.Id}"),
+            "tombstones");
+
+        // CR-021：把墓碑表名白名单提到写门之前，脏载荷不必等进事务才被拒。
+        // MergeTombstonesAsync 第 428-431 行那份同样的校验保留不动（纵深防御）。
+        foreach (var table in state.Tombstones.Select(row => row.Table))
+        {
+            if (table is not ("items" or "recurrences" or "progress_nodes" or "daily_logs"))
+            {
+                throw new ArgumentException($"不支持的墓碑表 '{table}'。");
+            }
+        }
+
         foreach (var id in state.Items.Select(row => row.Id)
                      .Concat(state.Recurrences.Select(row => row.Id))
                      .Concat(state.ProgressNodes.Select(row => row.Id))

@@ -237,7 +237,7 @@ public interface ISyncScheduler : IAsyncDisposable
     Task StopAsync();
 }
 
-/// <summary>冻结于 W3-B：v1.1 至 v1.4 的显式、幂等升级能力。</summary>
+/// <summary>冻结于 W3-B：v1.1 至 v1.5 的显式、幂等升级能力。</summary>
 public interface ISchemaMigrator
 {
     Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default);

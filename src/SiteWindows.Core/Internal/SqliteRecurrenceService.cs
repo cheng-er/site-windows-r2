@@ -205,8 +205,8 @@ internal sealed class SqliteRecurrenceService(
             tombstone.CommandText = """
                 INSERT INTO tombstones(id, tbl, deleted_at, by_device)
                 VALUES($id, 'recurrences', $at, COALESCE((SELECT v FROM meta WHERE k='device_id'), ''))
-                ON CONFLICT(id) DO UPDATE SET
-                  tbl=excluded.tbl, deleted_at=excluded.deleted_at, by_device=excluded.by_device
+                ON CONFLICT(tbl, id) DO UPDATE SET
+                  deleted_at=excluded.deleted_at, by_device=excluded.by_device
                 """;
             tombstone.Parameters.AddWithValue("$id", recurrenceId);
             tombstone.Parameters.AddWithValue("$at", at);

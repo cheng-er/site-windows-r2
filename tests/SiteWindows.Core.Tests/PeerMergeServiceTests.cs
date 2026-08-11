@@ -327,7 +327,8 @@ public sealed class PeerMergeServiceTests
         await recurrence.DeleteAsync(created.Id);
 
         Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
-        Assert.AreEqual("recurrences", await ScalarAsync<string>(database, $"SELECT tbl FROM tombstones WHERE id='{created.Id}'"));
+        Assert.AreEqual("recurrences", await ScalarAsync<string>(
+            database, $"SELECT tbl FROM tombstones WHERE tbl='recurrences' AND id='{created.Id}'"));
     }
 
     [TestMethod]
@@ -354,11 +355,141 @@ public sealed class PeerMergeServiceTests
         Assert.AreEqual(updated.CreatedAt, await ScalarAsync<string>(database, "SELECT created_at FROM recurrences WHERE id='r-clock'"));
     }
 
+    [TestMethod]
+    public async Task TombstoneForItemsDoesNotOverwriteProgressNodeTombstoneWithSameId()
+    {
+        await using var database = await CreateDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('dup-id', 'task', '事项', '2026-08-09T08:00:00+08:00', '2026-08-09T08:00:00+08:00')");
+        await database.ExecuteAsync(
+            "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('dup-id', '1', '节点', '2026-08-09T08:00:00+08:00')");
+        var writer = new SiteWindowsCoreFactory().OpenProgressNodeWriter(database.Path);
+
+        await writer.DeleteNodeAsync("dup-id");
+        await new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path).MergePeerStateAsync(
+            State(1, tombstones:
+            [
+                new TombstoneEntry
+                {
+                    Id = "dup-id", Table = "items",
+                    DeletedAt = "2026-08-09T11:00:00+08:00", ByDevice = "pc-peer",
+                },
+            ]),
+            At("2026-08-09T11:30:00+08:00"));
+
+        Assert.AreEqual(2L, await database.GetCountAsync("tombstones"));
+        CollectionAssert.AreEquivalent(
+            new[] { "items", "progress_nodes" },
+            (await ReadTombstoneTablesAsync(database.Path)).ToArray());
+    }
+
+    [TestMethod]
+    public async Task MergePeerStateAsync_RejectsDuplicateTombstonePrimaryKey()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ArgumentException>(() => merge.MergePeerStateAsync(
+            State(1, tombstones:
+            [
+                new TombstoneEntry
+                {
+                    Id = "dup", Table = "items",
+                    DeletedAt = "2026-08-09T10:00:00+08:00", ByDevice = "pc-peer",
+                },
+                new TombstoneEntry
+                {
+                    Id = "dup", Table = "items",
+                    DeletedAt = "2026-08-09T11:00:00+08:00", ByDevice = "pc-peer",
+                },
+            ]),
+            At("2026-08-09T12:00:00+08:00")));
+
+        StringAssert.Contains(exception.Message, "对端 tombstones 含重复主键");
+        Assert.AreEqual(0L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task MergePeerStateAsync_RejectsTombstoneWithIllegalTable()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ArgumentException>(() => merge.MergePeerStateAsync(
+            State(1, tombstones:
+            [
+                new TombstoneEntry
+                {
+                    Id = "x", Table = "",
+                    DeletedAt = "2026-08-09T10:00:00+08:00", ByDevice = "pc-peer",
+                },
+            ]),
+            At("2026-08-09T12:00:00+08:00")));
+        StringAssert.Contains(exception.Message, "不支持的墓碑表");
+        Assert.AreEqual(0L, await database.GetCountAsync("tombstones"));
+
+        await Assert.ThrowsExceptionAsync<ArgumentException>(() => merge.MergePeerStateAsync(
+            State(1, tombstones:
+            [
+                new TombstoneEntry
+                {
+                    Id = "y", Table = "meta",
+                    DeletedAt = "2026-08-09T10:00:00+08:00", ByDevice = "pc-peer",
+                },
+            ]),
+            At("2026-08-09T12:00:00+08:00")));
+        Assert.AreEqual(0L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task MergePeerStateAsync_AcceptsSameTombstoneIdInDifferentTables()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        await merge.MergePeerStateAsync(
+            State(1, tombstones:
+            [
+                new TombstoneEntry
+                {
+                    Id = "dup-id", Table = "items",
+                    DeletedAt = "2026-08-09T10:00:00+08:00", ByDevice = "pc-peer",
+                },
+                new TombstoneEntry
+                {
+                    Id = "dup-id", Table = "progress_nodes",
+                    DeletedAt = "2026-08-09T10:00:00+08:00", ByDevice = "pc-peer",
+                },
+            ]),
+            At("2026-08-09T12:00:00+08:00"));
+
+        Assert.AreEqual(2L, await database.GetCountAsync("tombstones"));
+        CollectionAssert.AreEquivalent(
+            new[] { "items", "progress_nodes" },
+            (await ReadTombstoneTablesAsync(database.Path)).ToArray());
+    }
+
     private static async Task<TemporaryV11Database> CreateDatabaseAsync()
     {
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         return database;
+    }
+
+    private static async Task<List<string>> ReadTombstoneTablesAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT tbl FROM tombstones ORDER BY tbl";
+        await using var reader = await command.ExecuteReaderAsync();
+        var tables = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            tables.Add(reader.GetString(0));
+        }
+
+        return tables;
     }
 
     private static SiteItem PeerTask(string id, string text, string updatedAt, int syncRev) => new()

@@ -7,6 +7,15 @@ namespace SiteWindows.Core.Tests;
 [TestClass]
 public sealed class SchemaMigrationTests
 {
+    private const string LegacyTombstonesDdl = """
+        CREATE TABLE tombstones (
+          id TEXT PRIMARY KEY,
+          tbl TEXT NOT NULL,
+          deleted_at TEXT NOT NULL,
+          by_device TEXT NOT NULL DEFAULT ''
+        )
+        """;
+
     [TestMethod]
     public async Task Migrate_AddsSjLastStatusColumn()
     {
@@ -95,7 +104,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -121,7 +130,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -148,12 +157,12 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.4", first.SchemaVersion);
+        Assert.AreEqual("1.5", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
         Assert.AreEqual(4, first.AppliedChangeCount);
-        Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
         Assert.IsFalse(second.TombstonesTableCreated);
@@ -170,7 +179,7 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("1.4", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(8, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
@@ -206,5 +215,218 @@ public sealed class SchemaMigrationTests
         Assert.AreEqual(recurrenceColumnCountAfterFirstRun, (await database.GetColumnsAsync("recurrences")).Count);
         Assert.AreEqual(metaCountAfterFirstRun, await database.GetCountAsync("meta"));
         Assert.AreEqual("wal", await database.GetJournalModeAsync());
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenTombstonesUsesLegacyIdKey_RebuildsAsCompositeAndKeepsEveryRow()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync(
+            """
+            INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES
+              ('legacy-1', 'items', '2026-08-09T08:00:00+08:00', 'pc'),
+              ('legacy-2', 'recurrences', '2026-08-09T09:00:00+08:00', 'pc'),
+              ('legacy-3', 'progress_nodes', '2026-08-09T10:00:00+08:00', 'phone-1')
+            """);
+        await database.ExecuteAsync("UPDATE meta SET v='1.4' WHERE k='schema_version'");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var result = await migrator.MigrateAsync();
+
+        Assert.IsTrue(result.TombstonesPrimaryKeyRebuilt);
+        Assert.IsFalse(result.TombstonesTableCreated);
+        CollectionAssert.AreEqual(
+            new[] { "tbl", "id" },
+            (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+        Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
+        var expected = new Dictionary<string, (string DeletedAt, string ByDevice)>
+        {
+            ["legacy-1"] = ("2026-08-09T08:00:00+08:00", "pc"),
+            ["legacy-2"] = ("2026-08-09T09:00:00+08:00", "pc"),
+            ["legacy-3"] = ("2026-08-09T10:00:00+08:00", "phone-1"),
+        };
+        foreach (var row in await ReadTombstonesAsync(database.Path))
+        {
+            Assert.AreEqual(expected[row.Id].DeletedAt, row.DeletedAt);
+            Assert.AreEqual(expected[row.Id].ByDevice, row.ByDevice);
+        }
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_AfterRebuild_KeepsSameIdInDifferentTables()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync("UPDATE meta SET v='1.4' WHERE k='schema_version'");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await migrator.MigrateAsync();
+
+        await database.ExecuteAsync(
+            "INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES('dup', 'items', '2026-08-10T08:00:00+08:00', 'pc')");
+        await database.ExecuteAsync(
+            "INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES('dup', 'progress_nodes', '2026-08-10T08:00:00+08:00', 'pc')");
+
+        Assert.AreEqual(2L, await ScalarCountAsync(database.Path, "SELECT COUNT(*) FROM tombstones WHERE id='dup'"));
+        Assert.AreEqual(2L, await database.GetCountAsync("tombstones"));
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO tombstones(id, tbl, deleted_at, by_device)
+            VALUES('dup', 'items', '2026-08-11T08:00:00+08:00', 'phone-2')
+            ON CONFLICT(tbl, id) DO UPDATE SET deleted_at=excluded.deleted_at,
+              by_device=excluded.by_device
+            """);
+
+        Assert.AreEqual(2L, await database.GetCountAsync("tombstones"));
+        var itemsRow = (await ReadTombstonesAsync(database.Path)).Single(row => row.Table == "items" && row.Id == "dup");
+        Assert.AreEqual("2026-08-11T08:00:00+08:00", itemsRow.DeletedAt);
+        Assert.AreEqual("phone-2", itemsRow.ByDevice);
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FreshDatabase_CreatesTombstonesWithCompositeKeyWithoutRebuild()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var result = await migrator.MigrateAsync();
+
+        Assert.IsTrue(result.TombstonesTableCreated);
+        Assert.IsFalse(result.TombstonesPrimaryKeyRebuilt);
+        CollectionAssert.AreEqual(
+            new[] { "tbl", "id" },
+            (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+        Assert.AreEqual(8, result.AppliedChangeCount);
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenTombstonesRebuildFails_RollsBackEntireMigration()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync(
+            "INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES('t4', 'items', '2026-08-09T08:00:00+08:00', 'pc')");
+        await database.ExecuteAsync(
+            """
+            CREATE TABLE tombstones_cr021 (
+              id TEXT NOT NULL,
+              tbl TEXT NOT NULL,
+              deleted_at TEXT NOT NULL,
+              by_device TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY (tbl, id)
+            )
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => migrator.MigrateAsync());
+
+        CollectionAssert.AreEqual(new[] { "id" }, (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+        Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+        Assert.AreEqual("1.1", await database.GetMetaAsync("schema_version"));
+        CollectionAssert.DoesNotContain((await database.GetColumnsAsync("items")).ToList(), "remind_at");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenLegacyTombstonesHasEmptyId_AbortsWithDiagnostic()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync(
+            "INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES($id, $tbl, $at, $by)",
+            ("$id", (object?)null),
+            ("$tbl", "items"),
+            ("$at", "2026-08-09T08:00:00+08:00"),
+            ("$by", "pc"));
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        StringAssert.Contains(exception.Message, "tombstones 迁移中止");
+        CollectionAssert.AreEqual(new[] { "id" }, (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+        Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_RebuildIsIdempotentAcrossRuns()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync(
+            """
+            INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES
+              ('legacy-1', 'items', '2026-08-09T08:00:00+08:00', 'pc'),
+              ('legacy-2', 'recurrences', '2026-08-09T09:00:00+08:00', 'pc'),
+              ('legacy-3', 'progress_nodes', '2026-08-09T10:00:00+08:00', 'phone-1')
+            """);
+        await database.ExecuteAsync("UPDATE meta SET v='1.4' WHERE k='schema_version'");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+
+        Assert.IsTrue(first.TombstonesPrimaryKeyRebuilt);
+        Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        CollectionAssert.AreEqual(
+            new[] { "tbl", "id" },
+            (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+        Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenLegacyPythonResetsSchemaVersion_DoesNotRebuildTwice()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync();
+        await database.ExecuteAsync(LegacyTombstonesDdl);
+        await database.ExecuteAsync(
+            """
+            INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES
+              ('legacy-1', 'items', '2026-08-09T08:00:00+08:00', 'pc'),
+              ('legacy-2', 'recurrences', '2026-08-09T09:00:00+08:00', 'pc'),
+              ('legacy-3', 'progress_nodes', '2026-08-09T10:00:00+08:00', 'phone-1')
+            """);
+        await database.ExecuteAsync("UPDATE meta SET v='1.4' WHERE k='schema_version'");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var first = await migrator.MigrateAsync();
+        Assert.IsTrue(first.TombstonesPrimaryKeyRebuilt);
+
+        await database.ExecuteAsync("UPDATE meta SET v='1.1' WHERE k='schema_version'");
+        var second = await migrator.MigrateAsync();
+
+        Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
+        Assert.IsTrue(second.SchemaVersionUpdated);
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
+        CollectionAssert.AreEqual(
+            new[] { "tbl", "id" },
+            (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
+    }
+
+    private static async Task<List<(string Id, string Table, string DeletedAt, string ByDevice)>> ReadTombstonesAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, tbl, deleted_at, by_device FROM tombstones ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<(string Id, string Table, string DeletedAt, string ByDevice)>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        }
+
+        return rows;
+    }
+
+    private static async Task<long> ScalarCountAsync(string path, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 }

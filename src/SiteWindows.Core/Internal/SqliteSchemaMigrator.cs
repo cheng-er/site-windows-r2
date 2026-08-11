@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.4";
+    private const string TargetSchemaVersion = "1.5";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -95,10 +95,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             try
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
-                if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not TargetSchemaVersion)
+                if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
+                    and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -210,13 +211,26 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         transaction,
                         """
                     CREATE TABLE IF NOT EXISTS tombstones (
-                      id TEXT PRIMARY KEY,
+                      id TEXT NOT NULL,
                       tbl TEXT NOT NULL,
                       deleted_at TEXT NOT NULL,
-                      by_device TEXT NOT NULL DEFAULT ''
+                      by_device TEXT NOT NULL DEFAULT '',
+                      PRIMARY KEY (tbl, id)
                     )
                     """,
                         cancellationToken);
+                }
+
+                // CR-021：旧库（主键仅 id）就地重建为 (tbl, id)。
+                // 门禁走 PRAGMA 自省而非 schema_version——Python 旧版每次启动会把
+                // meta.schema_version 踩回 1.1（site-console/app/db.py:198），
+                // 用版本号做门会导致反复重建。
+                var tombstonesPrimaryKeyRebuilt = false;
+                if (!tombstonesTableCreated
+                    && !await TombstonePrimaryKeyIsCompositeAsync(connection, transaction, cancellationToken))
+                {
+                    await RebuildTombstonesWithCompositeKeyAsync(connection, transaction, cancellationToken);
+                    tombstonesPrimaryKeyRebuilt = true;
                 }
 
                 var progressNodeColumns = await GetProgressNodeColumnsAsync(connection, transaction, cancellationToken);
@@ -274,7 +288,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(nextStepsAdded)
                     + Convert.ToInt32(reminderFiredTableCreated)
                     + Convert.ToInt32(tombstonesTableCreated)
-                    + Convert.ToInt32(progressNodesLockedAdded);
+                    + Convert.ToInt32(progressNodesLockedAdded)
+                    + Convert.ToInt32(tombstonesPrimaryKeyRebuilt);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -285,7 +300,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     nextStepsAdded,
                     reminderFiredTableCreated,
                     tombstonesTableCreated,
-                    progressNodesLockedAdded);
+                    progressNodesLockedAdded,
+                    tombstonesPrimaryKeyRebuilt);
             }
             catch
             {
@@ -363,6 +379,135 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$name)";
         command.Parameters.AddWithValue("$name", tableName);
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) == 1;
+    }
+
+    /// <summary>CR-021：tombstones 主键是否已是 (tbl, id) 复合主键。</summary>
+    /// <remarks>PRAGMA table_info 的第 6 列（索引 5）是 pk：非主键列为 0，主键列为 1 起的序号。</remarks>
+    private static async Task<bool> TombstonePrimaryKeyIsCompositeAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(tombstones)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var idInKey = false;
+        var tableInKey = false;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var name = reader.GetString(1);
+            var primaryKeyOrdinal = reader.GetInt32(5);
+            if (string.Equals(name, "id", StringComparison.Ordinal))
+            {
+                idInKey = primaryKeyOrdinal > 0;
+            }
+            else if (string.Equals(name, "tbl", StringComparison.Ordinal))
+            {
+                tableInKey = primaryKeyOrdinal > 0;
+            }
+        }
+
+        return idInKey && tableInKey;
+    }
+
+    /// <summary>
+    /// CR-021：把 tombstones 主键从 id 重建为 (tbl, id)。
+    /// 必须在调用方的同一事务内执行；任何一步抛出都由调用方 Rollback 整体回滚。
+    /// </summary>
+    private static async Task RebuildTombstonesWithCompositeKeyAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        // 步骤 1：旧表允许 id 为 NULL（SQLite 对 "id TEXT PRIMARY KEY" 不隐含 NOT NULL），
+        // 新表 id TEXT NOT NULL 会让复制撞约束。先给明确诊断，禁止猜造或丢弃（设计\15 §5.2）。
+        var unusableRows = await ScalarLongAsync(
+            connection,
+            transaction,
+            """
+            SELECT COUNT(*) FROM tombstones
+            WHERE id IS NULL OR TRIM(id)='' OR tbl IS NULL OR TRIM(tbl)=''
+            """,
+            cancellationToken);
+        if (unusableRows != 0)
+        {
+            throw new InvalidOperationException(
+                $"tombstones 迁移中止：存在 {unusableRows} 行 id 或 tbl 为空，无法进入 (tbl, id) 复合主键。"
+                + "请人工核查这些行后再迁移；迁移器不允许猜造或丢弃记录。");
+        }
+
+        var beforeCount = await ScalarLongAsync(
+            connection, transaction, "SELECT COUNT(*) FROM tombstones", cancellationToken);
+
+        // 步骤 2：建新表并整表复制。
+        // 旧主键保证 id 全局唯一 ⇒ (tbl, id) 必然唯一 ⇒ 复制不可能因去重丢行。
+        // 故意不写 DROP TABLE IF EXISTS：中间表只存在于本事务内，任何失败都会回滚，
+        // 不可能残留；若它竟然已存在，那是异常状态，就该在这里响亮地失败。
+        await ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            """
+            CREATE TABLE tombstones_cr021 (
+              id TEXT NOT NULL,
+              tbl TEXT NOT NULL,
+              deleted_at TEXT NOT NULL,
+              by_device TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY (tbl, id)
+            )
+            """,
+            cancellationToken);
+        await ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            """
+            INSERT INTO tombstones_cr021(id, tbl, deleted_at, by_device)
+            SELECT id, tbl, deleted_at, by_device FROM tombstones
+            """,
+            cancellationToken);
+
+        // 步骤 3：核对计数，不等即抛（调用方回滚整个事务）。
+        var copiedCount = await ScalarLongAsync(
+            connection, transaction, "SELECT COUNT(*) FROM tombstones_cr021", cancellationToken);
+        if (copiedCount != beforeCount)
+        {
+            throw new InvalidOperationException(
+                $"tombstones 迁移中止：复制前 {beforeCount} 行、复制后 {copiedCount} 行，计数不一致。");
+        }
+
+        // 步骤 4：替换旧表。
+        await ExecuteNonQueryAsync(connection, transaction, "DROP TABLE tombstones", cancellationToken);
+        await ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            "ALTER TABLE tombstones_cr021 RENAME TO tombstones",
+            cancellationToken);
+
+        // 步骤 5：自证。主键必须真的变了，行数必须一行不差。
+        if (!await TombstonePrimaryKeyIsCompositeAsync(connection, transaction, cancellationToken))
+        {
+            throw new InvalidOperationException("tombstones 迁移中止：重建后主键仍不是 (tbl, id)。");
+        }
+
+        var finalCount = await ScalarLongAsync(
+            connection, transaction, "SELECT COUNT(*) FROM tombstones", cancellationToken);
+        if (finalCount != beforeCount)
+        {
+            throw new InvalidOperationException(
+                $"tombstones 迁移中止：重建后 {finalCount} 行，与迁移前 {beforeCount} 行不一致。");
+        }
+    }
+
+    private static async Task<long> ScalarLongAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     private static async Task ExecuteNonQueryAsync(

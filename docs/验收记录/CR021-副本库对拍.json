@@ -1,0 +1,68 @@
+{
+  "cr": "CR-021",
+  "description": "墓碑 (tbl,id) 复合主键迁移——副本库迁移实证对拍",
+  "probe_source": "主仓 work/CR011/CR011-副本库对拍.db（复制，未移动源文件）",
+  "probe_copy": "work/CR021/migrate-probe.db",
+  "production_database_touched": false,
+  "before": {
+    "schema_version": "1.4",
+    "tombstones_primary_key": ["id"],
+    "tombstones_pk_ordinals": [0, 0, 0, 1],
+    "tombstones_rows": 1,
+    "tombstone_row": {
+      "id": "m4-progress-home",
+      "tbl": "progress_nodes",
+      "deleted_at": "2026-08-10T12:47:04.412+08:00",
+      "by_device": "pc"
+    },
+    "counts": { "items": 39, "progress_nodes": 161, "edit_log": 18, "meta": 89, "tombstones": 1 },
+    "integrity_check": "ok"
+  },
+  "first_migration": {
+    "schema_version": "1.5",
+    "applied_change_count": 1,
+    "tombstones_table_created": false,
+    "tombstones_primary_key_rebuilt": true
+  },
+  "after_first": {
+    "tombstones_primary_key": ["tbl", "id"],
+    "tombstones_pk_ordinals": [0, 0, 1, 2],
+    "integrity_check": "ok"
+  },
+  "second_migration": {
+    "schema_version": "1.5",
+    "applied_change_count": 0,
+    "tombstones_table_created": false,
+    "tombstones_primary_key_rebuilt": false
+  },
+  "after_second": {
+    "schema_version": "1.5",
+    "tombstones_primary_key": ["tbl", "id"],
+    "tombstones_pk_ordinals": [0, 0, 1, 2],
+    "tombstones_rows": 1,
+    "tombstone_row": {
+      "id": "m4-progress-home",
+      "tbl": "progress_nodes",
+      "deleted_at": "2026-08-10T12:47:04.412+08:00",
+      "by_device": "pc"
+    },
+    "counts": { "items": 39, "progress_nodes": 161, "edit_log": 18, "meta": 89, "tombstones": 1 },
+    "integrity_check": "ok"
+  },
+  "count_chain": {
+    "items": { "before": 39, "after": 39, "unchanged": true },
+    "progress_nodes": { "before": 161, "after": 161, "unchanged": true },
+    "edit_log": { "before": 18, "after": 18, "unchanged": true },
+    "meta": { "before": 89, "after": 89, "unchanged": true },
+    "tombstones": { "before": 1, "after": 1, "unchanged": true },
+    "note": "除 meta.schema_version（1.4 → 1.5）外，五表计数逐字一致"
+  },
+  "assertions": {
+    "first_run_rebuilt": true,
+    "second_run_idempotent": true,
+    "composite_key_after_migration": true,
+    "five_table_counts_unchanged": true,
+    "tombstone_row_unchanged": true,
+    "integrity_ok": true
+  }
+}

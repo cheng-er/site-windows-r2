@@ -124,6 +124,27 @@ internal sealed class TemporaryV11Database : IAsyncDisposable
         return (long)(await command.ExecuteScalarAsync() ?? 0L);
     }
 
+    /// <summary>CR-021：按主键序返回某表的主键列名。</summary>
+    public async Task<IReadOnlyList<string>> GetPrimaryKeyColumnsAsync(string table)
+    {
+        await using var connection = new SqliteConnection($"Data Source={Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({table})";
+        await using var reader = await command.ExecuteReaderAsync();
+        var keyColumns = new List<(string Name, int Ordinal)>();
+        while (await reader.ReadAsync())
+        {
+            var ordinal = reader.GetInt32(5);
+            if (ordinal > 0)
+            {
+                keyColumns.Add((reader.GetString(1), ordinal));
+            }
+        }
+
+        return keyColumns.OrderBy(column => column.Ordinal).Select(column => column.Name).ToList();
+    }
+
     public async Task<string> GetMetaAsync(string key)
     {
         await using var connection = new SqliteConnection($"Data Source={Path};Mode=ReadOnly;Pooling=False");
