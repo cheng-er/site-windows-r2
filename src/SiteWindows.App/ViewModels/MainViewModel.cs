@@ -605,6 +605,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await Issues.LoadAsync(cancellationToken, includeAiReview: false);
             await Progress.LoadAsync(cancellationToken);
 
+            await ReconcileBackupsOnceAsync(cancellationToken);
             await EnsureDailyOperationsAsync(cancellationToken);
             if (!_isStopping)
             {
@@ -1160,6 +1161,29 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TimeText.ToIso(TimeText.SiteNow()),
             reminderKind == ReminderKind.Due ? "今天到期" : "该开始准备",
             FirstLine(card.Text)));
+    }
+
+    private async Task ReconcileBackupsOnceAsync(CancellationToken cancellationToken)
+    {
+        if (_isStopping || _maintenance is null) return;
+        try
+        {
+            var result = await _maintenance.ReconcileBackupsAsync(cancellationToken);
+            if (result.Backfilled > 0 || result.Cleaned > 0)
+            {
+                DiagnosticLog.Default.Write(
+                    "backup-reconcile",
+                    $"补记完成：backfilled={result.Backfilled} cleaned={result.Cleaned}");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isStopping)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Default.Write("backup-reconcile", $"补记异常：{ex.Message}");
+        }
     }
 
     /// <summary>

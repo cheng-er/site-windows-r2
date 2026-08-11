@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -330,6 +331,144 @@ public sealed class ReminderAndMaintenanceTests
         Assert.IsNull(status.LastBackupAt);
         Assert.AreEqual(0, status.ExistingCount);
         Assert.AreEqual(0L, await SeedRowCountAsync(database.Path), "只读路径不得写入种子。");
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_LeavesNoManifestAndAuditCarriesRunId()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var backup = await OpenMaintenance(database).BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(backup.Path)!;
+
+        Assert.IsFalse(
+            Directory.EnumerateFiles(chainDirectory).Any(p =>
+                Path.GetFileName(p).EndsWith(".manifest.json", StringComparison.Ordinal)),
+            "备份成功后不得留下 manifest。");
+        var audit = (await database.GetEditLogsAsync()).Single(log =>
+            log.Source == "win" && log.Table == "meta" && log.Operation == "backup");
+        StringAssert.Contains(audit.NewValue, "\"run\":", "审计必须带 backup_run_id。");
+        Assert.AreEqual("success", audit.Result);
+    }
+
+    [TestMethod]
+    public async Task ReconcileBackupsAsync_BackfillsAnOrphanBackup()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var maintenance = OpenMaintenance(database);
+        var first = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(first.Path)!;
+
+        // 模拟「文件已落地、审计未提交」的崩溃：手工种一份 manifest + 对应备份文件。
+        var orphanRunId = Guid.NewGuid().ToString("N");
+        const string orphanFile = "win-console-2000-01-02.db";
+        await File.WriteAllTextAsync(Path.Combine(chainDirectory, orphanFile), "orphan snapshot");
+        await SeedManifestAsync(chainDirectory, orphanRunId, orphanFile);
+
+        var result = await maintenance.ReconcileBackupsAsync();
+
+        Assert.AreEqual(1, result.Backfilled);
+        Assert.AreEqual(0, result.Cleaned);
+        Assert.IsFalse(
+            Directory.EnumerateFiles(chainDirectory).Any(p =>
+                Path.GetFileName(p).EndsWith(".manifest.json", StringComparison.Ordinal)),
+            "补记后 manifest 应被清除。");
+        var reconciled = (await database.GetEditLogsAsync())
+            .Where(log => log.Operation == "backup" && log.Result == "reconciled")
+            .ToArray();
+        Assert.AreEqual(1, reconciled.Length, "应恰好补记一条 reconciled 审计。");
+        StringAssert.Contains(reconciled[0].NewValue, orphanRunId);
+        StringAssert.Contains(reconciled[0].NewValue, "\"reconciled\":true");
+    }
+
+    [TestMethod]
+    public async Task ReconcileBackupsAsync_IsIdempotent()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var maintenance = OpenMaintenance(database);
+        var first = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(first.Path)!;
+        var orphanRunId = Guid.NewGuid().ToString("N");
+        const string orphanFile = "win-console-2000-01-02.db";
+        await File.WriteAllTextAsync(Path.Combine(chainDirectory, orphanFile), "orphan snapshot");
+        await SeedManifestAsync(chainDirectory, orphanRunId, orphanFile);
+
+        var firstPass = await maintenance.ReconcileBackupsAsync();
+        var secondPass = await maintenance.ReconcileBackupsAsync();
+
+        Assert.AreEqual(1, firstPass.Backfilled);
+        Assert.AreEqual(0, secondPass.Backfilled);
+        Assert.AreEqual(0, secondPass.Cleaned);
+    }
+
+    [TestMethod]
+    public async Task ReconcileBackupsAsync_DropsManifestWithoutAFile()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var maintenance = OpenMaintenance(database);
+        var first = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(first.Path)!;
+        var before = (await database.GetEditLogsAsync()).Count(log => log.Operation == "backup");
+
+        // 崩溃在「manifest 已写、File.Move 未发生」之间：只有 manifest，没有对应文件。
+        await SeedManifestAsync(chainDirectory, Guid.NewGuid().ToString("N"), "win-console-2000-01-05.db");
+
+        var result = await maintenance.ReconcileBackupsAsync();
+
+        Assert.AreEqual(0, result.Backfilled);
+        Assert.AreEqual(1, result.Cleaned);
+        Assert.AreEqual(before, (await database.GetEditLogsAsync()).Count(log => log.Operation == "backup"),
+            "无对应文件不得补记。");
+        Assert.IsFalse(
+            Directory.EnumerateFiles(chainDirectory).Any(p =>
+                Path.GetFileName(p).EndsWith(".manifest.json", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task ReconcileBackupsAsync_DropsManifestForAlreadyAuditedRun()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var maintenance = OpenMaintenance(database);
+        var backup = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(backup.Path)!;
+        var audit = (await database.GetEditLogsAsync()).Single(log => log.Operation == "backup");
+        var run = JsonDocument.Parse(audit.NewValue).RootElement.GetProperty("run").GetString()!;
+
+        // 崩溃在「审计已提交、manifest 未删」之间：重新种回该 run 的 manifest（文件仍在）。
+        await SeedManifestAsync(chainDirectory, run, Path.GetFileName(backup.Path));
+        var before = (await database.GetEditLogsAsync()).Count(log => log.Operation == "backup");
+
+        var result = await maintenance.ReconcileBackupsAsync();
+
+        Assert.AreEqual(0, result.Backfilled);
+        Assert.AreEqual(1, result.Cleaned);
+        Assert.AreEqual(before, (await database.GetEditLogsAsync()).Count(log => log.Operation == "backup"),
+            "不得重复插入审计。");
+    }
+
+    [TestMethod]
+    public async Task ReconcileBackupsAsync_WithoutAnySeedIsNoOp()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+
+        var result = await OpenMaintenance(database).ReconcileBackupsAsync();
+
+        Assert.AreEqual(0, result.Backfilled);
+        Assert.AreEqual(0, result.Cleaned);
+        Assert.AreEqual(0L, await SeedRowCountAsync(database.Path), "对账不得创建种子。");
+    }
+
+    private static async Task SeedManifestAsync(string chainDirectory, string backupRunId, string fileName)
+    {
+        var manifest = new SiteWindows.Core.Internal.BackupManifest(
+            backupRunId,
+            Path.GetFileName(chainDirectory),
+            fileName,
+            "0",
+            0,
+            "2000-01-02T00:00:00.000+08:00");
+        await File.WriteAllTextAsync(
+            Path.Combine(chainDirectory, $".{backupRunId}.manifest.json"),
+            JsonSerializer.Serialize(manifest));
     }
 
     private static async Task<long> SeedRowCountAsync(string path)

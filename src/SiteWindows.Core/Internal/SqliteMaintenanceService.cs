@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
@@ -91,6 +92,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
     public async Task<BackupResult> BackupAsync(CancellationToken cancellationToken = default)
     {
         var backupAt = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
+        var backupRunId = Guid.NewGuid().ToString("N");
 
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
@@ -108,6 +110,19 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
             try
             {
                 await CreateVerifiedSnapshotAsync(source, temporary, cancellationToken);
+
+                // CR-024B：先算快照摘要，把 manifest 原子写到 File.Move 之前——「预写意图」。
+                // 任何落地的备份文件必有 manifest 在先，启动补记才能只认 manifest、幂等。
+                var (sha256, size) = await ComputeSnapshotDigestAsync(temporary, cancellationToken);
+                var manifestPath = await WriteManifestAsync(
+                    chainDirectory,
+                    backupRunId,
+                    Path.GetFileName(target),
+                    sha256,
+                    size,
+                    backupAt,
+                    cancellationToken);
+
                 File.Move(temporary, target, overwrite: true);
 
                 var prunedCount = PruneOldBackups(chainDirectory);
@@ -123,7 +138,8 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
                         Path.GetFileName(chainDirectory),
                         backupCount,
                         prunedCount,
-                        cancellationToken);
+                        cancellationToken,
+                        backupRunId);
                     transaction.Commit();
                 }
                 catch
@@ -131,6 +147,10 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
                     transaction.Rollback();
                     throw;
                 }
+
+                // 审计已提交：删掉「待审计」标记。尽力而为——删不掉也无害，
+                // 下次启动补记会看到 run 已入账、直接清理（幂等）。
+                DeleteManifest(manifestPath);
 
                 return new BackupResult(target, backupAt, backupCount, prunedCount);
             }
@@ -173,6 +193,174 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         return new BackupStatus(lastBackupAt, backups.Count);
     }
 
+    public async Task<BackupReconciliationResult> ReconcileBackupsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
+        try
+        {
+            await using var connection = await _connections.OpenForWriteAsync(cancellationToken);
+
+            // 无种子 = 从未备份过，没有链目录可对账。只读探针，绝不创建种子。
+            await using (var probe = connection.CreateCommand())
+            {
+                probe.CommandText = "SELECT v FROM meta WHERE k=$key";
+                probe.Parameters.AddWithValue("$key", ChainSeedKey);
+                var seed = Convert.ToString(await probe.ExecuteScalarAsync(cancellationToken));
+                if (string.IsNullOrWhiteSpace(seed))
+                {
+                    return new BackupReconciliationResult(0, 0);
+                }
+            }
+
+            var chainDirectory = await ResolveChainDirectoryAsync(connection, null, cancellationToken);
+            if (!Directory.Exists(chainDirectory))
+            {
+                return new BackupReconciliationResult(0, 0);
+            }
+
+            var manifests = Directory.EnumerateFiles(chainDirectory, "*", SearchOption.TopDirectoryOnly)
+                .Where(path =>
+                {
+                    var name = Path.GetFileName(path);
+                    return name.StartsWith('.') && name.EndsWith(".manifest.json", StringComparison.Ordinal);
+                })
+                .ToArray();
+            if (manifests.Length == 0)
+            {
+                return new BackupReconciliationResult(0, 0);
+            }
+
+            var audited = await ReadAuditedRunIdsAsync(connection, cancellationToken);
+            var backfilled = 0;
+            var cleaned = 0;
+            foreach (var manifestPath in manifests)
+            {
+                var manifest = TryReadManifest(manifestPath);
+                if (manifest is null)
+                {
+                    DeleteManifest(manifestPath);
+                    cleaned++;
+                    continue;
+                }
+
+                var fileExists = File.Exists(Path.Combine(chainDirectory, manifest.Path));
+                if (audited.Contains(manifest.BackupRunId) || !fileExists)
+                {
+                    // 已入账（提交与删 manifest 之间崩溃），或文件从未落地（写 manifest 与 Move 之间崩溃）。
+                    DeleteManifest(manifestPath);
+                    cleaned++;
+                    continue;
+                }
+
+                // 孤儿：文件已落地、审计缺失 → 补记一条 reconciled 审计行。
+                var backupCount = GetBackupFiles(chainDirectory).Count;
+                using (var transaction = connection.BeginTransaction(deferred: false))
+                {
+                    try
+                    {
+                        await InsertBackupAuditAsync(
+                            connection,
+                            transaction,
+                            ParseTimestamp(manifest.BackupAt),
+                            Path.Combine(chainDirectory, manifest.Path),
+                            manifest.Chain,
+                            backupCount,
+                            0,
+                            cancellationToken,
+                            manifest.BackupRunId,
+                            reconciled: true);
+                        transaction.Commit();
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+
+                audited.Add(manifest.BackupRunId);
+                DeleteManifest(manifestPath);
+                backfilled++;
+            }
+
+            return new BackupReconciliationResult(backfilled, cleaned);
+        }
+        finally
+        {
+            SqliteWriteGate.Instance.Release();
+        }
+    }
+
+    private static async Task<HashSet<string>> ReadAuditedRunIdsAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT new_value FROM edit_log WHERE source='win' AND tbl='meta' " +
+            "AND item_id='daily_backup' AND op='backup'";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (await reader.IsDBNullAsync(0, cancellationToken))
+            {
+                continue;
+            }
+
+            var json = reader.GetString(0);
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                if (document.RootElement.TryGetProperty("run", out var run)
+                    && run.ValueKind == JsonValueKind.String)
+                {
+                    var value = run.GetString();
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        ids.Add(value);
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // 旧行不含 run，忽略。
+            }
+        }
+
+        return ids;
+    }
+
+    private static BackupManifest? TryReadManifest(string manifestPath)
+    {
+        try
+        {
+            var json = File.ReadAllText(manifestPath);
+            var manifest = JsonSerializer.Deserialize<BackupManifest>(json);
+            if (manifest is null
+                || string.IsNullOrWhiteSpace(manifest.BackupRunId)
+                || string.IsNullOrWhiteSpace(manifest.Path))
+            {
+                return null;
+            }
+
+            return manifest;
+        }
+        catch (Exception exception)
+            when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static DateTimeOffset ParseTimestamp(string value) =>
+        DateTimeOffset.TryParse(
+            value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
+
     private static async Task CreateVerifiedSnapshotAsync(
         SqliteConnection source,
         string temporary,
@@ -196,6 +384,53 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException($"SQLite backup integrity check failed: {result ?? "(no result)"}.");
+        }
+    }
+
+    private static async Task<(string Sha256, long Size)> ComputeSnapshotDigestAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken);
+        return (Convert.ToHexString(hash).ToLowerInvariant(), stream.Length);
+    }
+
+    private static async Task<string> WriteManifestAsync(
+        string chainDirectory,
+        string backupRunId,
+        string fileName,
+        string sha256,
+        long size,
+        DateTimeOffset backupAt,
+        CancellationToken cancellationToken)
+    {
+        var manifestPath = Path.Combine(chainDirectory, $".{backupRunId}.manifest.json");
+        var temporary = manifestPath + ".tmp";
+        var manifest = new BackupManifest(
+            backupRunId,
+            Path.GetFileName(chainDirectory),
+            fileName,
+            sha256,
+            size,
+            FormatTimestamp(backupAt));
+        await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(manifest), cancellationToken);
+        File.Move(temporary, manifestPath, overwrite: true);
+        return manifestPath;
+    }
+
+    private static void DeleteManifest(string manifestPath)
+    {
+        try
+        {
+            if (File.Exists(manifestPath))
+            {
+                File.Delete(manifestPath);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // 删不掉无害：下次启动补记会因 run 已入账而清理。
         }
     }
 
@@ -238,18 +473,22 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         string chainId,
         int backupCount,
         int prunedCount,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string backupRunId,
+        bool reconciled = false)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', 'meta', 'daily_backup', 'snapshot', 'backup', '', $newValue, 'success')
+            VALUES($at, 'win', 'meta', 'daily_backup', 'snapshot', 'backup', '', $newValue, $result)
             """;
         command.Parameters.AddWithValue("$at", FormatTimestamp(backupAt));
+        var reconciledField = reconciled ? ",\"reconciled\":true" : "";
         command.Parameters.AddWithValue(
             "$newValue",
-            $"{{\"chain\":\"{chainId}\",\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}}}");
+            $"{{\"run\":\"{backupRunId}\",\"chain\":\"{chainId}\",\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}{reconciledField}}}");
+        command.Parameters.AddWithValue("$result", reconciled ? "reconciled" : "success");
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -265,3 +504,15 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         "yyyy-MM-ddTHH:mm:ss.fffzzz",
         CultureInfo.InvariantCulture);
 }
+
+/// <summary>
+/// CR-024B：备份的「待审计」标记。写在 File.Move 之前（预写意图），审计提交后删除。
+/// Sha256/Size 本 CR 不读——留给 CR-025 恢复时校验（设计\15 §7.2），勿删。
+/// </summary>
+internal sealed record BackupManifest(
+    string BackupRunId,
+    string Chain,
+    string Path,
+    string Sha256,
+    long Size,
+    string BackupAt);

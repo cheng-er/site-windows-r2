@@ -114,6 +114,8 @@ public interface IMaintenanceService
     Task<BackupResult> BackupAsync(CancellationToken cancellationToken = default);
 
     Task<BackupStatus> LastBackupAsync(CancellationToken cancellationToken = default);
+
+    Task<BackupReconciliationResult> ReconcileBackupsAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>

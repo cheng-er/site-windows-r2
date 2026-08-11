@@ -354,3 +354,8 @@ public sealed record BackupResult(
 public sealed record BackupStatus(
     DateTimeOffset? LastBackupAt,
     int ExistingCount);
+
+/// <summary>Outcome of a startup backup-audit reconciliation pass (CR-024B, D9).</summary>
+public sealed record BackupReconciliationResult(
+    int Backfilled,
+    int Cleaned);
