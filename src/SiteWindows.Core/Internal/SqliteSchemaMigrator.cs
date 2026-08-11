@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.5";
+    private const string TargetSchemaVersion = "1.6";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -96,10 +96,10 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
                 if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not TargetSchemaVersion)
+                    and not "1.5" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -265,6 +265,170 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     progressNodesLockedAdded = true;
                 }
 
+                // ── CR-031：schema 1.6 —— shadow 复制三表 + 时间线稳定事件标识 ──
+                var replicationOpsTableCreated = !await TableExistsAsync(
+                    connection, transaction, "replication_ops", cancellationToken);
+                if (replicationOpsTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE replication_ops (
+                          relay_seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+                          op_id              TEXT    NOT NULL UNIQUE,
+                          origin_device_id   TEXT    NOT NULL,
+                          origin_seq         INTEGER NOT NULL CHECK (origin_seq > 0),
+                          batch_id           TEXT    NOT NULL,
+                          tbl                TEXT    NOT NULL,
+                          item_id            TEXT    NOT NULL,
+                          field              TEXT    NOT NULL,
+                          kind               TEXT    NOT NULL CHECK (
+                                               kind IN ('set','delete','append','replace_generation')
+                                             ),
+                          value_json         TEXT    NOT NULL,
+                          logical_version    INTEGER NOT NULL CHECK (logical_version > 0),
+                          base_op_id         TEXT    NOT NULL DEFAULT '',
+                          created_at         TEXT    NOT NULL,
+                          UNIQUE (origin_device_id, origin_seq)
+                        );
+
+                        CREATE INDEX idx_replication_ops_origin
+                          ON replication_ops(origin_device_id, origin_seq);
+
+                        CREATE INDEX idx_replication_ops_field
+                          ON replication_ops(tbl, item_id, field, logical_version, origin_device_id, op_id);
+
+                        CREATE INDEX idx_replication_ops_batch
+                          ON replication_ops(batch_id, origin_seq);
+                        """,
+                        cancellationToken);
+                }
+
+                var replicationFieldVersionsTableCreated = !await TableExistsAsync(
+                    connection, transaction, "replication_field_versions", cancellationToken);
+                if (replicationFieldVersionsTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE replication_field_versions (
+                          tbl                TEXT    NOT NULL,
+                          item_id            TEXT    NOT NULL,
+                          field              TEXT    NOT NULL,
+                          logical_version    INTEGER NOT NULL CHECK (logical_version > 0),
+                          origin_device_id   TEXT    NOT NULL,
+                          op_id              TEXT    NOT NULL,
+                          PRIMARY KEY (tbl, item_id, field)
+                        );
+
+                        CREATE UNIQUE INDEX idx_replication_field_versions_op
+                          ON replication_field_versions(op_id);
+                        """,
+                        cancellationToken);
+                }
+
+                var replicationPeerCursorsTableCreated = !await TableExistsAsync(
+                    connection, transaction, "replication_peer_cursors", cancellationToken);
+                if (replicationPeerCursorsTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE replication_peer_cursors (
+                          peer_id              TEXT    PRIMARY KEY,
+                          endpoint_generation  TEXT    NOT NULL,
+                          relay_cursor         INTEGER NOT NULL CHECK (relay_cursor >= 0),
+                          last_success_at      TEXT    NOT NULL DEFAULT '',
+                          protocol_version     TEXT    NOT NULL
+                        );
+                        """,
+                        cancellationToken);
+                }
+
+                // 时间线稳定事件标识：加列 → 回填 → 唯一索引与拒绝空 ID 的触发器。
+                var timelineColumns = await GetTimelineColumnsAsync(
+                    connection, transaction, cancellationToken);
+                var timelineEventIdAdded = false;
+                if (!timelineColumns.Contains("event_id"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE timeline ADD COLUMN event_id TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    timelineEventIdAdded = true;
+                }
+
+                var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
+                    connection, transaction, cancellationToken);
+
+                // 确定性回填/自愈：legacy:{device_id}:{timeline.id}。非空 ID 一律不改写。
+                // 重复非空 ID 会让下方唯一索引创建响亮失败并整体回滚——不做猜测性覆盖。
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    """
+                    UPDATE timeline
+                    SET event_id = 'legacy:' || $deviceId || ':' || CAST(id AS TEXT)
+                    WHERE event_id = ''
+                    """,
+                    cancellationToken,
+                    ("$deviceId", deviceId));
+
+                if (!await ObjectExistsAsync(connection, transaction, "index", "idx_timeline_event_id", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "CREATE UNIQUE INDEX idx_timeline_event_id ON timeline(event_id)",
+                        cancellationToken);
+                }
+
+                if (!await ObjectExistsAsync(connection, transaction, "trigger", "trg_timeline_event_id_insert", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TRIGGER trg_timeline_event_id_insert
+                        BEFORE INSERT ON timeline
+                        WHEN NEW.event_id = ''
+                        BEGIN
+                          SELECT RAISE(ABORT, 'timeline.event_id is required');
+                        END
+                        """,
+                        cancellationToken);
+                }
+
+                if (!await ObjectExistsAsync(connection, transaction, "trigger", "trg_timeline_event_id_update", cancellationToken))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TRIGGER trg_timeline_event_id_update
+                        BEFORE UPDATE OF event_id ON timeline
+                        WHEN NEW.event_id = ''
+                        BEGIN
+                          SELECT RAISE(ABORT, 'timeline.event_id is required');
+                        END
+                        """,
+                        cancellationToken);
+                }
+
+                // CR-031：固定本地激活态 meta。CR-035 之前只允许 shadow。
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    """
+                    INSERT INTO meta(k, v) VALUES('replication_v2_mode', 'shadow')
+                    ON CONFLICT(k) DO UPDATE SET v=excluded.v
+                    """,
+                    cancellationToken);
+
                 var schemaVersionUpdated = !string.Equals(
                     currentVersion,
                     TargetSchemaVersion,
@@ -289,7 +453,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(reminderFiredTableCreated)
                     + Convert.ToInt32(tombstonesTableCreated)
                     + Convert.ToInt32(progressNodesLockedAdded)
-                    + Convert.ToInt32(tombstonesPrimaryKeyRebuilt);
+                    + Convert.ToInt32(tombstonesPrimaryKeyRebuilt)
+                    + Convert.ToInt32(replicationOpsTableCreated)
+                    + Convert.ToInt32(replicationFieldVersionsTableCreated)
+                    + Convert.ToInt32(replicationPeerCursorsTableCreated)
+                    + Convert.ToInt32(timelineEventIdAdded);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -301,7 +469,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     reminderFiredTableCreated,
                     tombstonesTableCreated,
                     progressNodesLockedAdded,
-                    tombstonesPrimaryKeyRebuilt);
+                    tombstonesPrimaryKeyRebuilt,
+                    replicationOpsTableCreated,
+                    replicationFieldVersionsTableCreated,
+                    replicationPeerCursorsTableCreated,
+                    timelineEventIdAdded);
             }
             catch
             {
@@ -366,6 +538,39 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         }
 
         return columns;
+    }
+
+    private static async Task<HashSet<string>> GetTimelineColumnsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(timeline)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var columns = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        return columns;
+    }
+
+    private static async Task<bool> ObjectExistsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string type,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type=$type AND name=$name)";
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$name", name);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) == 1;
     }
 
     private static async Task<bool> TableExistsAsync(

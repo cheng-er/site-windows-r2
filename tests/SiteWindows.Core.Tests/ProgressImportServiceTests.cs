@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
@@ -50,7 +50,7 @@ public sealed class ProgressImportServiceTests
     public async Task ImportYearlyPlanAsync_WritesOnlyRemovedTombstonesAndClearsIncomingHistory()
     {
         await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-primary')");
+        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-primary') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
         await database.ExecuteAsync(
             """
             INSERT INTO tombstones(id, tbl, deleted_at, by_device) VALUES

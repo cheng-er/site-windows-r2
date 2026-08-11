@@ -97,7 +97,7 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, item_id, at, by_end, action, content
+            SELECT id, item_id, at, by_end, action, content, event_id
             FROM timeline
             ORDER BY at ASC, id ASC
             """;
@@ -113,6 +113,7 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
                 ByEnd = GetString(reader, 3),
                 Action = GetString(reader, 4),
                 Content = GetString(reader, 5),
+                EventId = GetString(reader, 6),
             });
         }
 

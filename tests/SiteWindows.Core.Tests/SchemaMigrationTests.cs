@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Tests.Support;
 
@@ -52,7 +52,7 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
         var columns = await database.GetColumnsAsync("items");
 
-        Assert.AreEqual(8, first.AppliedChangeCount);
+        Assert.AreEqual(12, first.AppliedChangeCount);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.AreEqual(1, columns.Count(column => column == "sj_last_status"));
     }
@@ -104,7 +104,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -113,7 +113,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
-        Assert.AreEqual(8, result.AppliedChangeCount);
+        Assert.AreEqual(12, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -130,7 +130,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -138,7 +138,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(5, result.AppliedChangeCount);
+        Assert.AreEqual(9, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -157,12 +157,12 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.5", first.SchemaVersion);
+        Assert.AreEqual("1.6", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
-        Assert.AreEqual(4, first.AppliedChangeCount);
-        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(8, first.AppliedChangeCount);
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
         Assert.IsFalse(second.TombstonesTableCreated);
@@ -179,8 +179,8 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(8, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(12, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
@@ -298,7 +298,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
-        Assert.AreEqual(8, result.AppliedChangeCount);
+        Assert.AreEqual(12, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -398,7 +398,7 @@ public sealed class SchemaMigrationTests
 
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
         Assert.IsTrue(second.SchemaVersionUpdated);
-        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },

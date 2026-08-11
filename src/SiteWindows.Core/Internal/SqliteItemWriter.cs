@@ -23,6 +23,19 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
     };
 
+    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（不含派生/本地字段）。</summary>
+    private static readonly string[] ReplicatedItemFields =
+    {
+        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
+        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
+        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
+        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
+        "pending_decision", "origin_ref",
+    };
+
+    private static readonly HashSet<string> ReplicatedItemFieldSet =
+        new(ReplicatedItemFields, StringComparer.Ordinal);
+
     private static readonly HashSet<string> ItemTypes = new(StringComparer.Ordinal)
     {
         "issue", "task", "note",
@@ -84,27 +97,31 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         ArgumentNullException.ThrowIfNull(draft);
 
         return ExecuteWriteAsync(
-            (connection, transaction, token) =>
-                CreateInTransactionAsync(connection, transaction, draft, token),
+            (connection, transaction, collector, token) =>
+                CreateInTransactionAsync(connection, transaction, collector, draft, token),
             cancellationToken);
     }
 
     internal async Task<SiteItem> CreateInTransactionAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         ItemDraft draft,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(collector);
         ArgumentNullException.ThrowIfNull(draft);
 
         var at = Now();
         var values = CreateValues(draft, at);
         await InsertItemAsync(connection, transaction, values, cancellationToken);
+        RecordItemCreate(collector, values, at);
         await InsertTimelineAsync(
             connection,
             transaction,
+            collector,
             GetString(values, "id"),
             at,
             "create",
@@ -179,7 +196,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             throw new ArgumentException("PATCH 至少需要一个字段。", nameof(patch));
         }
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadItemAsync(connection, transaction, itemId, token);
             EnsureMutable(existing);
@@ -299,6 +316,23 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             fieldsToPersist.Add("sync_rev");
             await UpdateItemAsync(connection, transaction, itemId, values, fieldsToPersist, token);
 
+            // CR-031：只记录实际变化的冻结复制字段；派生戳与 v1 兼容字段不产操作。
+            foreach (var field in fieldsToPersist)
+            {
+                if (!ReplicatedItemFieldSet.Contains(field))
+                {
+                    continue;
+                }
+
+                collector.AddRegister(
+                    "items",
+                    itemId,
+                    field,
+                    "set",
+                    ReplicationSurface.ValueElement("items", field, values[field]),
+                    at);
+            }
+
             foreach (var change in changes)
             {
                 await InsertEditLogAsync(
@@ -322,7 +356,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
                 }
 
                 var (action, content) = DescribeTimelineChange(change, pendingDecisionCleared);
-                await InsertTimelineAsync(connection, transaction, itemId, at, action, content, token);
+                await InsertTimelineAsync(connection, transaction, collector, itemId, at, action, content, token);
             }
 
             if (dueChanged && IsClosureItem(values))
@@ -389,7 +423,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             throw new ArgumentOutOfRangeException(nameof(stepIndex));
         }
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadItemAsync(connection, transaction, itemId, token);
             EnsureMutable(existing);
@@ -445,7 +479,14 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             var content = done
                 ? $"下一步完成：{changedStep.Text}（{completed}/{steps.Count}）"
                 : $"取消勾选：{changedStep.Text}";
-            await InsertTimelineAsync(connection, transaction, itemId, at, "note", content, token);
+            collector.AddRegister(
+                "items",
+                itemId,
+                "next_steps",
+                "set",
+                ReplicationSurface.ValueElement("items", "next_steps", GetString(values, "next_steps")),
+                at);
+            await InsertTimelineAsync(connection, transaction, collector, itemId, at, "note", content, token);
             return await ReadItemAsync(connection, transaction, itemId, token);
         }, cancellationToken);
     }
@@ -479,7 +520,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             throw new ArgumentException("闭环必须写结果");
         }
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadItemAsync(connection, transaction, itemId, token);
             EnsureMutable(existing);
@@ -519,6 +560,24 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             }
 
             await UpdateItemAsync(connection, transaction, itemId, values, fields, token);
+
+            // CR-031：闭环整组字段同批落 shadow（pending_decision 若被自动清除也一并记录）。
+            foreach (var field in fields)
+            {
+                if (!ReplicatedItemFieldSet.Contains(field))
+                {
+                    continue;
+                }
+
+                collector.AddRegister(
+                    "items",
+                    itemId,
+                    field,
+                    "set",
+                    ReplicationSurface.ValueElement("items", field, values[field]),
+                    at);
+            }
+
             await InsertEditLogAsync(
                 connection,
                 transaction,
@@ -559,6 +618,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             await InsertTimelineAsync(
                 connection,
                 transaction,
+                collector,
                 itemId,
                 at,
                 "status",
@@ -592,20 +652,22 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         ValidateTimelineAppend(itemId, request);
 
         return ExecuteWriteAsync(
-            (connection, transaction, token) =>
-                AppendTimelineInTransactionAsync(connection, transaction, itemId, request, token),
+            (connection, transaction, collector, token) =>
+                AppendTimelineInTransactionAsync(connection, transaction, collector, itemId, request, token),
             cancellationToken);
     }
 
     internal async Task<TimelineEntry> AppendTimelineInTransactionAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         string itemId,
         TimelineAppendRequest request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(collector);
         ValidateTimelineAppend(itemId, request);
 
         var existing = await ReadItemAsync(connection, transaction, itemId, cancellationToken);
@@ -624,6 +686,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         var entry = await InsertTimelineAsync(
             connection,
             transaction,
+            collector,
             itemId,
             at,
             request.Action,
@@ -666,7 +729,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         ArgumentException.ThrowIfNullOrWhiteSpace(noteId);
         ArgumentNullException.ThrowIfNull(draft);
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var source = await ReadItemAsync(connection, transaction, noteId, token);
             if (!string.Equals(source.ItemType, "note", StringComparison.Ordinal))
@@ -697,9 +760,11 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             taskValues["promoted_from"] = source.Id;
 
             await InsertItemAsync(connection, transaction, taskValues, token);
+            RecordItemCreate(collector, taskValues, at);
             await InsertTimelineAsync(
                 connection,
                 transaction,
+                collector,
                 GetString(taskValues, "id"),
                 at,
                 "create",
@@ -729,9 +794,25 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
                 sourceValues,
                 new[] { "promoted_to", "archived", "updated_at", "sync_rev" },
                 token);
+            // CR-031：源随手记的归档与指向同批记录（updated_at/sync_rev 是派生字段，不产操作）。
+            collector.AddRegister(
+                "items",
+                noteId,
+                "promoted_to",
+                "set",
+                ReplicationSurface.ValueElement("items", "promoted_to", GetString(sourceValues, "promoted_to")),
+                at);
+            collector.AddRegister(
+                "items",
+                noteId,
+                "archived",
+                "set",
+                ReplicationSurface.ValueElement("items", "archived", sourceValues["archived"]),
+                at);
             await InsertTimelineAsync(
                 connection,
                 transaction,
+                collector,
                 noteId,
                 at,
                 "promote",
@@ -797,7 +878,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     }
 
     private async Task<T> ExecuteWriteAsync<T>(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
@@ -807,7 +888,9 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                var result = await operation(connection, transaction, cancellationToken);
+                var collector = new ReplicationCollector();
+                var result = await operation(connection, transaction, collector, cancellationToken);
+                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
                 return result;
             }
@@ -1201,25 +1284,55 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         }
     }
 
+    /// <summary>CR-031：完整创建批——$entity/set + 全部冻结复制字段。</summary>
+    private static void RecordItemCreate(
+        ReplicationCollector collector,
+        IReadOnlyDictionary<string, object> values,
+        string at)
+    {
+        var itemId = GetString(values, "id");
+        collector.AddRegister(
+            "items",
+            itemId,
+            "$entity",
+            "set",
+            JsonSerializer.SerializeToElement(new { state = "active" }),
+            at);
+        foreach (var field in ReplicatedItemFields)
+        {
+            collector.AddRegister(
+                "items",
+                itemId,
+                field,
+                "set",
+                ReplicationSurface.ValueElement("items", field, values[field]),
+                at);
+        }
+    }
+
     private static async Task<TimelineEntry> InsertTimelineAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         string itemId,
         string at,
         string action,
         string content,
         CancellationToken cancellationToken)
     {
+        // CR-031：先预分配 append 的 op_id，同一个值写进 timeline.event_id。
+        var eventId = collector.AddTimelineAppend(itemId, at, "pc", action, content, at);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO timeline(item_id, at, by_end, action, content)
-            VALUES($itemId, $at, 'pc', $action, $content)
+            INSERT INTO timeline(item_id, at, by_end, action, content, event_id)
+            VALUES($itemId, $at, 'pc', $action, $content, $eventId)
             """;
         command.Parameters.AddWithValue("$itemId", itemId);
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$action", action);
         command.Parameters.AddWithValue("$content", content);
+        command.Parameters.AddWithValue("$eventId", eventId);
         await command.ExecuteNonQueryAsync(cancellationToken);
         await using var idCommand = connection.CreateCommand();
         idCommand.Transaction = transaction;
@@ -1235,6 +1348,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             ByEnd = "pc",
             Action = action,
             Content = content,
+            EventId = eventId,
         };
     }
 

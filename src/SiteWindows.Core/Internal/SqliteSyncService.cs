@@ -39,6 +39,16 @@ internal sealed class SqliteSyncService(
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
     };
 
+    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（不含派生/本地字段）。</summary>
+    private static readonly HashSet<string> ReplicatedItemFieldSet = new(StringComparer.Ordinal)
+    {
+        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
+        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
+        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
+        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
+        "pending_decision", "origin_ref",
+    };
+
     private static readonly HashSet<string> IssueCategories = new(StringComparer.Ordinal)
     {
         "安全", "质量", "进度", "协调",
@@ -441,13 +451,13 @@ internal sealed class SqliteSyncService(
         CancellationToken cancellationToken,
         bool isPhoneUplink)
     {
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var at = Now();
             var existing = await ReadItemByReferenceAsync(connection, transaction, incoming.ItemId, token);
             if (existing is null)
             {
-                await InsertSourceItemAsync(connection, transaction, incoming, source, at, token);
+                await InsertSourceItemAsync(connection, transaction, collector, incoming, source, at, token);
                 if (isPhoneUplink && incoming.ItemType != "note" && incoming.Status is { } reported)
                 {
                     await RecordPhoneLastStatusAsync(connection, transaction, incoming.ItemId, reported, token);
@@ -463,6 +473,7 @@ internal sealed class SqliteSyncService(
             return await ApplySourceUpdateAsync(
                 connection,
                 transaction,
+                collector,
                 existing,
                 incoming,
                 source,
@@ -474,7 +485,7 @@ internal sealed class SqliteSyncService(
 
     private async Task<ApplyOutcome> ApplyClosureAsync(UplinkClose close, CancellationToken cancellationToken)
     {
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadItemByReferenceAsync(connection, transaction, close.ItemId, token);
             if (existing is null || existing.Archived != 0 || existing.ItemType == "note")
@@ -504,7 +515,23 @@ internal sealed class SqliteSyncService(
 
             fields.AddRange(["updated_at", "sync_rev"]);
             await UpdateItemAsync(connection, transaction, existing.Id, values, fields, token);
-            await InsertTimelineAsync(connection, transaction, existing.Id, at, "status", $"采集端闭环：{close.Result}", token);
+            foreach (var field in fields)
+            {
+                if (!ReplicatedItemFieldSet.Contains(field))
+                {
+                    continue;
+                }
+
+                collector.AddRegister(
+                    "items",
+                    existing.Id,
+                    field,
+                    "set",
+                    ReplicationSurface.ValueElement("items", field, values[field]),
+                    at);
+            }
+
+            await InsertTimelineAsync(connection, transaction, collector, existing.Id, at, "status", $"采集端闭环：{close.Result}", token);
             await InsertEditLogAsync(connection, transaction, at, "win-sync", "items", existing.Id, "status", "update", existing.Status, "已闭环", token);
             await InsertEditLogAsync(connection, transaction, at, "win-sync", "items", existing.Id, "result", "update", existing.Result, close.Result, token);
             await InsertEditLogAsync(connection, transaction, at, "win-sync", "items", existing.Id, "closed_at", "update", existing.ClosedAt, close.ClosedAt, token);
@@ -521,6 +548,7 @@ internal sealed class SqliteSyncService(
     private async Task InsertSourceItemAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         UplinkItem incoming,
         string source,
         string at,
@@ -577,7 +605,26 @@ internal sealed class SqliteSyncService(
         };
 
         await InsertItemAsync(connection, transaction, values, cancellationToken);
-        await InsertTimelineAsync(connection, transaction, incoming.ItemId, incoming.CreatedAt, "create", incoming.Text, cancellationToken);
+        // CR-031：手机/日报创建 = 完整创建批（$entity/set + 冻结字段），timeline 一并记录。
+        collector.AddRegister(
+            "items",
+            incoming.ItemId,
+            "$entity",
+            "set",
+            JsonSerializer.SerializeToElement(new { state = "active" }),
+            at);
+        foreach (var field in ReplicatedItemFieldSet)
+        {
+            collector.AddRegister(
+                "items",
+                incoming.ItemId,
+                field,
+                "set",
+                ReplicationSurface.ValueElement("items", field, values[field]),
+                at);
+        }
+
+        await InsertTimelineAsync(connection, transaction, collector, incoming.ItemId, incoming.CreatedAt, "create", incoming.Text, cancellationToken);
         await InsertEditLogAsync(
             connection,
             transaction,
@@ -596,6 +643,7 @@ internal sealed class SqliteSyncService(
             await InsertTimelineAsync(
                 connection,
                 transaction,
+                collector,
                 incoming.ItemId,
                 at,
                 "due",
@@ -608,6 +656,7 @@ internal sealed class SqliteSyncService(
             await InsertTimelineAsync(
                 connection,
                 transaction,
+                collector,
                 incoming.ItemId,
                 at,
                 "due",
@@ -650,6 +699,7 @@ internal sealed class SqliteSyncService(
     private async Task<ApplyOutcome> ApplySourceUpdateAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         SiteItem existing,
         UplinkItem incoming,
         string source,
@@ -802,9 +852,26 @@ internal sealed class SqliteSyncService(
         values["sync_rev"] = existing.SyncRev + 1;
         updateFields.UnionWith(["updated_at", "sync_rev"]);
         await UpdateItemAsync(connection, transaction, existing.Id, values, updateFields, cancellationToken);
+        // CR-031：只记录实际变化的冻结复制字段（due_at/remind_at 等）；派生戳不产操作。
+        foreach (var field in updateFields)
+        {
+            if (!ReplicatedItemFieldSet.Contains(field))
+            {
+                continue;
+            }
+
+            collector.AddRegister(
+                "items",
+                existing.Id,
+                field,
+                "set",
+                ReplicationSurface.ValueElement("items", field, values[field]),
+                at);
+        }
+
         foreach (var entry in timeline)
         {
-            await InsertTimelineAsync(connection, transaction, existing.Id, at, entry.Action, entry.Content, cancellationToken);
+            await InsertTimelineAsync(connection, transaction, collector, existing.Id, at, entry.Action, entry.Content, cancellationToken);
         }
 
         foreach (var change in fieldChanges)
@@ -880,7 +947,7 @@ internal sealed class SqliteSyncService(
         IReadOnlySet<string> closedIds,
         CancellationToken cancellationToken)
     {
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var acknowledged = 0;
             await using var command = connection.CreateCommand();
@@ -1116,7 +1183,7 @@ internal sealed class SqliteSyncService(
     {
         var cutoff = ParseMoment(now)?.AddDays(-30)
             ?? throw new InvalidOperationException("当前时间无效。");
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             await using var select = connection.CreateCommand();
             select.Transaction = transaction;
@@ -1187,10 +1254,10 @@ internal sealed class SqliteSyncService(
         string hash,
         CancellationToken cancellationToken)
     {
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var at = Now();
-            await UpsertDailyLogAsync(connection, transaction, document, at, token);
+            await UpsertDailyLogAsync(connection, transaction, collector, document, at, token);
             await SetMetaAsync(
                 connection,
                 transaction,
@@ -1208,10 +1275,10 @@ internal sealed class SqliteSyncService(
         IngestAccumulator accumulator,
         CancellationToken cancellationToken)
     {
-        var outcome = await ExecuteWriteAsync(async (connection, transaction, token) =>
+        var outcome = await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var at = Now();
-            await UpsertDailyLogAsync(connection, transaction, document, at, token);
+            await UpsertDailyLogAsync(connection, transaction, collector, document, at, token);
             return new ApplyOutcome();
         }, cancellationToken);
 
@@ -1265,7 +1332,7 @@ internal sealed class SqliteSyncService(
     {
         var item = entry.Item
             ?? throw new ArgumentException("日报事项格式无效。", nameof(entry));
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var at = Now();
             var previousHash = await ReadMetaAsync(connection, transaction, $"ingest:hash:{entry.StableKey}", token);
@@ -1292,14 +1359,14 @@ internal sealed class SqliteSyncService(
             ApplyOutcome outcome;
             if (existing is null)
             {
-                await InsertSourceItemAsync(connection, transaction, item, "win-ingest", at, token);
+                await InsertSourceItemAsync(connection, transaction, collector, item, "win-ingest", at, token);
                 outcome = new ApplyOutcome(1, 0, 1, item.Status == "已闭环" ? 1 : 0, 0);
                 existing = await ReadItemByReferenceAsync(connection, transaction, item.ItemId, token)
                     ?? throw new InvalidOperationException("日报事项创建后无法读取。");
             }
             else if (entry.Kind == "tracking")
             {
-                outcome = await AppendDailyTrackingAsync(connection, transaction, existing, entry, item, at, token);
+                outcome = await AppendDailyTrackingAsync(connection, transaction, collector, existing, entry, item, at, token);
             }
             else if (entry.Kind == "closure")
             {
@@ -1314,6 +1381,7 @@ internal sealed class SqliteSyncService(
                 outcome = await ApplySourceUpdateAsync(
                     connection,
                     transaction,
+                    collector,
                     existing,
                     closureItem,
                     "win-ingest",
@@ -1326,6 +1394,7 @@ internal sealed class SqliteSyncService(
                 outcome = await ApplySourceUpdateAsync(
                     connection,
                     transaction,
+                    collector,
                     existing,
                     item,
                     "win-ingest",
@@ -1343,6 +1412,7 @@ internal sealed class SqliteSyncService(
     private static async Task<ApplyOutcome> AppendDailyTrackingAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         SiteItem existing,
         DailySourceEntry entry,
         UplinkItem item,
@@ -1364,7 +1434,7 @@ internal sealed class SqliteSyncService(
         values["updated_at"] = at;
         values["sync_rev"] = existing.SyncRev + 1;
         await UpdateItemAsync(connection, transaction, existing.Id, values, ["updated_at", "sync_rev"], cancellationToken);
-        await InsertTimelineAsync(connection, transaction, existing.Id, item.CreatedAt, "note", content, cancellationToken);
+        await InsertTimelineAsync(connection, transaction, collector, existing.Id, item.CreatedAt, "note", content, cancellationToken);
         await InsertEditLogAsync(
             connection,
             transaction,
@@ -1449,6 +1519,7 @@ internal sealed class SqliteSyncService(
     private async Task UpsertDailyLogAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         DailyDocument document,
         string at,
         CancellationToken cancellationToken)
@@ -1491,6 +1562,49 @@ internal sealed class SqliteSyncService(
         command.Parameters.AddWithValue("$mtime", document.SourceModifiedTime);
         command.Parameters.AddWithValue("$at", at);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        // CR-031：日报行只记录实际变化的冻结字段（front/sections 是 JSON 文本列，解析后落盘）。
+        if (!existed
+            || !string.Equals(oldFront, document.FrontJson, StringComparison.Ordinal))
+        {
+            collector.AddRegister(
+                "daily_logs",
+                document.Date,
+                "front",
+                "set",
+                ReplicationSurface.ValueElement("daily_logs", "front", document.FrontJson),
+                at);
+        }
+
+        if (!existed
+            || !string.Equals(oldSections, document.SectionsJson, StringComparison.Ordinal))
+        {
+            collector.AddRegister(
+                "daily_logs",
+                document.Date,
+                "sections",
+                "set",
+                ReplicationSurface.ValueElement("daily_logs", "sections", document.SectionsJson),
+                at);
+        }
+
+        if (!existed || !oldModifiedTime.Equals(document.SourceModifiedTime))
+        {
+            collector.AddRegister(
+                "daily_logs",
+                document.Date,
+                "src_mtime",
+                "set",
+                ReplicationSurface.ValueElement("daily_logs", "src_mtime", document.SourceModifiedTime),
+                at);
+        }
+
+        collector.AddRegister(
+            "daily_logs",
+            document.Date,
+            "imported_at",
+            "set",
+            ReplicationSurface.ValueElement("daily_logs", "imported_at", at),
+            at);
         await InsertEditLogAsync(
             connection,
             transaction,
@@ -1511,7 +1625,7 @@ internal sealed class SqliteSyncService(
         bool extractItems,
         CancellationToken cancellationToken)
     {
-        await ExecuteWriteAsync(async (connection, transaction, token) =>
+        await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             await SetMetaAsync(
                 connection,
@@ -2050,7 +2164,7 @@ internal sealed class SqliteSyncService(
     }
 
     private async Task<T> ExecuteWriteAsync<T>(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
@@ -2060,7 +2174,9 @@ internal sealed class SqliteSyncService(
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                var result = await operation(connection, transaction, cancellationToken);
+                var collector = new ReplicationCollector();
+                var result = await operation(connection, transaction, collector, cancellationToken);
+                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
                 return result;
             }
@@ -2156,22 +2272,26 @@ internal sealed class SqliteSyncService(
     private static async Task InsertTimelineAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ReplicationCollector collector,
         string itemId,
         string at,
         string action,
         string content,
         CancellationToken cancellationToken)
     {
+        // CR-031：先预分配 append 的 op_id，同一个值写进 timeline.event_id。
+        var eventId = collector.AddTimelineAppend(itemId, at, "sj", action, content, at);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO timeline(item_id, at, by_end, action, content)
-            VALUES($itemId, $at, 'sj', $action, $content)
+            INSERT INTO timeline(item_id, at, by_end, action, content, event_id)
+            VALUES($itemId, $at, 'sj', $action, $content, $eventId)
             """;
         command.Parameters.AddWithValue("$itemId", itemId);
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$action", action);
         command.Parameters.AddWithValue("$content", content);
+        command.Parameters.AddWithValue("$eventId", eventId);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -2222,7 +2342,7 @@ internal sealed class SqliteSyncService(
             accumulator.FailedItems++;
         }
 
-        await ExecuteWriteAsync(async (connection, transaction, token) =>
+        await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             await InsertEditLogAsync(
                 connection,

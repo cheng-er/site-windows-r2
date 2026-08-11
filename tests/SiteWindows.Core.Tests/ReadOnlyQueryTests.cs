@@ -140,10 +140,10 @@ public sealed class ReadOnlyQueryTests
             """);
         await database.ExecuteAsync(
             """
-            INSERT INTO timeline(id, item_id, at, by_end, action, content)
+            INSERT INTO timeline(id, item_id, at, by_end, action, content, event_id)
             VALUES
-              (10, 'pc-task-a', '2026-08-08T08:00:00+08:00', 'pc', 'create', '任务创建'),
-              (11, 'pc-task-a', '2026-08-08T08:30:00+08:00', 'pc', 'note', '已通知相关人员')
+              (10, 'pc-task-a', '2026-08-08T08:00:00+08:00', 'pc', 'create', '任务创建', 'legacy:pc-fixture:10'),
+              (11, 'pc-task-a', '2026-08-08T08:30:00+08:00', 'pc', 'note', '已通知相关人员', 'legacy:pc-fixture:11')
             """);
         await database.ExecuteAsync(
             """

@@ -17,12 +17,21 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         "gantt", "source",
     };
 
+    /// <summary>CR-031：设计 31 §5.3 的 progress_nodes 冻结复制面（不含 updated_at 与 locked*）。</summary>
+    private static readonly HashSet<string> ReplicatedNodeFields = new(StringComparer.Ordinal)
+    {
+        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
+        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
+        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
+        "gantt", "source",
+    };
+
     public Task<ProgressNode> UpdateNodeAsync(string id, ProgressNodePatch patch, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(patch);
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadNodeAsync(connection, transaction, id, token);
             if (existing is null)
@@ -46,6 +55,23 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             fields.Add("updated_at");
 
             await UpdateNodeAsync(connection, transaction, id, values, fields, token);
+
+            // CR-031：只记录实际变化的冻结复制字段；updated_at 与 locked* 不产操作。
+            foreach (var field in fields)
+            {
+                if (!ReplicatedNodeFields.Contains(field))
+                {
+                    continue;
+                }
+
+                collector.AddRegister(
+                    "progress_nodes",
+                    id,
+                    field,
+                    "set",
+                    ReplicationSurface.ValueElement("progress_nodes", field, values[field]),
+                    at);
+            }
 
             foreach (var change in changes)
             {
@@ -71,7 +97,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var id = string.IsNullOrWhiteSpace(draft.Id) ? NewId() : draft.Id;
             var at = Now();
@@ -102,6 +128,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             };
 
             await InsertNodeAsync(connection, transaction, values, token);
+            RecordNodeCreate(collector, values, at);
 
             await InsertEditLogAsync(
                 connection,
@@ -124,7 +151,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadNodeAsync(connection, transaction, id, token);
             if (existing is null)
@@ -135,6 +162,13 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             var at = Now();
             var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
                 connection, transaction, token);
+            collector.AddRegister(
+                "progress_nodes",
+                id,
+                "$entity",
+                "delete",
+                JsonSerializer.SerializeToElement((object?)null),
+                at);
             await using var deleteCommand = connection.CreateCommand();
             deleteCommand.Transaction = transaction;
             deleteCommand.CommandText = "DELETE FROM progress_nodes WHERE id=$id";
@@ -416,7 +450,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     }
 
     private async Task<T> ExecuteWriteAsync<T>(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
@@ -426,7 +460,9 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                var result = await operation(connection, transaction, cancellationToken);
+                var collector = new ReplicationCollector();
+                var result = await operation(connection, transaction, collector, cancellationToken);
+                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
                 return result;
             }
@@ -443,14 +479,40 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     }
 
     private async Task ExecuteWriteAsync(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task> operation,
         CancellationToken cancellationToken)
     {
-        await ExecuteWriteAsync<object?>(async (c, t, ct) =>
+        await ExecuteWriteAsync<object?>(async (c, t, collector, ct) =>
         {
-            await operation(c, t, ct);
+            await operation(c, t, collector, ct);
             return null;
         }, cancellationToken);
+    }
+
+    /// <summary>CR-031：完整创建批——$entity/set + 冻结复制字段（不含 updated_at / locked*）。</summary>
+    private static void RecordNodeCreate(
+        ReplicationCollector collector,
+        IReadOnlyDictionary<string, object> values,
+        string at)
+    {
+        var id = Convert.ToString(values["id"], CultureInfo.InvariantCulture) ?? "";
+        collector.AddRegister(
+            "progress_nodes",
+            id,
+            "$entity",
+            "set",
+            JsonSerializer.SerializeToElement(new { state = "active" }),
+            at);
+        foreach (var field in ReplicatedNodeFields)
+        {
+            collector.AddRegister(
+                "progress_nodes",
+                id,
+                field,
+                "set",
+                ReplicationSurface.ValueElement("progress_nodes", field, values[field]),
+                at);
+        }
     }
 
     private sealed record FieldChange(string Field, string OldValue, string NewValue);

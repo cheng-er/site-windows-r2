@@ -72,18 +72,33 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             firstIndexById.Add(id, index);
         }
 
-        return await ExecuteWriteAsync(async (connection, transaction, token) =>
+        return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var oldIds = await ReadNodeIdsAsync(connection, transaction, token);
             var newIds = incomingIds.ToHashSet(StringComparer.Ordinal);
             var removedIds = oldIds.Where(id => !newIds.Contains(id)).ToArray();
             var cleared = oldIds.Count;
+
+            // CR-031：先记语义差（移除 → $entity/delete），再执行 SQL 清空重插。
+            // SQL 的 clear/reinsert 不是业务 delete/create，不逐条记操作。
+            var at = Now();
+            foreach (var removedId in removedIds)
+            {
+                collector.AddRegister(
+                    "progress_nodes",
+                    removedId,
+                    "$entity",
+                    "delete",
+                    JsonSerializer.SerializeToElement((object?)null),
+                    at);
+            }
+
             await ClearNodesAsync(connection, transaction, token);
 
-            var at = Now();
             for (var index = 0; index < incomingNodes.Length; index++)
             {
                 await InsertFromJsonAsync(connection, transaction, incomingNodes[index], at, token);
+                RecordNodeFromJson(collector, incomingNodes[index], at);
                 await DeleteProgressTombstoneAsync(connection, transaction, incomingIds[index], token);
             }
 
@@ -278,7 +293,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
 
     private async Task<T> ExecuteWriteAsync<T>(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
@@ -288,7 +303,9 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                var result = await operation(connection, transaction, cancellationToken);
+                var collector = new ReplicationCollector();
+                var result = await operation(connection, transaction, collector, cancellationToken);
+                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
                 return result;
             }
@@ -303,4 +320,55 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             SqliteWriteGate.Instance.Release();
         }
     }
+
+    /// <summary>CR-031：年度导入的最终语义——$entity/set + 全部冻结字段（不发 replace_generation）。</summary>
+    private static void RecordNodeFromJson(ReplicationCollector collector, JsonElement element, string at)
+    {
+        var id = ReadString(element, "id");
+        collector.AddRegister(
+            "progress_nodes",
+            id,
+            "$entity",
+            "set",
+            JsonSerializer.SerializeToElement(new { state = "active" }),
+            at);
+        foreach (var field in ReplicatedImportFields)
+        {
+            collector.AddRegister(
+                "progress_nodes",
+                id,
+                field,
+                "set",
+                ReadNodeValue(element, field),
+                at);
+        }
+    }
+
+    private static JsonElement ReadNodeValue(JsonElement element, string field)
+    {
+        if (element.TryGetProperty(field, out var value))
+        {
+            if (value.ValueKind == JsonValueKind.Number)
+            {
+                return value.Clone();
+            }
+
+            if (value.ValueKind == JsonValueKind.String)
+            {
+                return ReplicationSurface.ValueElement("progress_nodes", field, value.GetString() ?? "");
+            }
+        }
+
+        // 缺省与业务插入路径一致（gantt/source 的默认是 "{}"）。
+        var fallback = field is "gantt" or "source" ? "{}" : "";
+        return ReplicationSurface.ValueElement("progress_nodes", field, fallback);
+    }
+
+    private static readonly string[] ReplicatedImportFields =
+    {
+        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
+        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
+        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
+        "gantt", "source",
+    };
 }

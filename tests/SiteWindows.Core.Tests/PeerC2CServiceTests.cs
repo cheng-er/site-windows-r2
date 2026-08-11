@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Internal;
 using SiteWindows.Core.Tests.Support;
@@ -30,7 +30,7 @@ public sealed class PeerC2CServiceTests
         await using var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         var factory = new SiteWindowsCoreFactory();
         await factory.CreateMigrator(database.Path).MigrateAsync();
-        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local')");
+        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
         await database.ExecuteAsync(
             """
             INSERT INTO items(id, item_type, text, created_at, updated_at, status, sync_rev)
@@ -73,7 +73,7 @@ public sealed class PeerC2CServiceTests
     {
         await using var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
-        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local')");
+        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
         var remote = new FakeRemoteStore();
         remote.SetText("/工地记录/端点/pc-peer.json", """
             {"schema_version":"1.0","device_id":"pc-peer","generated_at":"2026-08-09T10:00:00+08:00",

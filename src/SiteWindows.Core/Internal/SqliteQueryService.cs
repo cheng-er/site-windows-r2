@@ -65,7 +65,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, item_id, at, by_end, action, content
+            SELECT id, item_id, at, by_end, action, content, event_id
             FROM timeline
             WHERE item_id=$itemId
             ORDER BY replace(substr(at, 1, 19), 'T', ' ') ASC, id ASC
@@ -250,6 +250,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         ByEnd = GetString(reader, 3),
         Action = GetString(reader, 4),
         Content = GetString(reader, 5),
+        EventId = GetString(reader, 6),
     };
 
     private static ProgressNode ReadProgressNode(SqliteDataReader reader) => new()

@@ -50,6 +50,8 @@ public sealed record TimelineEntry
     [JsonPropertyName("by_end")] public string ByEnd { get; init; } = "";
     [JsonPropertyName("action")] public string Action { get; init; } = "";
     [JsonPropertyName("content")] public string Content { get; init; } = "";
+    /// <summary>CR-031：稳定事件标识（append op_id 或 legacy:{device_id}:{id}）。不进入 v1 序列化。</summary>
+    [JsonIgnore] public string EventId { get; init; } = "";
 }
 
 public sealed record ProgressNode
@@ -326,7 +328,11 @@ public sealed record MigrationResult(
     bool ReminderFiredTableCreated,
     bool TombstonesTableCreated,
     bool ProgressNodesLockedAdded,
-    bool TombstonesPrimaryKeyRebuilt);
+    bool TombstonesPrimaryKeyRebuilt,
+    bool ReplicationOpsTableCreated,
+    bool ReplicationFieldVersionsTableCreated,
+    bool ReplicationPeerCursorsTableCreated,
+    bool TimelineEventIdAdded);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

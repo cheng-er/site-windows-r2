@@ -127,8 +127,8 @@ public sealed class PeerMergeServiceTests
             INSERT INTO items(id, item_type, text, created_at, updated_at, status, sync_rev)
             VALUES('victim', 'task', '待删除', '2026-08-09T08:00:00+08:00',
                    '2026-08-09T10:00:00+08:00', '未处理', 1);
-            INSERT INTO timeline(item_id, at, by_end, action, content)
-            VALUES('victim', '2026-08-09T08:00:00+08:00', 'pc', 'create', '待删除');
+            INSERT INTO timeline(item_id, at, by_end, action, content, event_id)
+            VALUES('victim', '2026-08-09T08:00:00+08:00', 'pc', 'create', '待删除', 'legacy:pc-fixture:victim');
             """);
         var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
 
@@ -173,8 +173,8 @@ public sealed class PeerMergeServiceTests
             INSERT INTO items(id, item_type, text, created_at, updated_at, status, sync_rev)
             VALUES('shared', 'task', '正文', '2026-08-09T08:00:00+08:00',
                    '2026-08-09T10:00:00+08:00', '未处理', 1);
-            INSERT INTO timeline(id, item_id, at, by_end, action, content)
-            VALUES(1, 'shared', '2026-08-09T09:00:00+08:00', 'pc-a', 'note', '已有记录');
+            INSERT INTO timeline(id, item_id, at, by_end, action, content, event_id)
+            VALUES(1, 'shared', '2026-08-09T09:00:00+08:00', 'pc-a', 'note', '已有记录', 'legacy:pc-fixture:1');
             """);
         var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
         var entries = new[]

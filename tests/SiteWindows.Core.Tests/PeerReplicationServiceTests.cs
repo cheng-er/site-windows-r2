@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
@@ -47,7 +47,7 @@ public sealed class PeerReplicationServiceTests
     public async Task ExportEndpointStateAsync_IncludesDeviceIdentityAndProgressLockFields()
     {
         await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local')");
+        await database.ExecuteAsync("INSERT INTO meta(k, v) VALUES('device_id', 'pc-local') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
         await database.ExecuteAsync(
             """
             UPDATE progress_nodes
@@ -77,7 +77,7 @@ public sealed class PeerReplicationServiceTests
 
         var summary = await peer.ParsePeerStateAsync(exported);
 
-        Assert.AreEqual("", summary.DeviceId);
+        Assert.AreEqual(await database.GetMetaAsync("device_id"), summary.DeviceId);
         Assert.AreEqual("2026-08-09T10:00:00+08:00", summary.GeneratedAt);
         Assert.AreEqual(2, summary.ItemCount);
         Assert.AreEqual(1, summary.TimelineCount);
@@ -203,8 +203,8 @@ public sealed class PeerReplicationServiceTests
             """);
         await database.ExecuteAsync(
             """
-            INSERT INTO timeline(id, item_id, at, by_end, action, content)
-            VALUES(10, 'pc-task-a', '2026-08-08T08:00:00+08:00', 'pc', 'create', '任务创建')
+            INSERT INTO timeline(id, item_id, at, by_end, action, content, event_id)
+            VALUES(10, 'pc-task-a', '2026-08-08T08:00:00+08:00', 'pc', 'create', '任务创建', 'legacy:pc-fixture:10')
             """);
         await database.ExecuteAsync(
             """

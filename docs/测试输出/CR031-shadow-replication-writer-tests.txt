@@ -1,0 +1,129 @@
+﻿===== DEBUG BUILD =====
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Debug\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.80
+
+===== FOCUSED TESTS (SchemaMigration|ReplicationShadowWriter) =====
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    56, Skipped:     0, Total:    56, Duration: 3 s - SiteWindows.Core.Tests.dll (net10.0)
+
+===== FULL SOLUTION =====
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Debug\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+A total of 1 test files matched the specified pattern.
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    44, Skipped:     0, Total:    44, Duration: 4 s - SiteWindows.App.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   204, Skipped:     0, Total:   204, Duration: 16 s - SiteWindows.Core.Tests.dll (net10.0)
+
+===== RELEASE APP BUILD =====
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Release\net10.0\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Release\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.85
+
+===== FAULT-INJECTION x10 =====
+-- run 1 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 269 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 2 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 270 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 3 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 211 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 4 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 179 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 5 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 374 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 6 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 220 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 7 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 223 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 8 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 232 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 9 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 204 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+-- run 10 --
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 170 ms - SiteWindows.Core.Tests.dll (net10.0)
+

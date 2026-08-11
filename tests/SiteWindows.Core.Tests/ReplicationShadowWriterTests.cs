@@ -1,0 +1,1239 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Internal;
+using SiteWindows.Core.Models;
+using SiteWindows.Core.Tests.Support;
+
+namespace SiteWindows.Core.Tests;
+
+/// <summary>CR-031：schema 1.6 迁移、shadow journal 原语与全部领域写者集成（设计 33 §2）。</summary>
+[TestClass]
+public sealed class ReplicationShadowWriterTests
+{
+    // ─────────────────────────── 迁移（§2.1） ───────────────────────────
+
+    [TestMethod]
+    public async Task Migrate_To16_CreatesThreeReplicationTablesAndTimelineIdentity()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+
+        var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+        Assert.AreEqual("1.6", result.SchemaVersion);
+        Assert.IsTrue(result.ReplicationOpsTableCreated);
+        Assert.IsTrue(result.ReplicationFieldVersionsTableCreated);
+        Assert.IsTrue(result.ReplicationPeerCursorsTableCreated);
+        Assert.IsTrue(result.TimelineEventIdAdded);
+
+        await using var connection = await OpenReadOnlyAsync(database.Path);
+        foreach (var table in new[] { "replication_ops", "replication_field_versions", "replication_peer_cursors" })
+        {
+            Assert.AreEqual(
+                1L,
+                await ScalarLongAsync(connection, $"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='{table}'"));
+        }
+
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_replication_ops_origin'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_replication_ops_field'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_replication_ops_batch'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_replication_field_versions_op'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_timeline_event_id'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='trg_timeline_event_id_insert'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='trg_timeline_event_id_update'"));
+        Assert.AreEqual("shadow", await ScalarTextAsync(connection, "SELECT v FROM meta WHERE k='replication_v2_mode'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM meta WHERE k='replication_endpoint_generation' OR k='replication_baseline_id'"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_TablesMatchFrozenDdlExactly()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        await using var connection = await OpenReadOnlyAsync(database.Path);
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_ops') WHERE name='relay_seq' AND pk=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_ops') WHERE name='op_id' AND \"notnull\"=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_ops') WHERE name='origin_seq' AND \"notnull\"=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_ops') WHERE name='base_op_id' AND dflt_value IS NOT NULL"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_ops') WHERE name='kind' AND dflt_value IS NULL"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_index_list('replication_ops') WHERE name='sqlite_autoindex_replication_ops_1' AND origin='u'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_index_list('replication_ops') WHERE name='sqlite_autoindex_replication_ops_2' AND origin='u'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_field_versions') WHERE name='tbl' AND pk=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_field_versions') WHERE name='logical_version' AND \"notnull\"=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('replication_peer_cursors') WHERE name='relay_cursor' AND \"notnull\"=1"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('timeline') WHERE name='event_id' AND \"notnull\"=1"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_BackfillsLegacyEventIdsAndKeepsRows()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('legacy-1', 'task', '旧事项', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00');
+            INSERT INTO timeline(item_id, at, by_end, action, content) VALUES('legacy-1', '2026-08-08T08:00:00+08:00', 'pc', 'create', '旧时间线');
+            """);
+        var timelineCount = await database.GetCountAsync("timeline");
+        var ids = await ReadTimelineIdsAsync(database.Path);
+
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        var deviceId = await database.GetMetaAsync("device_id");
+        var eventIds = await ReadTimelineEventIdsAsync(database.Path);
+        Assert.AreEqual(ids.Count, eventIds.Count);
+        for (var index = 0; index < ids.Count; index++)
+        {
+            Assert.AreEqual($"legacy:{deviceId}:{ids[index]}", eventIds[index], "回填必须为 legacy:{device_id}:{id}。");
+        }
+
+        Assert.AreEqual(timelineCount, await database.GetCountAsync("timeline"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_ReusesDeviceIdWhenPresent()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO meta(k, v) VALUES('device_id', 'pc-fixed00') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('legacy-1', 'task', '旧事项', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00');" +
+            "INSERT INTO timeline(item_id, at, by_end, action, content) VALUES('legacy-1', '2026-08-08T08:00:00+08:00', 'pc', 'create', '旧时间线');");
+
+        var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        Assert.AreEqual("pc-fixed00", await database.GetMetaAsync("device_id"));
+        Assert.AreEqual("1.6", result.SchemaVersion);
+        var eventIds = await ReadTimelineEventIdsAsync(database.Path);
+        Assert.IsTrue(eventIds.All(id => id.StartsWith("legacy:pc-fixed00:", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_PreservesBusinessCounts()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var before = new Dictionary<string, long>
+        {
+            ["items"] = await database.GetCountAsync("items"),
+            ["edit_log"] = await database.GetCountAsync("edit_log"),
+            ["recurrences"] = await database.GetCountAsync("recurrences"),
+            ["progress_nodes"] = await database.GetCountAsync("progress_nodes"),
+            ["daily_logs"] = await database.GetCountAsync("daily_logs"),
+            ["meta"] = await database.GetCountAsync("meta"),
+            ["tombstones"] = await database.GetCountAsync("tombstones"),
+        };
+
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        foreach (var (table, count) in before)
+        {
+            Assert.AreEqual(count, await database.GetCountAsync(table), $"{table} 计数必须不变。");
+        }
+
+        await using var connection = await OpenReadOnlyAsync(database.Path);
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM replication_ops"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM replication_field_versions"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_IsIdempotentOnRerun()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var migrator = new SiteWindowsCoreFactory().CreateMigrator(database.Path);
+        await migrator.MigrateAsync();
+        var eventIdsAfterFirst = await ReadTimelineEventIdsAsync(database.Path);
+        var metaCount = await database.GetCountAsync("meta");
+
+        var second = await migrator.MigrateAsync();
+
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.IsFalse(second.ReplicationOpsTableCreated);
+        Assert.IsFalse(second.ReplicationFieldVersionsTableCreated);
+        Assert.IsFalse(second.ReplicationPeerCursorsTableCreated);
+        Assert.IsFalse(second.TimelineEventIdAdded);
+        Assert.IsFalse(second.SchemaVersionUpdated);
+        Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
+        CollectionAssert.AreEqual(eventIdsAfterFirst, await ReadTimelineEventIdsAsync(database.Path));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_ConcurrentCallsSerializeAndBothSucceed()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        var migrator = new SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
+
+        Assert.AreEqual(1, results.Count(result => result.ReplicationOpsTableCreated));
+        Assert.AreEqual(1, results.Count(result => result.SchemaVersionUpdated));
+        Assert.AreEqual("1.6", await database.GetMetaAsync("schema_version"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_FailureRollsBackEntireStep()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER fail_schema_version
+            BEFORE UPDATE OF v ON meta
+            WHEN NEW.k='schema_version'
+            BEGIN SELECT RAISE(ABORT, 'injected'); END
+            """);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(
+            () => new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync());
+
+        await using var connection = await OpenReadOnlyAsync(database.Path);
+        Assert.AreEqual("1.1", await ScalarTextAsync(connection, "SELECT v FROM meta WHERE k='schema_version'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name='replication_ops'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name='replication_field_versions'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name='replication_peer_cursors'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name='idx_timeline_event_id'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name='trg_timeline_event_id_insert'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM meta WHERE k='replication_v2_mode'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('timeline') WHERE name='event_id'"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_DuplicateNonEmptyEventIdStopsWithoutGuessing()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('legacy-1', 'task', '旧事项', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00');" +
+            "INSERT INTO timeline(item_id, at, by_end, action, content) VALUES('legacy-1', '2026-08-08T08:00:00+08:00', 'pc', 'create', '旧时间线一');" +
+            "INSERT INTO timeline(item_id, at, by_end, action, content) VALUES('legacy-1', '2026-08-08T09:00:00+08:00', 'pc', 'note', '旧时间线二');");
+        await database.ExecuteAsync("ALTER TABLE timeline ADD COLUMN event_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync("UPDATE timeline SET event_id='dup' WHERE id=(SELECT MIN(id) FROM timeline)");
+        await database.ExecuteAsync("UPDATE timeline SET event_id='dup' WHERE id=(SELECT MAX(id) FROM timeline)");
+        await database.ExecuteAsync("UPDATE meta SET v='1.5' WHERE k='schema_version'");
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(
+            () => new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync());
+
+        Assert.AreEqual("1.5", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE name='replication_ops'"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_To16_EmptyEventIdRowIsHealedByLegacyRule()
+    {
+        await using var database = await CreateLegacyDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('legacy-1', 'task', '旧事项', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00');" +
+            "INSERT INTO timeline(item_id, at, by_end, action, content) VALUES('legacy-1', '2026-08-08T08:00:00+08:00', 'pc', 'create', '旧时间线');");
+        await database.ExecuteAsync("ALTER TABLE timeline ADD COLUMN event_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync("UPDATE meta SET v='1.5' WHERE k='schema_version'");
+
+        var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+
+        Assert.AreEqual("1.6", result.SchemaVersion);
+        await using var connection = await OpenReadOnlyAsync(database.Path);
+        Assert.AreEqual(
+            0L,
+            await ScalarLongAsync(
+                connection,
+                "SELECT COUNT(*) FROM timeline WHERE event_id='' OR event_id NOT LIKE 'legacy:%'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(connection, "SELECT COUNT(*) FROM timeline"));
+    }
+
+    [TestMethod]
+    public async Task Migrate_RejectsUnsupportedFutureVersions()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync("UPDATE meta SET v='2.0' WHERE k='schema_version'");
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            () => new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync());
+    }
+
+    // ─────────────────────────── journal 原语（§2.2） ───────────────────────────
+
+    [TestMethod]
+    public async Task Journal_OneTransactionOneBatchAndOneLogicalVersion()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await using var connection = await OpenWriteAsync(database.Path);
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var collector = new ReplicationCollector();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+        collector.AddRegister("items", "a", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+        collector.AddRegister("recurrences", "r", "enabled", "set", JsonSerializer.SerializeToElement(1), at);
+        await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, default);
+        transaction.Commit();
+        connection.Close();
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(3, ops.Count);
+        Assert.AreEqual(1, ops.Select(op => op.BatchId).Distinct().Count());
+        Assert.AreEqual(1, ops.Select(op => op.LogicalVersion).Distinct().Count());
+        Assert.AreEqual(1L, ops[0].LogicalVersion);
+    }
+
+    [TestMethod]
+    public async Task Journal_OperationsAreOrderedOrdinallyAndSequencesAreContiguous()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        await using var connection = await OpenWriteAsync(database.Path);
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var collector = new ReplicationCollector();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        collector.AddRegister("items", "z", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+        collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+        collector.AddRegister("recurrences", "r", "enabled", "set", JsonSerializer.SerializeToElement(1), at);
+        await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, default);
+        transaction.Commit();
+        connection.Close();
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual("items", ops[0].Tbl);
+        Assert.AreEqual("a", ops[0].ItemId);
+        Assert.AreEqual("text", ops[0].Field);
+        Assert.AreEqual("items", ops[1].Tbl);
+        Assert.AreEqual("z", ops[1].ItemId);
+        Assert.AreEqual("recurrences", ops[2].Tbl);
+        for (var index = 0; index < ops.Count; index++)
+        {
+            Assert.AreEqual(deviceId, ops[index].OriginDeviceId);
+            Assert.AreEqual(index + 1L, ops[index].OriginSeq);
+            Assert.AreEqual(index + 1L, ops[index].RelaySeq);
+        }
+    }
+
+    [TestMethod]
+    public async Task Journal_ConsecutiveTransactionsIncreaseLogicalVersion()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at));
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("乙"), at));
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1L, ops[0].LogicalVersion);
+        Assert.AreEqual(2L, ops[1].LogicalVersion);
+        Assert.AreEqual(ops[0].OpId, ops[1].BaseOpId);
+    }
+
+    [TestMethod]
+    public async Task Journal_ObservesPreseededHigherImportedLogicalVersion()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        await database.ExecuteAsync(
+            """
+            INSERT INTO replication_ops(op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field, kind, value_json, logical_version, base_op_id, created_at)
+            VALUES('00000000000000000000000000000001', 'pc-remote', 1, '00000000000000000000000000000002', 'items', 'r', 'text', 'set', '"远程"', 100, '', '2026-08-11T10:00:00.000+08:00')
+            """);
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("本地"), "2026-08-11T10:01:00.000+08:00"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var local = ops.Single(op => op.OriginDeviceId == deviceId);
+        Assert.AreEqual(101L, local.LogicalVersion, "本地事务必须观察到已导入的更高版本。");
+    }
+
+    [TestMethod]
+    public async Task Journal_DoesNotReusePreseededLocalOriginSeq()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        await database.ExecuteAsync(
+            """
+            INSERT INTO replication_ops(op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field, kind, value_json, logical_version, base_op_id, created_at)
+            VALUES('00000000000000000000000000000003', $deviceId, 5, '00000000000000000000000000000004', 'items', 'r', 'text', 'set', '"旧"', 1, '', '2026-08-11T10:00:00.000+08:00')
+            """,
+            ("$deviceId", deviceId));
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("新"), "2026-08-11T10:01:00.000+08:00"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var local = ops.Single(op => op.Tbl == "items" && op.ItemId == "a");
+        Assert.AreEqual(6L, local.OriginSeq, "预置的 origin_seq=5 不得复用。");
+    }
+
+    [TestMethod]
+    public async Task Journal_OpIdsAreUniqueLowercaseHexAndDeviceIdMatches()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+            collector.AddRegister("items", "b", "text", "set", JsonSerializer.SerializeToElement("乙"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(2, ops.Select(op => op.OpId).Distinct().Count());
+        foreach (var op in ops)
+        {
+            Assert.IsTrue(Regex.IsMatch(op.OpId, "^[0-9a-f]{32}$"), op.OpId);
+            Assert.AreEqual(deviceId, op.OriginDeviceId);
+            Assert.AreEqual(32, op.BatchId.Length);
+        }
+    }
+
+    [TestMethod]
+    public async Task Journal_BaseOpIdPointsAtPriorEffectiveOperation()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at));
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("乙"), at));
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual("", ops[0].BaseOpId);
+        Assert.AreEqual(ops[0].OpId, ops[1].BaseOpId);
+    }
+
+    [TestMethod]
+    public async Task Journal_FieldVersionsPointAtEffectiveSetOpsOnly()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+            collector.AddTimelineAppend("a", at, "pc", "note", "事件", at);
+            collector.AddRegister("items", "a", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+        });
+
+        var versions = await ReadFieldVersionsAsync(database.Path);
+        Assert.AreEqual(2, versions.Count);
+        Assert.AreEqual(1, versions.Count(v => v.Field == "text"));
+        Assert.AreEqual(1, versions.Count(v => v.Field == "status"));
+        Assert.AreEqual(0, versions.Count(v => v.Field == "$event"), "timeline append 不得写 field_versions。");
+        var ops = await ReadOpsAsync(database.Path);
+        var append = ops.Single(op => op.Kind == "append");
+        Assert.IsFalse(versions.Any(v => v.OpId == append.OpId));
+        Assert.AreEqual(deviceId, versions[0].OriginDeviceId);
+    }
+
+    [TestMethod]
+    public async Task Journal_JsonArraysAndObjectsAreNotDoubleEncoded()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "tags", "set", JsonSerializer.SerializeToElement(new[] { "一", "二" }), at);
+            collector.AddRegister("progress_nodes", "n", "gantt", "set", JsonSerializer.SerializeToElement(new { x = 1 }), at);
+            collector.AddRegister("items", "a", "needs_report", "set", JsonSerializer.SerializeToElement(1), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        var tags = ops.Single(op => op.Field == "tags");
+        using var tagsDoc = JsonDocument.Parse(tags.ValueJson);
+        Assert.AreEqual(JsonValueKind.Array, tagsDoc.RootElement.ValueKind);
+        Assert.AreEqual(2, tagsDoc.RootElement.GetArrayLength());
+        var gantt = ops.Single(op => op.Field == "gantt");
+        using var ganttDoc = JsonDocument.Parse(gantt.ValueJson);
+        Assert.AreEqual(JsonValueKind.Object, ganttDoc.RootElement.ValueKind);
+        var needs = ops.Single(op => op.Field == "needs_report");
+        Assert.AreEqual("1", needs.ValueJson, "整数必须落 JSON number。");
+    }
+
+    [TestMethod]
+    public async Task Journal_EmptyCollectorCreatesNoBatchOrVersion()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var metaCount = await database.GetCountAsync("meta");
+
+        await FlushInOwnTransactionAsync(database.Path, _ => { });
+
+        Assert.AreEqual(0, (await ReadOpsAsync(database.Path)).Count);
+        Assert.AreEqual(0, (await ReadFieldVersionsAsync(database.Path)).Count);
+        Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
+    }
+
+    [TestMethod]
+    public async Task Journal_RepeatedRegisterWritesCoalesceToFinalValue()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("初"), at);
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("终"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Count, "同 (tbl,item_id,field) 的 set 必须合并。");
+        using var finalDoc = JsonDocument.Parse(ops[0].ValueJson);
+        Assert.AreEqual("终", finalDoc.RootElement.GetString());
+    }
+
+    [TestMethod]
+    public async Task Journal_CoalescedValueEqualToPreTransactionValueEmitsNothing()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at));
+        var afterFirst = await ReadOpsAsync(database.Path);
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+            collector.AddRegister("items", "a", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(afterFirst.Count + 1, ops.Count, "与事务前有效值相等的 set 是 no-op，不产操作。");
+        Assert.AreEqual("status", ops[^1].Field);
+    }
+
+    [TestMethod]
+    public async Task Journal_FailureInReplicationWritesRollsBackBusinessAndAudit()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER fail_replication_ops
+            BEFORE INSERT ON replication_ops
+            WHEN NEW.tbl='items'
+            BEGIN SELECT RAISE(ABORT, 'injected'); END
+            """);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(async () =>
+        {
+            await new SiteWindowsCoreFactory().OpenWriter(database.Path).CreateAsync(new ItemDraft
+            {
+                ItemType = "task",
+                Text = "应回滚",
+            });
+        });
+
+        Assert.AreEqual(0L, await database.GetCountAsync("items"), "业务行必须一起回滚。");
+        Assert.AreEqual(0L, await database.GetCountAsync("edit_log"), "审计必须一起回滚。");
+        Assert.AreEqual(0L, await database.GetCountAsync("timeline"), "时间线必须一起回滚。");
+        Assert.AreEqual(0L, await database.GetCountAsync("replication_ops"));
+        Assert.AreEqual(0L, await database.GetCountAsync("replication_field_versions"));
+    }
+
+    // ─────────────────────────── items 与时间线（§2.3） ───────────────────────────
+
+    [TestMethod]
+    public async Task ItemCreate_EmitsEntitySetAndEveryReplicatedField()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+
+        var item = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "创建测试",
+            DueAt = "2026-08-20",
+            Priority = "督办",
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Select(op => op.BatchId).Distinct().Count());
+        var entity = ops.Single(op => op.Field == "$entity");
+        Assert.AreEqual("set", entity.Kind);
+        using var entityDoc = JsonDocument.Parse(entity.ValueJson);
+        Assert.AreEqual("active", entityDoc.RootElement.GetProperty("state").GetString());
+        foreach (var field in ReplicatedItemFields)
+        {
+            Assert.AreEqual(1, ops.Count(op => op.ItemId == item.Id && op.Field == field), $"缺少字段 {field}。");
+        }
+
+        Assert.AreEqual(0, ops.Count(op => op.Field is "updated_at" or "sync_rev" or "due_updated_at" or "remind_updated_at" or "sj_last_status"));
+        Assert.AreEqual(1, ops.Count(op => op.Kind == "append"), "创建时间线行也是 append。");
+    }
+
+    [TestMethod]
+    public async Task ItemPatch_EmitsOnlyActualReplicatedChanges()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "原始" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        await writer.PatchAsync(item.Id, new ItemPatch(new Dictionary<string, object?>
+        {
+            ["status"] = "跟进中",
+            ["text"] = "追加文本",
+        }));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var patchOps = ops.Skip(opsAfterCreate.Count).ToList();
+        Assert.AreEqual(1, patchOps.Count(op => op.Kind == "set"), "text 追加不是字段 set。");
+        Assert.AreEqual("status", patchOps.Single(op => op.Kind == "set").Field);
+        Assert.AreEqual(2, patchOps.Count(op => op.Kind == "append"), "status 变化与追加文本各一条时间线 append。");
+        Assert.AreEqual(1, patchOps.Select(op => op.BatchId).Distinct().Count());
+        Assert.AreEqual(0, patchOps.Count(op => op.Field is "updated_at" or "sync_rev"));
+    }
+
+    [TestMethod]
+    public async Task ItemClose_KeepsClosureFieldsInOneBatch()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "issue", Text = "待闭环" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        await writer.CloseAsync(item.Id, "验收通过", CloseMode.Normal);
+
+        var ops = await ReadOpsAsync(database.Path);
+        var closeOps = ops.Skip(opsAfterCreate.Count).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { "status", "result", "closed_at", "closed_by" },
+            closeOps.Where(op => op.Kind == "set").Select(op => op.Field).ToList());
+        Assert.AreEqual(1, closeOps.Select(op => op.BatchId).Distinct().Count());
+        Assert.AreEqual(1, closeOps.Select(op => op.LogicalVersion).Distinct().Count());
+        using var statusDoc = JsonDocument.Parse(closeOps.Single(op => op.Field == "status").ValueJson);
+        Assert.AreEqual("已闭环", statusDoc.RootElement.GetString());
+    }
+
+    [TestMethod]
+    public async Task Promote_OneBatchForBothEntities()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var note = await writer.CreateAsync(new ItemDraft { ItemType = "note", Text = "随手记" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        var result = await writer.PromoteAsync(note.Id, new PromotionDraft
+        {
+            DueAt = "2026-08-25",
+            RemindAt = "2026-08-20T09:00:00+08:00",
+            Priority = "督办",
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        var promoteOps = ops.Skip(opsAfterCreate.Count).ToList();
+        Assert.AreEqual(1, promoteOps.Select(op => op.BatchId).Distinct().Count(), "升格必须一个事务一个 batch。");
+        Assert.AreEqual(1, promoteOps.Select(op => op.LogicalVersion).Distinct().Count());
+        Assert.AreEqual(1, promoteOps.Count(op => op.ItemId == result.Task.Id && op.Field == "$entity"));
+        Assert.AreEqual(1, promoteOps.Count(op => op.ItemId == note.Id && op.Field == "archived"));
+        Assert.AreEqual("1", promoteOps.Single(op => op.ItemId == note.Id && op.Field == "archived").ValueJson);
+    }
+
+    [TestMethod]
+    public async Task TimelineAppend_EventIdEqualsAppendOpIdAndIsQueryable()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "时间线" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        var entry = await writer.AppendTimelineAsync(item.Id, new TimelineAppendRequest("note", "手动追加"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var append = ops.Skip(opsAfterCreate.Count).Single();
+        Assert.AreEqual("append", append.Kind);
+        Assert.AreEqual(entry.EventId, append.OpId, "timeline.event_id 必须等于 append op_id。");
+        Assert.IsTrue(Regex.IsMatch(entry.EventId, "^[0-9a-f]{32}$"));
+
+        var timeline = await new SiteWindowsCoreFactory().OpenReadOnly(database.Path).GetTimelineAsync(item.Id);
+        var stored = timeline.Single(entry2 => entry2.EventId == entry.EventId);
+        Assert.AreEqual("手动追加", stored.Content);
+    }
+
+    [TestMethod]
+    public async Task TimelineAppend_DuplicateEventIdIsRejectedByUniqueIndex()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "唯一性" });
+        var entry = await writer.AppendTimelineAsync(item.Id, new TimelineAppendRequest("note", "第一条"));
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => database.ExecuteAsync(
+            "INSERT INTO timeline(item_id, at, by_end, action, content, event_id) VALUES($i, $a, 'pc', 'note', '重复', $e)",
+            ("$i", item.Id),
+            ("$a", "2026-08-11T10:00:00.000+08:00"),
+            ("$e", entry.EventId)));
+    }
+
+    [TestMethod]
+    public async Task TimelineInsert_EmptyEventIdIsRejectedByTrigger()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            "INSERT INTO items(id, item_type, text, created_at, updated_at) VALUES('t1', 'task', 'x', '2026-08-11T10:00:00+08:00', '2026-08-11T10:00:00+08:00')");
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => database.ExecuteAsync(
+            "INSERT INTO timeline(item_id, at, by_end, action, content, event_id) VALUES('t1', '2026-08-11T10:00:00.000+08:00', 'pc', 'note', '空ID', '')"));
+    }
+
+    // ─────────────────────────── phone 03 与日报（§2.3） ───────────────────────────
+
+    [TestMethod]
+    public async Task PhoneUplink_AcceptedChangesCreateShadowOperations()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var remote = new FakeRemoteStore();
+        SetUplink(remote, """
+            {
+              "schema_version": "1.0",
+              "generated_at": "2026-08-11T10:00:00+08:00",
+              "items": [{
+                "id": "sj-new-1",
+                "item_type": "task",
+                "text": "手机新建",
+                "status": "跟进中",
+                "due_at": "2026-08-20",
+                "due_updated_at": "2026-08-11T10:00:00+08:00"
+              }],
+              "recent_closed": []
+            }
+            """);
+
+        await OpenSync(database, remote).IngestAsync();
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Select(op => op.BatchId).Distinct().Count());
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == "sj-new-1" && op.Field == "$entity"));
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == "sj-new-1" && op.Field == "text"));
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == "sj-new-1" && op.Field == "status"));
+        Assert.AreEqual(0, ops.Count(op => op.Field == "sj_last_status"), "sj_last_status 记账不得产操作。");
+    }
+
+    [TestMethod]
+    public async Task PhoneUplink_LastStatusOnlyWriteCreatesNoOperation()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "状态机" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        var remote = new FakeRemoteStore();
+        SetUplink(remote, $$"""
+            {
+              "schema_version": "1.0",
+              "generated_at": "2026-08-11T11:00:00+08:00",
+              "items": [{
+                "id": "{{item.Id}}",
+                "item_type": "task",
+                "text": "状态机",
+                "status": "跟进中",
+                "due_at": "{{item.DueAt}}"
+              }],
+              "recent_closed": []
+            }
+            """);
+        await OpenSync(database, remote).IngestAsync();
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(opsAfterCreate.Count, ops.Count, "无实际变化的重复上报不得产操作。");
+    }
+
+    [TestMethod]
+    public async Task PhoneUplink_ActualStatusChangeCreatesOperation()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "状态机" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+
+        var remote = new FakeRemoteStore();
+        SetUplink(remote, $$"""
+            {
+              "schema_version": "1.0",
+              "generated_at": "2026-08-11T11:00:00+08:00",
+              "items": [{
+                "id": "{{item.Id}}",
+                "item_type": "task",
+                "text": "状态机",
+                "status": "已闭环",
+                "result": "手机闭环"
+              }],
+              "recent_closed": []
+            }
+            """);
+        await OpenSync(database, remote).IngestAsync();
+
+        var ops = await ReadOpsAsync(database.Path);
+        var closeOps = ops.Skip(opsAfterCreate.Count).ToList();
+        Assert.IsTrue(closeOps.Any(op => op.Field == "status" && ParseString(op.ValueJson) == "已闭环"));
+        Assert.IsTrue(closeOps.Any(op => op.Field == "result"));
+        Assert.AreEqual(1, closeOps.Select(op => op.BatchId).Distinct().Count());
+    }
+
+    [TestMethod]
+    public async Task DailyLog_UpsertJournalsOnlyActualFrozenFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var remote = new FakeRemoteStore();
+        SetDaily(remote, "2026-08-11", "## 现场记录\n### 工作事项\n日报甲\n");
+        var sync = OpenSync(database, remote);
+
+        await sync.IngestAsync();
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(4, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"));
+        CollectionAssert.AreEquivalent(
+            new[] { "front", "sections", "src_mtime", "imported_at" },
+            ops.Where(op => op.Tbl == "daily_logs").Select(op => op.Field).ToList());
+
+        await sync.IngestAsync();
+        Assert.AreEqual(4, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"), "相同日报不得重复产操作。");
+    }
+
+    // ─────────────────────────── 周期规则（§2.3） ───────────────────────────
+
+    [TestMethod]
+    public async Task Recurrence_CrudEmitsFrozenFieldOperations()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var service = OpenRecurrences(database);
+
+        var created = await service.CreateAsync(new RecurrenceDraft
+        {
+            Template = "{\"text\":\"周期任务\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            NextDue = "2026-08-17",
+        });
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == created.Id && op.Field == "$entity"));
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == created.Id && op.Field == "template"));
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == created.Id && op.Field == "rule"));
+
+        await service.SetEnabledAsync(created.Id, false);
+        ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual("0", ops.Last(op => op.ItemId == created.Id).ValueJson);
+
+        await service.DeleteAsync(created.Id);
+        ops = await ReadOpsAsync(database.Path);
+        var deleteOp = ops.Last(op => op.ItemId == created.Id);
+        Assert.AreEqual("delete", deleteOp.Kind);
+        Assert.AreEqual("$entity", deleteOp.Field);
+        Assert.AreEqual("null", deleteOp.ValueJson);
+        Assert.AreEqual(1L, await database.GetCountAsync("tombstones"), "删除必须同事务写墓碑。");
+    }
+
+    [TestMethod]
+    public async Task Recurrence_SettlementCreatesItemsAndTimelineInOneBatch()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var service = OpenRecurrences(database);
+        await service.CreateAsync(new RecurrenceDraft
+        {
+            Template = "{\"text\":\"结算任务\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            NextDue = "2026-08-10T09:00:00+08:00",
+        });
+
+        var result = await service.SettleAsync(DateTimeOffset.Parse("2026-08-10T09:00:00+08:00"));
+
+        Assert.AreEqual(1, result.GeneratedCount);
+        var ops = await ReadOpsAsync(database.Path);
+        var itemId = result.GeneratedItems[0].Id;
+        var batches = ops.Where(op => op.ItemId == itemId).Select(op => op.BatchId).Distinct().ToList();
+        Assert.AreEqual(1, batches.Count, "结算创建的 item/timeline 必须同批、不得重复记账。");
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == itemId && op.Field == "$entity"));
+    }
+
+    // ─────────────────────────── 进度节点与年度导入（§2.3） ───────────────────────────
+
+    [TestMethod]
+    public async Task ProgressNode_CrudEmitsFrozenFieldsAndExcludesLocks()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenProgressWriter(database);
+
+        var node = await writer.AddLocalNodeAsync(new ProgressNodeDraft
+        {
+            Id = "pn-1",
+            Sequence = "1",
+            Title = "节点",
+            Status = "未开始",
+        });
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Count(op => op.ItemId == "pn-1" && op.Field == "$entity"));
+        Assert.AreEqual(0, ops.Count(op => op.Field is "updated_at" or "locked" or "locked_at" or "locked_by"));
+
+        var before = ops.Count;
+        await writer.UpdateNodeAsync("pn-1", new ProgressNodePatch { Status = "进行中" });
+        ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(before + 1, ops.Count);
+        Assert.AreEqual("status", ops[^1].Field);
+        Assert.AreEqual(2L, ops[^1].LogicalVersion, "第二个事务必须分配更大的 logical_version。");
+
+        await writer.DeleteNodeAsync("pn-1");
+        ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual("delete", ops[^1].Kind);
+        Assert.AreEqual("$entity", ops[^1].Field);
+        Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task ProgressImport_JournalsFinalSemanticDiffWithoutReplaceGeneration()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenProgressWriter(database);
+        await writer.AddLocalNodeAsync(new ProgressNodeDraft { Id = "old-1", Sequence = "1", Title = "将被移除" });
+        var opsAfterNode = await ReadOpsAsync(database.Path);
+        var import = OpenImport(database);
+
+        var result = await import.ImportYearlyPlanAsync(await WritePlanAsync("""
+            [
+              {"id": "new-1", "sequence": "2", "title": "新节点"}
+            ]
+            """));
+
+        Assert.AreEqual(1, result.Loaded);
+        var ops = await ReadOpsAsync(database.Path);
+        var importOps = ops.Skip(opsAfterNode.Count).ToList();
+        Assert.AreEqual(0, importOps.Count(op => op.Kind == "replace_generation"), "CR-031 不得发 replace_generation。");
+        Assert.AreEqual(1, importOps.Count(op => op.ItemId == "new-1" && op.Field == "$entity"));
+        Assert.AreEqual(1, importOps.Count(op => op.ItemId == "old-1" && op.Field == "$entity" && op.Kind == "delete"));
+        Assert.AreEqual(1, importOps.Select(op => op.BatchId).Distinct().Count(), "年度导入必须是单批。");
+    }
+
+    // ─────────────────────────── v1 对端合并（§2.3） ───────────────────────────
+
+    [TestMethod]
+    public async Task PeerMerge_AppliedChangesCreateShadowOpsButSkippedDoNot()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "对拍" });
+        var opsAfterCreate = await ReadOpsAsync(database.Path);
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2026-08-11T10:00:00+08:00",
+                SyncRevWatermark = 1,
+                Items =
+                [
+                    new SiteItem { Id = item.Id, ItemType = "task", Text = "对端新正文", CreatedAt = item.CreatedAt, UpdatedAt = "2030-01-01T10:30:00+08:00", Status = "跟进中" },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var mergeOps = ops.Skip(opsAfterCreate.Count).ToList();
+        Assert.IsTrue(mergeOps.Any(op => op.Field == "text" && ParseString(op.ValueJson) == "对端新正文"));
+        Assert.AreEqual(1, mergeOps.Select(op => op.BatchId).Distinct().Count());
+
+        var before = ops.Count;
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2026-08-11T10:00:00+08:00",
+                SyncRevWatermark = 1,
+                Items =
+                [
+                    new SiteItem { Id = item.Id, ItemType = "task", Text = "对端新正文", CreatedAt = item.CreatedAt, UpdatedAt = "2030-01-01T10:30:00+08:00", Status = "跟进中" },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
+        Assert.AreEqual(before, (await ReadOpsAsync(database.Path)).Count, "游标跳过不得产操作。");
+    }
+
+    [TestMethod]
+    public async Task PeerMerge_TimelineTupleGetsEventIdAndV1JsonStaysFreeOfIt()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var item = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "时间线对拍" });
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2026-08-11T10:00:00+08:00",
+                SyncRevWatermark = 1,
+                Timeline =
+                [
+                    new TimelineEntry { ItemId = item.Id, At = "2026-08-11T10:05:00+08:00", ByEnd = "pc-other123", Action = "note", Content = "对端事件" },
+                ],
+            }),
+            DateTimeOffset.Parse("2026-08-11T11:00:00+08:00"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var append = ops.Single(op => op.Kind == "append" && op.ItemId == item.Id && op.Field == "$event"
+            && JsonDocument.Parse(op.ValueJson).RootElement.GetProperty("content").GetString() == "对端事件");
+        var timeline = await new SiteWindowsCoreFactory().OpenReadOnly(database.Path).GetTimelineAsync(item.Id);
+        var stored = timeline.Single(entry => entry.Action == "note" && entry.Content == "对端事件");
+        Assert.AreEqual(append.OpId, stored.EventId);
+
+        var exported = await new SiteWindowsCoreFactory().OpenPeerReplicationService(database.Path)
+            .ExportEndpointStateAsync("2026-08-11T11:00:00+08:00");
+        using var document = JsonDocument.Parse(exported);
+        foreach (var entry in document.RootElement.GetProperty("timeline").EnumerateArray())
+        {
+            Assert.IsFalse(entry.TryGetProperty("event_id", out _), "v1 JSON 不得出现 event_id。");
+        }
+
+        Assert.AreEqual("1.0", document.RootElement.GetProperty("schema_version").GetString());
+    }
+
+    // ─────────────────────────── 助手 ───────────────────────────
+
+    private static readonly string[] ReplicatedItemFields =
+    {
+        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
+        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
+        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
+        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
+        "pending_decision", "origin_ref",
+    };
+
+    private static async Task<TemporaryV11Database> CreateMigratedDatabaseAsync()
+    {
+        var database = await TemporaryV11Database.CreateAsync(includeSample: false);
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+        return database;
+    }
+
+    private static async Task<TemporaryV11Database> CreateLegacyDatabaseAsync()
+    {
+        return await TemporaryV11Database.CreateAsync(includeSample: false);
+    }
+
+    private static IItemWriter OpenWriter(TemporaryV11Database database) =>
+        new SiteWindowsCoreFactory().OpenWriter(database.Path);
+
+    private static IProgressNodeWriter OpenProgressWriter(TemporaryV11Database database) =>
+        new SiteWindowsCoreFactory().OpenProgressNodeWriter(database.Path);
+
+    private static IProgressImportService OpenImport(TemporaryV11Database database) =>
+        new SiteWindowsCoreFactory().OpenProgressImportService(database.Path);
+
+    private static IRecurrenceService OpenRecurrences(TemporaryV11Database database) =>
+        new SiteWindowsCoreFactory().OpenRecurrenceService(database.Path);
+
+    private static ISyncService OpenSync(TemporaryV11Database database, FakeRemoteStore remote) =>
+        new SiteWindowsCoreFactory().CreateSyncService(database.Path, remote, new SyncOptions());
+
+    private static void SetUplink(FakeRemoteStore remote, string json) =>
+        remote.SetText("/工地记录/待办/上行.json", json);
+
+    private static void SetDaily(FakeRemoteStore remote, string date, string markdown) =>
+        remote.SetDaily(date, markdown);
+
+    private static async Task<string> WritePlanAsync(string json)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "SiteWindows.Core.Tests", $"plan-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(path, json);
+        return path;
+    }
+
+    private sealed class FakeRemoteStore : IRemoteStore
+    {
+        private readonly Dictionary<string, string> _files = new(StringComparer.Ordinal);
+        private readonly List<RemoteEntry> _directories = [];
+
+        public bool IsWritable => false;
+
+        public void SetText(string path, string content) => _files[path] = content;
+
+        public void SetDaily(string date, string markdown)
+        {
+            _files[$"/工地记录/{date}/{date}.md"] = markdown;
+            _directories.Add(new RemoteEntry($"/工地记录/{date}/", IsDirectory: true, null));
+        }
+
+        public Task<RemoteFile?> GetAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_files.TryGetValue(path, out var content)
+                ? new RemoteFile(path, System.Text.Encoding.UTF8.GetBytes(content), null)
+                : null);
+
+        public Task<IReadOnlyList<RemoteEntry>> ListAsync(string path, CancellationToken cancellationToken = default)
+        {
+            var root = path.TrimEnd('/');
+            return Task.FromResult<IReadOnlyList<RemoteEntry>>(
+                _directories
+                    .Where(entry => entry.Path.StartsWith(root + "/", StringComparison.Ordinal))
+                    .ToArray());
+        }
+
+        public Task PutAsync(string path, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private static string ParseString(string valueJson)
+    {
+        using var document = JsonDocument.Parse(valueJson);
+        return document.RootElement.GetString() ?? "";
+    }
+
+    private static async Task<SqliteConnection> OpenReadOnlyAsync(string path)
+    {
+        var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        return connection;
+    }
+
+    private static async Task<SqliteConnection> OpenWriteAsync(string path)
+    {
+        var connection = new SqliteConnection($"Data Source={path};Mode=ReadWrite;Pooling=False");
+        await connection.OpenAsync();
+        await using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA journal_mode=WAL";
+        await pragma.ExecuteNonQueryAsync();
+        return connection;
+    }
+
+    private static async Task<long> ScalarLongAsync(string path, string sql)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        return await ScalarLongAsync(connection, sql);
+    }
+
+    private static async Task<long> ScalarLongAsync(SqliteConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<string> ScalarTextAsync(SqliteConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private static async Task<List<string>> ReadTimelineIdsAsync(string path)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id FROM timeline ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync();
+        var ids = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            ids.Add(reader.GetInt64(0).ToString(CultureInfo.InvariantCulture));
+        }
+
+        return ids;
+    }
+
+    private static async Task<List<string>> ReadTimelineEventIdsAsync(string path)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT event_id FROM timeline ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync();
+        var ids = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
+    }
+
+    private static async Task<List<OpRow>> ReadOpsAsync(string path)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT relay_seq, op_id, origin_device_id, origin_seq, batch_id, tbl, item_id,
+                   field, kind, value_json, logical_version, base_op_id, created_at
+            FROM replication_ops
+            ORDER BY relay_seq
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        var ops = new List<OpRow>();
+        while (await reader.ReadAsync())
+        {
+            ops.Add(new OpRow(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                reader.GetString(8),
+                reader.GetString(9),
+                reader.GetInt64(10),
+                reader.GetString(11),
+                reader.GetString(12)));
+        }
+
+        return ops;
+    }
+
+    private static async Task<List<FieldVersionRow>> ReadFieldVersionsAsync(string path)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT tbl, item_id, field, logical_version, origin_device_id, op_id
+            FROM replication_field_versions
+            ORDER BY tbl, item_id, field
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<FieldVersionRow>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new FieldVersionRow(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.GetString(4),
+                reader.GetString(5)));
+        }
+
+        return rows;
+    }
+
+    private static async Task FlushInOwnTransactionAsync(
+        string path,
+        Action<ReplicationCollector> add)
+    {
+        await using var connection = await OpenWriteAsync(path);
+        using var transaction = connection.BeginTransaction(deferred: false);
+        try
+        {
+            var collector = new ReplicationCollector();
+            add(collector);
+            await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, default);
+            transaction.Commit();
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    private sealed record OpRow(
+        long RelaySeq,
+        string OpId,
+        string OriginDeviceId,
+        long OriginSeq,
+        string BatchId,
+        string Tbl,
+        string ItemId,
+        string Field,
+        string Kind,
+        string ValueJson,
+        long LogicalVersion,
+        string BaseOpId,
+        string CreatedAt);
+
+    private sealed record FieldVersionRow(
+        string Tbl,
+        string ItemId,
+        string Field,
+        long LogicalVersion,
+        string OriginDeviceId,
+        string OpId);
+}
+
+

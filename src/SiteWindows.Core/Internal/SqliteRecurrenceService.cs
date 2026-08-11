@@ -65,7 +65,7 @@ internal sealed class SqliteRecurrenceService(
             draft.Rule,
             draft.LeadDays,
             draft.NextDue);
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var recurrence = new Recurrence
             {
@@ -85,6 +85,7 @@ internal sealed class SqliteRecurrenceService(
                 """;
             AddRecurrenceParameters(command, recurrence);
             await command.ExecuteNonQueryAsync(token);
+            RecordRecurrenceCreate(collector, recurrence);
             await InsertAuditAsync(
                 connection,
                 transaction,
@@ -111,7 +112,7 @@ internal sealed class SqliteRecurrenceService(
             update.Rule,
             update.LeadDays,
             update.NextDue);
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadRequiredAsync(connection, transaction, recurrenceId, token);
             var at = Now();
@@ -135,6 +136,7 @@ internal sealed class SqliteRecurrenceService(
                 """;
             AddRecurrenceParameters(command, updated);
             await command.ExecuteNonQueryAsync(token);
+            RecordRecurrenceFields(collector, recurrenceId, updated, at);
             await InsertAuditAsync(
                 connection,
                 transaction,
@@ -155,7 +157,7 @@ internal sealed class SqliteRecurrenceService(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recurrenceId);
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadRequiredAsync(connection, transaction, recurrenceId, token);
             var newValue = enabled ? 1 : 0;
@@ -172,6 +174,13 @@ internal sealed class SqliteRecurrenceService(
             command.Parameters.AddWithValue("$at", at);
             command.Parameters.AddWithValue("$id", recurrenceId);
             await command.ExecuteNonQueryAsync(token);
+            collector.AddRegister(
+                "recurrences",
+                recurrenceId,
+                "enabled",
+                "set",
+                ReplicationSurface.ValueElement("recurrences", "enabled", newValue),
+                at);
             await InsertAuditAsync(
                 connection,
                 transaction,
@@ -191,7 +200,7 @@ internal sealed class SqliteRecurrenceService(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recurrenceId);
-        return ExecuteWriteAsync(async (connection, transaction, token) =>
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
             var existing = await ReadRequiredAsync(connection, transaction, recurrenceId, token);
             var at = Now();
@@ -200,6 +209,13 @@ internal sealed class SqliteRecurrenceService(
             command.CommandText = "DELETE FROM recurrences WHERE id=$id";
             command.Parameters.AddWithValue("$id", recurrenceId);
             await command.ExecuteNonQueryAsync(token);
+            collector.AddRegister(
+                "recurrences",
+                recurrenceId,
+                "$entity",
+                "delete",
+                JsonSerializer.SerializeToElement((object?)null),
+                at);
             await using var tombstone = connection.CreateCommand();
             tombstone.Transaction = transaction;
             tombstone.CommandText = """
@@ -236,7 +252,7 @@ internal sealed class SqliteRecurrenceService(
             var skippedTotal = 0;
             foreach (var recurrence in await GetAllAsync(cancellationToken))
             {
-                var outcome = await ExecuteWriteAsync<SettledOccurrence?>(async (connection, transaction, token) =>
+                var outcome = await ExecuteWriteAsync<SettledOccurrence?>(async (connection, transaction, collector, token) =>
                 {
                     var current = await ReadOptionalAsync(
                         connection,
@@ -277,6 +293,22 @@ internal sealed class SqliteRecurrenceService(
                         return null;
                     }
 
+                    // CR-031：next_due 与 created_at（v1 有效时钟）同批落 shadow。
+                    collector.AddRegister(
+                        "recurrences",
+                        current.Id,
+                        "next_due",
+                        "set",
+                        ReplicationSurface.ValueElement("recurrences", "next_due", nextDue),
+                        changedAt);
+                    collector.AddRegister(
+                        "recurrences",
+                        current.Id,
+                        "created_at",
+                        "set",
+                        ReplicationSurface.ValueElement("recurrences", "created_at", changedAt),
+                        changedAt);
+
                     await InsertAuditAsync(
                         connection,
                         transaction,
@@ -291,6 +323,7 @@ internal sealed class SqliteRecurrenceService(
                     var created = await itemWriter.CreateInTransactionAsync(
                         connection,
                         transaction,
+                        collector,
                         new ItemDraft
                         {
                             ItemType = "task",
@@ -310,6 +343,7 @@ internal sealed class SqliteRecurrenceService(
                         await itemWriter.AppendTimelineInTransactionAsync(
                             connection,
                             transaction,
+                            collector,
                             created.Id,
                             new TimelineAppendRequest(
                                 "note",
@@ -338,7 +372,7 @@ internal sealed class SqliteRecurrenceService(
     }
 
     private async Task<T> ExecuteWriteAsync<T>(
-        Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
+        Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
@@ -348,7 +382,9 @@ internal sealed class SqliteRecurrenceService(
             using var transaction = connection.BeginTransaction(deferred: false);
             try
             {
-                var result = await operation(connection, transaction, cancellationToken);
+                var collector = new ReplicationCollector();
+                var result = await operation(connection, transaction, collector, cancellationToken);
+                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
                 return result;
             }
@@ -362,6 +398,68 @@ internal sealed class SqliteRecurrenceService(
         {
             SqliteWriteGate.Instance.Release();
         }
+    }
+
+    private static void RecordRecurrenceCreate(ReplicationCollector collector, Recurrence recurrence)
+    {
+        collector.AddRegister(
+            "recurrences",
+            recurrence.Id,
+            "$entity",
+            "set",
+            JsonSerializer.SerializeToElement(new { state = "active" }),
+            recurrence.CreatedAt);
+        RecordRecurrenceFields(collector, recurrence.Id, recurrence, recurrence.CreatedAt);
+    }
+
+    private static void RecordRecurrenceFields(
+        ReplicationCollector collector,
+        string recurrenceId,
+        Recurrence recurrence,
+        string at)
+    {
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "enabled",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "enabled", recurrence.Enabled),
+            at);
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "template",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "template", recurrence.Template),
+            at);
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "rule",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "rule", recurrence.Rule),
+            at);
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "lead_days",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "lead_days", recurrence.LeadDays),
+            at);
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "next_due",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "next_due", recurrence.NextDue),
+            at);
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            "created_at",
+            "set",
+            ReplicationSurface.ValueElement("recurrences", "created_at", recurrence.CreatedAt),
+            at);
     }
 
     private static async Task<Recurrence> ReadRequiredAsync(

@@ -37,6 +37,7 @@ public sealed class DataContractTests
     {
         var actual = typeof(T)
             .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(property => property.GetCustomAttribute<JsonIgnoreAttribute>() is null)
             .Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? property.Name)
             .ToArray();
 
