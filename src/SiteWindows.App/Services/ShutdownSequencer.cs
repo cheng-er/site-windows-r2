@@ -54,6 +54,15 @@ public sealed record ShutdownReport(IReadOnlyList<ShutdownStepOutcome> Outcomes)
 /// </summary>
 public sealed class ShutdownSequencer(TimeSpan perStepBudget, TimeSpan totalBudget)
 {
+    /// <summary>
+    /// 【§3.4 修订，必须有】低于这个额度就不再启动新步骤，直接判「未执行」。
+    /// 原因：亚毫秒的 Task.Delay 根本不等（实测 0.2ms→0.005ms、0.9ms→0.000ms），
+    /// 于是残余预算一旦落到亚毫秒，就会「启动步骤体→微秒后抛弃」——
+    /// 对真实步骤等于去开一个 gate 等待或 DisposeAsync 再立刻丢掉，
+    /// 而且 Stopwatch 几乎不前进，残余永远到不了零，后续步骤全被误报成「超时」。
+    /// </summary>
+    private static readonly TimeSpan MinimumStepBudget = TimeSpan.FromMilliseconds(1);
+
     public async Task<ShutdownReport> RunAsync(
         IReadOnlyList<ShutdownStep> steps,
         CancellationToken cancellationToken = default)
@@ -70,7 +79,7 @@ public sealed class ShutdownSequencer(TimeSpan perStepBudget, TimeSpan totalBudg
             }
 
             var remaining = totalBudget - clock.Elapsed;
-            if (remaining <= TimeSpan.Zero)
+            if (remaining < MinimumStepBudget)   // 【§3.4 修订】原为 <= TimeSpan.Zero
             {
                 outcomes.Add(new ShutdownStepOutcome(step.Name, ShutdownStepStatus.Skipped, "总时限耗尽"));
                 continue;
