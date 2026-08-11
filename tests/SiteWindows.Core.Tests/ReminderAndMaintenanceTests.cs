@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
@@ -166,28 +167,32 @@ public sealed class ReminderAndMaintenanceTests
     }
 
     [TestMethod]
-    public async Task BackupAsync_SameDayOverwritesAndRetentionPrunesTheFifteenthSnapshot()
+    public async Task BackupAsync_SameDayOverwritesAndRetentionPrunesWithinChain()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenWriter(database);
         await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "第一份" });
-        var backupDirectory = Path.Combine(Path.GetDirectoryName(database.Path)!, "备份");
-        Directory.CreateDirectory(backupDirectory);
+        var maintenance = OpenMaintenance(database);
+
+        // CR-024A：先跑一次备份落地链目录（备份\{chainId}\），再往链目录内种旧文件。
+        var first = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(first.Path)!;
         for (var day = 1; day <= 14; day++)
         {
             await File.WriteAllTextAsync(
-                Path.Combine(backupDirectory, $"win-console-2000-01-{day:00}.db"),
+                Path.Combine(chainDirectory, $"win-console-2000-01-{day:00}.db"),
                 "obsolete snapshot");
         }
 
-        var maintenance = OpenMaintenance(database);
-        var first = await maintenance.BackupAsync();
         await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "第二份" });
         var second = await maintenance.BackupAsync();
 
+        // 同日覆盖：两次备份落同一路径，不新增文件。
         Assert.AreEqual(first.Path, second.Path);
+        // 保留策略只在本链内：链内今日 1 份 + 种入 14 份 = 15，裁到 14，最旧的被清。
         Assert.AreEqual(14, (await maintenance.LastBackupAsync()).ExistingCount);
-        Assert.IsFalse(File.Exists(Path.Combine(backupDirectory, "win-console-2000-01-01.db")));
+        Assert.IsFalse(File.Exists(Path.Combine(chainDirectory, "win-console-2000-01-01.db")));
+        Assert.IsTrue(File.Exists(Path.Combine(chainDirectory, "win-console-2000-01-02.db")));
         await using var snapshot = new SqliteConnection($"Data Source={second.Path};Mode=ReadOnly;Pooling=False");
         await snapshot.OpenAsync();
         await using var command = snapshot.CreateCommand();
@@ -195,6 +200,187 @@ public sealed class ReminderAndMaintenanceTests
         Assert.AreEqual(2L, Convert.ToInt64(await command.ExecuteScalarAsync()));
         Assert.AreEqual(2, (await database.GetEditLogsAsync()).Count(log =>
             log.Source == "win" && log.Table == "meta" && log.Operation == "backup"));
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_WritesIntoAPerChainSubdirectory()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var rootBackupDirectory = Path.Combine(Path.GetDirectoryName(database.Path)!, "备份");
+
+        var backup = await OpenMaintenance(database).BackupAsync();
+
+        var relative = Path.GetRelativePath(rootBackupDirectory, backup.Path);
+        var segments = relative.Split(Path.DirectorySeparatorChar);
+        Assert.AreEqual(2, segments.Length, "备份必须落在备份目录下的链子目录中。");
+        Assert.IsTrue(Regex.IsMatch(segments[0], "^[0-9a-f]{16}$"), $"链目录名应为 16 位小写十六进制：{segments[0]}");
+        var expectedDate = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
+        StringAssert.Contains(segments[1], expectedDate);
+        Assert.IsTrue(File.Exists(backup.Path));
+        Assert.AreEqual(0, Directory.EnumerateFiles(rootBackupDirectory).Count(), "根备份目录不得出现任何直接文件。");
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_TwoDatabasesInOneDirectoryDoNotShareAChain()
+    {
+        using var workspace = new TempDirectory();
+        var firstPath = Path.Combine(workspace.Path, "a.db");
+        var secondPath = Path.Combine(workspace.Path, "b.db");
+        await CreateMinimalDatabaseAsync(firstPath);
+        await CreateMinimalDatabaseAsync(secondPath);
+        var factory = new SiteWindows.Core.SiteWindowsCoreFactory();
+
+        var firstBackup = await factory.OpenMaintenanceService(firstPath).BackupAsync();
+        var secondBackup = await factory.OpenMaintenanceService(secondPath).BackupAsync();
+
+        Assert.AreNotEqual(
+            Path.GetDirectoryName(firstBackup.Path),
+            Path.GetDirectoryName(secondBackup.Path),
+            "同目录下的两个库必须各自独立成链，互不覆盖。");
+        Assert.IsTrue(File.Exists(firstBackup.Path));
+        Assert.IsTrue(File.Exists(secondBackup.Path));
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_ReusesTheSameChainAcrossServiceInstances()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var first = await OpenMaintenance(database).BackupAsync();
+        var seedBefore = await database.GetMetaAsync("backup_chain_seed");
+        var second = await OpenMaintenance(database).BackupAsync();
+
+        Assert.AreEqual(
+            Path.GetDirectoryName(first.Path),
+            Path.GetDirectoryName(second.Path),
+            "同一库的新服务实例必须沿用同一链。");
+        Assert.AreEqual(seedBefore, await database.GetMetaAsync("backup_chain_seed"), "种子必须一次生成、永不改写。");
+        Assert.AreEqual(1L, await SeedRowCountAsync(database.Path));
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_IgnoresLegacyFilesInTheRootBackupDirectory()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var rootBackupDirectory = Path.Combine(Path.GetDirectoryName(database.Path)!, "备份");
+        Directory.CreateDirectory(rootBackupDirectory);
+        var legacyPaths = new[]
+        {
+            Path.Combine(rootBackupDirectory, "console-2026-08-08.db"),
+            Path.Combine(rootBackupDirectory, "win-console-2026-08-08.db"),
+            Path.Combine(rootBackupDirectory, "console-2026-08-08.db-wal"),
+        };
+        foreach (var path in legacyPaths)
+        {
+            await File.WriteAllTextAsync(path, "legacy");
+        }
+
+        var backup = await OpenMaintenance(database).BackupAsync();
+
+        Assert.AreEqual(1, backup.BackupCount, "计数只在本链目录内生效。");
+        foreach (var path in legacyPaths)
+        {
+            Assert.IsTrue(File.Exists(path), $"历史文件不得被移动、改名或删除：{path}");
+        }
+    }
+
+    [TestMethod]
+    public async Task BackupAsync_RetentionAppliesWithinTheChainOnly()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var rootBackupDirectory = Path.Combine(Path.GetDirectoryName(database.Path)!, "备份");
+        Directory.CreateDirectory(rootBackupDirectory);
+        var legacyPaths = new[]
+        {
+            Path.Combine(rootBackupDirectory, "console-2026-08-08.db"),
+            Path.Combine(rootBackupDirectory, "win-console-2026-08-08.db"),
+            Path.Combine(rootBackupDirectory, "console-2026-08-08.db-wal"),
+        };
+        foreach (var path in legacyPaths)
+        {
+            await File.WriteAllTextAsync(path, "legacy");
+        }
+        var maintenance = OpenMaintenance(database);
+        var first = await maintenance.BackupAsync();
+        var chainDirectory = Path.GetDirectoryName(first.Path)!;
+        for (var day = 1; day <= 14; day++)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(chainDirectory, $"win-console-2000-01-{day:00}.db"),
+                "obsolete snapshot");
+        }
+
+        var second = await maintenance.BackupAsync();
+
+        Assert.AreEqual(14, Directory.GetFiles(chainDirectory, "win-console-*.db").Length, "保留只在本链目录内生效。");
+        Assert.IsFalse(File.Exists(Path.Combine(chainDirectory, "win-console-2000-01-01.db")), "最旧链内快照应被清理。");
+        Assert.AreEqual(1, second.PrunedCount);
+        foreach (var path in legacyPaths)
+        {
+            Assert.IsTrue(File.Exists(path), "根目录历史文件不得被清理。");
+        }
+    }
+
+    [TestMethod]
+    public async Task LastBackupAsync_WithoutAnyBackupReportsNothingAndWritesNothing()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+
+        var status = await OpenMaintenance(database).LastBackupAsync();
+
+        Assert.IsNull(status.LastBackupAt);
+        Assert.AreEqual(0, status.ExistingCount);
+        Assert.AreEqual(0L, await SeedRowCountAsync(database.Path), "只读路径不得写入种子。");
+    }
+
+    private static async Task<long> SeedRowCountAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM meta WHERE k='backup_chain_seed'";
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
+    }
+
+    private static async Task CreateMinimalDatabaseAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+            CREATE TABLE edit_log (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
+              source TEXT NOT NULL, tbl TEXT NOT NULL, item_id TEXT NOT NULL,
+              field TEXT NOT NULL DEFAULT '', op TEXT NOT NULL DEFAULT 'update',
+              old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '',
+              result TEXT NOT NULL DEFAULT 'success'
+            );
+            INSERT INTO meta(k, v) VALUES('schema_version', '1.1');
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class TempDirectory : IDisposable
+    {
+        public TempDirectory()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "SiteWindows.Core.Tests",
+                "BackupChain",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
     }
 
     private static IItemWriter OpenWriter(TemporaryV11Database database) =>

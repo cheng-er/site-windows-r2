@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
@@ -14,44 +16,102 @@ namespace SiteWindows.Core.Internal;
 internal sealed class SqliteMaintenanceService : IMaintenanceService
 {
     private const int RetentionCount = 14;
+    private const string ChainSeedKey = "backup_chain_seed";
     private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
     private static readonly Regex BackupFileName = new(
         "^win-console-\\d{4}-\\d{2}-\\d{2}\\.db$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly SqliteConnectionFactory _connections;
-    private readonly string _backupDirectory;
+    private readonly string _databasePath;
+    private readonly string _rootBackupDirectory;
+    private string? _chainDirectory;
 
     public SqliteMaintenanceService(SqliteConnectionFactory connections, string databasePath)
     {
         ArgumentNullException.ThrowIfNull(connections);
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         _connections = connections;
-        _backupDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, "备份");
+        _databasePath = Path.GetFullPath(databasePath);
+        _rootBackupDirectory = Path.Combine(Path.GetDirectoryName(_databasePath)!, "备份");
+    }
+
+    /// <summary>
+    /// CR-024A：备份链目录 = 备份\{chainId}\，chainId = SHA256(规范化库路径 + 库内种子) 前 16 位。
+    /// 同一目录下的生产库/预演库/底档因此各有自己的命名空间，不再互相覆盖。
+    /// </summary>
+    private async Task<string> ResolveChainDirectoryAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        if (_chainDirectory is not null) return _chainDirectory;
+
+        var seed = await ReadOrCreateChainSeedAsync(connection, transaction, cancellationToken);
+        // 路径必须规范化并折叠大小写：否则 D:\a\x.db 与 d:/a/x.db 会算成两条链。
+        var normalizedPath = _databasePath.ToLowerInvariant();
+        // 沿用仓内既有写法（见 SqliteSyncService.cs:1969），不要换成 ToHexStringLower。
+        var digest = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath + seed))).ToLowerInvariant();
+        _chainDirectory = Path.Combine(_rootBackupDirectory, digest[..16]);
+        return _chainDirectory;
+    }
+
+    /// <summary>
+    /// 种子一次生成、永不改写。存 meta 行而非 schema——设计方已实测旧版 Python 的
+    /// db.initialize() 只 upsert schema_version、从不删 meta 行，种子可安全共存。
+    /// </summary>
+    private static async Task<string> ReadOrCreateChainSeedAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT v FROM meta WHERE k=$key";
+            read.Parameters.AddWithValue("$key", ChainSeedKey);
+            var existing = Convert.ToString(await read.ExecuteScalarAsync(cancellationToken));
+            if (!string.IsNullOrWhiteSpace(existing)) return existing;
+        }
+
+        var seed = Guid.NewGuid().ToString("N");
+        await using var write = connection.CreateCommand();
+        write.Transaction = transaction;
+        write.CommandText = """
+            INSERT INTO meta(k, v) VALUES($key, $value)
+            ON CONFLICT(k) DO UPDATE SET v=excluded.v
+            """;
+        write.Parameters.AddWithValue("$key", ChainSeedKey);
+        write.Parameters.AddWithValue("$value", seed);
+        await write.ExecuteNonQueryAsync(cancellationToken);
+        return seed;
     }
 
     public async Task<BackupResult> BackupAsync(CancellationToken cancellationToken = default)
     {
         var backupAt = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
-        var target = Path.Combine(
-            _backupDirectory,
-            $"win-console-{backupAt:yyyy-MM-dd}.db");
-        var temporary = Path.Combine(
-            _backupDirectory,
-            $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
 
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
         {
-            Directory.CreateDirectory(_backupDirectory);
             await using var source = await _connections.OpenForWriteAsync(cancellationToken);
+
+            // CR-024A：链目录要先解出来（可能需要写入种子），再算目标路径。
+            var chainDirectory = await ResolveChainDirectoryAsync(source, null, cancellationToken);
+            var target = Path.Combine(chainDirectory, $"win-console-{backupAt:yyyy-MM-dd}.db");
+            var temporary = Path.Combine(
+                chainDirectory,
+                $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
+            Directory.CreateDirectory(chainDirectory);
+
             try
             {
                 await CreateVerifiedSnapshotAsync(source, temporary, cancellationToken);
                 File.Move(temporary, target, overwrite: true);
 
-                var prunedCount = PruneOldBackups();
-                var backupCount = GetBackupFiles().Count;
+                var prunedCount = PruneOldBackups(chainDirectory);
+                var backupCount = GetBackupFiles(chainDirectory).Count;
                 using var transaction = source.BeginTransaction(deferred: false);
                 try
                 {
@@ -60,6 +120,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
                         transaction,
                         backupAt,
                         target,
+                        Path.GetFileName(chainDirectory),
                         backupCount,
                         prunedCount,
                         cancellationToken);
@@ -84,17 +145,32 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         }
     }
 
-    public Task<BackupStatus> LastBackupAsync(CancellationToken cancellationToken = default)
+    public async Task<BackupStatus> LastBackupAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var backups = GetBackupFiles();
+
+        // CR-024A：链目录要靠库内种子解出来。这里只读，不取写门。
+        await using var connection = await _connections.OpenReadOnlyAsync(cancellationToken);
+
+        // 无种子 = 从未备份过。只读连接写不了种子，直接按「没有备份」返回、绝不落盘。
+        await using var probe = connection.CreateCommand();
+        probe.CommandText = "SELECT v FROM meta WHERE k=$key";
+        probe.Parameters.AddWithValue("$key", ChainSeedKey);
+        var seed = Convert.ToString(await probe.ExecuteScalarAsync(cancellationToken));
+        if (string.IsNullOrWhiteSpace(seed))
+        {
+            return new BackupStatus(null, 0);
+        }
+
+        var chainDirectory = await ResolveChainDirectoryAsync(connection, null, cancellationToken);
+        var backups = GetBackupFiles(chainDirectory);
         var latest = backups
             .OrderByDescending(file => file.Name, StringComparer.Ordinal)
             .FirstOrDefault();
         DateTimeOffset? lastBackupAt = latest is null
             ? null
             : new DateTimeOffset(latest.LastWriteTimeUtc, TimeSpan.Zero).ToOffset(ChinaOffset);
-        return Task.FromResult(new BackupStatus(lastBackupAt, backups.Count));
+        return new BackupStatus(lastBackupAt, backups.Count);
     }
 
     private static async Task CreateVerifiedSnapshotAsync(
@@ -123,9 +199,9 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         }
     }
 
-    private int PruneOldBackups()
+    private static int PruneOldBackups(string chainDirectory)
     {
-        var obsolete = GetBackupFiles()
+        var obsolete = GetBackupFiles(chainDirectory)
             .OrderByDescending(file => file.Name, StringComparer.Ordinal)
             .Skip(RetentionCount)
             .ToArray();
@@ -137,14 +213,18 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         return obsolete.Length;
     }
 
-    private List<FileInfo> GetBackupFiles()
+    /// <summary>
+    /// CR-024A：只在本链目录内枚举。根 `备份\` 下的历史文件（旧命名 console-*.db、
+    /// 以及 -shm/-wal 残留）**一律不碰**——那是用户仅有的真实备份，既不计数也不清理。
+    /// </summary>
+    private static List<FileInfo> GetBackupFiles(string chainDirectory)
     {
-        if (!Directory.Exists(_backupDirectory))
+        if (!Directory.Exists(chainDirectory))
         {
             return [];
         }
 
-        return Directory.EnumerateFiles(_backupDirectory, "*.db", SearchOption.TopDirectoryOnly)
+        return Directory.EnumerateFiles(chainDirectory, "*.db", SearchOption.TopDirectoryOnly)
             .Select(path => new FileInfo(path))
             .Where(file => BackupFileName.IsMatch(file.Name))
             .ToList();
@@ -155,6 +235,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         SqliteTransaction transaction,
         DateTimeOffset backupAt,
         string path,
+        string chainId,
         int backupCount,
         int prunedCount,
         CancellationToken cancellationToken)
@@ -168,7 +249,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         command.Parameters.AddWithValue("$at", FormatTimestamp(backupAt));
         command.Parameters.AddWithValue(
             "$newValue",
-            $"{{\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}}}");
+            $"{{\"chain\":\"{chainId}\",\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}}}");
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
