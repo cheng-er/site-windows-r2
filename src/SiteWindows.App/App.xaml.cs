@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels;
@@ -121,14 +120,14 @@ public partial class App : System.Windows.Application
         catch (Exception exception)
         {
             // 编排本身出错不能阻塞退出；照常往下走收尾。
-            Trace.WriteLine($"[CR-022] 关停编排异常：{exception.Message}");
+            DiagnosticLog.Default.Write("exit", $"关停编排异常：{exception.Message}");
         }
 
         // 托盘留到这里才释放：等待期间用户仍要能再点一次退出以升级为强制。
         _tray?.Dispose();
         _tray = null;
 
-        if (report is not null) Trace.WriteLine($"[CR-022] 关停结果：{report.Summary}");
+        if (report is not null) DiagnosticLog.Default.Write("exit", $"关停结果：{report.Summary}");
 
         if (report?.ForceRequired == true)
         {
@@ -146,7 +145,7 @@ public partial class App : System.Windows.Application
     /// </summary>
     private static void ForceExit(string reason)
     {
-        Trace.WriteLine($"[CR-022] 强制退出：{reason}");
+        DiagnosticLog.Default.Write("exit", $"强制退出：{reason}");
         Environment.Exit(0);
     }
 

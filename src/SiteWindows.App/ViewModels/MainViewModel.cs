@@ -1011,18 +1011,50 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         try
         {
             if (_isStopping) return;
-            await EnsureDailyBackupAsync();
-            if (_isStopping) return;
-            var candidates = await _reminder.ScanAsync(TimeText.SiteNow());
-            foreach (var candidate in candidates)
+
+            // CR-023：备份自己失败就自己报，不再冒充「提醒扫描失败」，也不再拖垮整轮扫描。
+            try
             {
-                WindowsNotificationService.Show(candidate);
-                await _reminder.MarkFiredAsync(candidate.ItemId, candidate.Kind, candidate.At);
+                await EnsureDailyBackupAsync();
             }
+            catch (Exception exception)
+            {
+                DiagnosticLog.Default.Write("backup", $"每日备份失败：{exception.Message}");
+                DatabaseError = $"每日备份失败：{exception.Message}";
+            }
+
+            if (_isStopping) return;
+
+            IReadOnlyList<ReminderCandidate> candidates;
+            try
+            {
+                candidates = await _reminder.ScanAsync(TimeText.SiteNow());
+            }
+            catch (Exception exception)
+            {
+                DiagnosticLog.Default.Write("reminder", $"扫描查询失败：{exception.Message}");
+                DatabaseError = $"提醒扫描失败：{exception.Message}";
+                return;
+            }
+
+            // CR-023：逐条派发，一条失败不影响其余（D5）。
+            var dispatcher = new ReminderDispatcher(
+                WindowsNotificationService.Show,
+                (candidate, token) => _reminder.MarkFiredAsync(candidate.ItemId, candidate.Kind, candidate.At, token));
+            var report = await dispatcher.DispatchAsync(candidates);
+
+            if (report.HasFailures)
+            {
+                DiagnosticLog.Default.Write("reminder", report.Summary);
+                DatabaseError = $"部分提醒未能发出：{report.Summary}";
+            }
+
             await RefreshTrayAttentionAsync();
         }
         catch (Exception ex)
         {
+            // 兜底仍保留：托盘刷新等意外仍要有人接。
+            DiagnosticLog.Default.Write("reminder", $"提醒扫描异常：{ex.Message}");
             DatabaseError = $"提醒扫描失败：{ex.Message}";
         }
         finally
