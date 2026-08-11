@@ -306,6 +306,42 @@ public sealed class ReplicationShadowWriterTests
     }
 
     [TestMethod]
+    public async Task Journal_NoOpFilteringKeepsPersistedSequencesContiguousAcrossTransactions()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+            collector.AddRegister("items", "b", "status", "set", JsonSerializer.SerializeToElement("未开始"), at);
+            collector.AddRegister("recurrences", "r", "enabled", "set", JsonSerializer.SerializeToElement(1), at);
+            collector.AddRegister("recurrences", "r", "template", "set", JsonSerializer.SerializeToElement(new { text = "旧模板" }), at);
+        });
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "status", "set", JsonSerializer.SerializeToElement("跟进中"), at);
+            collector.AddRegister("items", "b", "status", "set", JsonSerializer.SerializeToElement("进行中"), at);
+            collector.AddRegister("recurrences", "r", "enabled", "set", JsonSerializer.SerializeToElement(1), at);
+            collector.AddRegister("recurrences", "r", "template", "set", JsonSerializer.SerializeToElement(new { text = "新模板" }), at);
+        });
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "c", "text", "set", JsonSerializer.SerializeToElement("下一事务"), at));
+
+        var ops = await ReadOpsAsync(database.Path);
+        CollectionAssert.AreEqual(
+            Enumerable.Range(1, ops.Count).Select(value => (long)value).ToList(),
+            ops.Select(op => op.OriginSeq).ToList(),
+            "no-op 过滤不得消耗本地 origin_seq。下一事务必须紧接最后一条已落盘操作。");
+        CollectionAssert.AreEqual(
+            Enumerable.Range(1, ops.Count).Select(value => (long)value).ToList(),
+            ops.Select(op => op.RelaySeq).ToList());
+        CollectionAssert.AreEqual(
+            new[] { "status", "template" },
+            ops.Where(op => op.LogicalVersion == 2).Select(op => op.Field).ToArray());
+    }
+
+    [TestMethod]
     public async Task Journal_ConsecutiveTransactionsIncreaseLogicalVersion()
     {
         await using var database = await CreateMigratedDatabaseAsync();
@@ -773,13 +809,15 @@ public sealed class ReplicationShadowWriterTests
 
         await sync.IngestAsync();
         var ops = await ReadOpsAsync(database.Path);
-        Assert.AreEqual(4, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"));
+        Assert.AreEqual(5, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"));
         CollectionAssert.AreEquivalent(
-            new[] { "front", "sections", "src_mtime", "imported_at" },
+            new[] { "$entity", "front", "sections", "src_mtime", "imported_at" },
             ops.Where(op => op.Tbl == "daily_logs").Select(op => op.Field).ToList());
 
         await sync.IngestAsync();
-        Assert.AreEqual(4, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"), "相同日报不得重复产操作。");
+        ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(5, ops.Count(op => op.Tbl == "daily_logs" && op.Kind == "set"), "相同日报不得重复产操作。");
+        Assert.AreEqual(1, ops.Count(op => op.Tbl == "daily_logs" && op.Field == "$entity"));
     }
 
     // ─────────────────────────── 周期规则（§2.3） ───────────────────────────
@@ -812,6 +850,75 @@ public sealed class ReplicationShadowWriterTests
         Assert.AreEqual("$entity", deleteOp.Field);
         Assert.AreEqual("null", deleteOp.ValueJson);
         Assert.AreEqual(1L, await database.GetCountAsync("tombstones"), "删除必须同事务写墓碑。");
+    }
+
+    [TestMethod]
+    public async Task Recurrence_EffectiveShadowMatchesCommittedRowAfterCreateUpdateAndToggle()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var service = OpenRecurrences(database);
+        var created = await service.CreateAsync(new RecurrenceDraft
+        {
+            Template = "{\"text\":\"周期任务\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            LeadDays = 1,
+            NextDue = "2026-08-17",
+        });
+        await AssertRecurrenceShadowMatchesAsync(database.Path, created.Id);
+
+        await Task.Delay(2);
+        var beforeUpdate = await ReadOpsAsync(database.Path);
+        var updated = await service.UpdateAsync(created.Id, new RecurrenceUpdate
+        {
+            Template = "{\"text\":\"更新周期任务\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            LeadDays = 1,
+            NextDue = "2026-08-17",
+        });
+        var updateOps = (await ReadOpsAsync(database.Path)).Skip(beforeUpdate.Count).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { "template", "created_at" },
+            updateOps.Select(op => op.Field).ToList(),
+            "recurrence 普通更新只记录真正改变的冻结字段。");
+        await AssertRecurrenceShadowMatchesAsync(database.Path, updated.Id);
+
+        await Task.Delay(2);
+        var beforeToggle = (await ReadOpsAsync(database.Path)).Count;
+        await service.SetEnabledAsync(created.Id, false);
+        var toggleOps = (await ReadOpsAsync(database.Path)).Skip(beforeToggle).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { "enabled", "created_at" },
+            toggleOps.Select(op => op.Field).ToList(),
+            "enabled 与同事务更新的 created_at 必须一起记账。");
+        await AssertRecurrenceShadowMatchesAsync(database.Path, created.Id);
+    }
+
+    [TestMethod]
+    public async Task Recurrence_UpdateOnLegacyRowEmitsOnlyActuallyChangedFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var service = OpenRecurrences(database);
+        var created = await service.CreateAsync(new RecurrenceDraft
+        {
+            Template = "{\"text\":\"旧周期\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            LeadDays = 1,
+            NextDue = "2026-08-17",
+        });
+        await ClearShadowStateAsync(database);
+        await Task.Delay(2);
+
+        await service.UpdateAsync(created.Id, new RecurrenceUpdate
+        {
+            Template = "{\"text\":\"新周期\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            LeadDays = 1,
+            NextDue = "2026-08-17",
+        });
+
+        CollectionAssert.AreEquivalent(
+            new[] { "template", "created_at" },
+            (await ReadOpsAsync(database.Path)).Select(op => op.Field).ToList());
     }
 
     [TestMethod]
@@ -893,6 +1000,56 @@ public sealed class ReplicationShadowWriterTests
         Assert.AreEqual(1, importOps.Select(op => op.BatchId).Distinct().Count(), "年度导入必须是单批。");
     }
 
+    [TestMethod]
+    public async Task ProgressImport_UnchangedLegacySurvivorEmitsNoOperations()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var node = await OpenProgressWriter(database).AddLocalNodeAsync(new ProgressNodeDraft
+        {
+            Id = "legacy-survivor",
+            Sequence = "1",
+            Title = "未变化节点",
+            Status = "进行中",
+            IsLeaf = 1,
+            NeedsReport = 1,
+            Gantt = "{\"percent\":25}",
+            Source = "{\"kind\":\"mpp\"}",
+        });
+        await ClearShadowStateAsync(database);
+
+        await OpenImport(database).ImportYearlyPlanAsync(
+            await WritePlanAsync(JsonSerializer.Serialize(new[] { node })));
+
+        Assert.AreEqual(0, (await ReadOpsAsync(database.Path)).Count,
+            "迁移后的 legacy 保留节点若冻结值未变，不得把 clear/reinsert 记成伪编辑。");
+    }
+
+    [TestMethod]
+    public async Task ProgressImport_SurvivingLegacyNodeEmitsOnlyChangedFrozenFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var node = await OpenProgressWriter(database).AddLocalNodeAsync(new ProgressNodeDraft
+        {
+            Id = "legacy-changed",
+            Sequence = "1",
+            Title = "旧标题",
+            Status = "进行中",
+            IsSummary = 1,
+            Gantt = "{\"percent\":25}",
+            Source = "{\"kind\":\"mpp\"}",
+        });
+        await ClearShadowStateAsync(database);
+
+        await OpenImport(database).ImportYearlyPlanAsync(
+            await WritePlanAsync(JsonSerializer.Serialize(new[] { node with { Title = "新标题" } })));
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1, ops.Count);
+        Assert.AreEqual("title", ops[0].Field);
+        Assert.AreEqual("legacy-changed", ops[0].ItemId);
+        Assert.AreEqual("新标题", ParseString(ops[0].ValueJson));
+    }
+
     // ─────────────────────────── v1 对端合并（§2.3） ───────────────────────────
 
     [TestMethod]
@@ -936,6 +1093,188 @@ public sealed class ReplicationShadowWriterTests
             }),
             DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
         Assert.AreEqual(before, (await ReadOpsAsync(database.Path)).Count, "游标跳过不得产操作。");
+    }
+
+    [TestMethod]
+    public async Task PeerMerge_ItemTombstoneUsesEntityDeleteAndNewerRowRestoresEntity()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var item = await OpenWriter(database).CreateAsync(new ItemDraft { ItemType = "task", Text = "待删除" });
+        var beforeDelete = (await ReadOpsAsync(database.Path)).Count;
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2030-01-01T10:00:00+08:00",
+                SyncRevWatermark = 1,
+                Tombstones =
+                [
+                    new TombstoneEntry
+                    {
+                        Id = item.Id,
+                        Table = "items",
+                        DeletedAt = "2030-01-01T10:00:00+08:00",
+                        ByDevice = "pc-other123",
+                    },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
+
+        var deleteOps = (await ReadOpsAsync(database.Path)).Skip(beforeDelete).Where(op => op.ItemId == item.Id).ToList();
+        Assert.AreEqual(1, deleteOps.Count);
+        Assert.AreEqual("$entity", deleteOps[0].Field);
+        Assert.AreEqual("delete", deleteOps[0].Kind);
+        Assert.AreEqual("null", deleteOps[0].ValueJson);
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, $"SELECT archived FROM items WHERE id='{item.Id}'"));
+
+        var beforeRestore = (await ReadOpsAsync(database.Path)).Count;
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2030-01-02T10:00:00+08:00",
+                SyncRevWatermark = 2,
+                Items =
+                [
+                    item with
+                    {
+                        Text = "已恢复",
+                        Archived = 0,
+                        UpdatedAt = "2030-01-02T10:00:00+08:00",
+                        SyncRev = item.SyncRev + 1,
+                    },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-02T11:00:00+08:00"));
+
+        var restoreOps = (await ReadOpsAsync(database.Path)).Skip(beforeRestore).Where(op => op.ItemId == item.Id).ToList();
+        Assert.AreEqual(1, restoreOps.Count(op => op.Field == "$entity" && op.Kind == "set"));
+        Assert.AreEqual(0L, await ScalarLongAsync(database.Path, $"SELECT COUNT(*) FROM tombstones WHERE tbl='items' AND id='{item.Id}'"));
+        Assert.AreEqual(0L, await ScalarLongAsync(database.Path, $"SELECT archived FROM items WHERE id='{item.Id}'"));
+    }
+
+    [TestMethod]
+    public async Task PeerMerge_OrdinaryWholeRowUpdatesEmitOnlyChangedFrozenFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var recurrence = await OpenRecurrences(database).CreateAsync(new RecurrenceDraft
+        {
+            Template = "{\"text\":\"旧周期\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+            Rule = "weekly:MON",
+            NextDue = "2026-08-17",
+        });
+        var progress = await OpenProgressWriter(database).AddLocalNodeAsync(new ProgressNodeDraft
+        {
+            Id = "peer-progress",
+            Sequence = "1",
+            Title = "节点",
+            Status = "未开始",
+        });
+        await ClearShadowStateAsync(database);
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2030-01-01T10:00:00+08:00",
+                SyncRevWatermark = 1,
+                Recurrences =
+                [
+                    recurrence with
+                    {
+                        Template = "{\"text\":\"新周期\",\"biz_type\":\"计划\",\"priority\":\"跟进\",\"tags\":[]}",
+                        CreatedAt = "2030-01-01T10:00:00+08:00",
+                    },
+                ],
+                ProgressNodes =
+                [
+                    progress with
+                    {
+                        Status = "进行中",
+                        UpdatedAt = "2030-01-01T10:00:00+08:00",
+                    },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
+
+        var ops = await ReadOpsAsync(database.Path);
+        CollectionAssert.AreEquivalent(
+            new[] { "template", "created_at" },
+            ops.Where(op => op.ItemId == recurrence.Id).Select(op => op.Field).ToList());
+        CollectionAssert.AreEquivalent(
+            new[] { "status" },
+            ops.Where(op => op.ItemId == progress.Id).Select(op => op.Field).ToList());
+        Assert.AreEqual(0, ops.Count(op => op.Field == "$entity"), "普通 whole-row update 不得改实体寄存器。");
+
+        var beforeLosing = ops.Count;
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2029-01-01T10:00:00+08:00",
+                SyncRevWatermark = 2,
+                Recurrences = [recurrence],
+                ProgressNodes = [progress],
+            }),
+            DateTimeOffset.Parse("2030-01-01T12:00:00+08:00"));
+        Assert.AreEqual(beforeLosing, (await ReadOpsAsync(database.Path)).Count,
+            "输给本机值的 v1 whole-row 不得产 shadow 操作。");
+    }
+
+    [TestMethod]
+    public async Task PeerMerge_DailyLogCreateHasEntityRegisterAndUpdateHasOnlyChangedFields()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var merge = new SiteWindowsCoreFactory().OpenPeerMergeService(database.Path);
+        var created = new DailyLog
+        {
+            Date = "2030-01-01",
+            Front = "{}",
+            Sections = "[]",
+            SourceModifiedTime = 1,
+            ImportedAt = "2030-01-01T10:00:00+08:00",
+        };
+
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = created.ImportedAt,
+                SyncRevWatermark = 1,
+                DailyLogs = [created],
+            }),
+            DateTimeOffset.Parse("2030-01-01T11:00:00+08:00"));
+        var ops = await ReadOpsAsync(database.Path);
+        CollectionAssert.AreEquivalent(
+            new[] { "$entity", "front", "sections", "src_mtime", "imported_at" },
+            ops.Where(op => op.ItemId == created.Date).Select(op => op.Field).ToList());
+
+        await ClearShadowStateAsync(database);
+        var beforeUpdate = 0;
+        await merge.MergePeerStateAsync(
+            JsonSerializer.Serialize(new PeerEndpointState
+            {
+                DeviceId = "pc-other123",
+                GeneratedAt = "2030-01-02T10:00:00+08:00",
+                SyncRevWatermark = 2,
+                DailyLogs =
+                [
+                    created with
+                    {
+                        Front = "{\"weather\":\"sunny\"}",
+                        ImportedAt = "2030-01-02T10:00:00+08:00",
+                    },
+                ],
+            }),
+            DateTimeOffset.Parse("2030-01-02T11:00:00+08:00"));
+        var updateOps = (await ReadOpsAsync(database.Path)).Skip(beforeUpdate).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { "front", "imported_at" },
+            updateOps.Select(op => op.Field).ToList());
+        Assert.AreEqual(0, updateOps.Count(op => op.Field == "$entity"));
     }
 
     [TestMethod]
@@ -1065,6 +1404,60 @@ public sealed class ReplicationShadowWriterTests
     {
         using var document = JsonDocument.Parse(valueJson);
         return document.RootElement.GetString() ?? "";
+    }
+
+    private static async Task ClearShadowStateAsync(TemporaryV11Database database)
+    {
+        await database.ExecuteAsync(
+            "DELETE FROM replication_field_versions; DELETE FROM replication_ops;");
+    }
+
+    private static async Task AssertRecurrenceShadowMatchesAsync(string path, string recurrenceId)
+    {
+        await using var connection = await OpenReadOnlyAsync(path);
+        var expected = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        await using (var row = connection.CreateCommand())
+        {
+            row.CommandText = """
+                SELECT enabled, template, rule, lead_days, next_due, created_at
+                FROM recurrences
+                WHERE id=$id
+                """;
+            row.Parameters.AddWithValue("$id", recurrenceId);
+            await using var reader = await row.ExecuteReaderAsync();
+            Assert.IsTrue(await reader.ReadAsync(), "recurrence 业务行必须存在。");
+            expected["enabled"] = ReplicationSurface.ValueElement("recurrences", "enabled", reader.GetInt32(0));
+            expected["template"] = ReplicationSurface.ValueElement("recurrences", "template", reader.GetString(1));
+            expected["rule"] = ReplicationSurface.ValueElement("recurrences", "rule", reader.GetString(2));
+            expected["lead_days"] = ReplicationSurface.ValueElement("recurrences", "lead_days", reader.GetInt32(3));
+            expected["next_due"] = ReplicationSurface.ValueElement("recurrences", "next_due", reader.GetString(4));
+            expected["created_at"] = ReplicationSurface.ValueElement("recurrences", "created_at", reader.GetString(5));
+        }
+
+        var effective = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        await using (var versions = connection.CreateCommand())
+        {
+            versions.CommandText = """
+                SELECT fv.field, ops.value_json
+                FROM replication_field_versions AS fv
+                JOIN replication_ops AS ops ON ops.op_id=fv.op_id
+                WHERE fv.tbl='recurrences' AND fv.item_id=$id AND fv.field<>'$entity'
+                """;
+            versions.Parameters.AddWithValue("$id", recurrenceId);
+            await using var reader = await versions.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                effective[reader.GetString(0)] = JsonDocument.Parse(reader.GetString(1)).RootElement.Clone();
+            }
+        }
+
+        CollectionAssert.AreEquivalent(expected.Keys.ToArray(), effective.Keys.ToArray());
+        foreach (var (field, expectedValue) in expected)
+        {
+            Assert.IsTrue(
+                JsonElement.DeepEquals(expectedValue, effective[field]),
+                $"recurrences.{field} 的有效 shadow 值必须等于业务行。expected={expectedValue.GetRawText()}, actual={effective[field].GetRawText()}");
+        }
     }
 
     private static async Task<SqliteConnection> OpenReadOnlyAsync(string path)
@@ -1235,5 +1628,3 @@ public sealed class ReplicationShadowWriterTests
         string OriginDeviceId,
         string OpId);
 }
-
-

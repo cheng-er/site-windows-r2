@@ -129,7 +129,8 @@ internal sealed class SqlitePeerMergeService(
                 continue;
             }
 
-            if (tombstone is not null)
+            var restoringEntity = tombstone is not null;
+            if (restoringEntity)
             {
                 await DeleteTombstoneAsync(connection, transaction, incoming.Id, "items", at, ct);
             }
@@ -226,7 +227,12 @@ internal sealed class SqlitePeerMergeService(
             merged = merged with { SyncRev = Math.Max(local.SyncRev, incoming.SyncRev) };
             var changes = ItemChanges(local, merged);
             var rejectedChanges = ItemChanges(incoming, merged);
-            if (changes.Count == 0 && rejectedChanges.Count == 0)
+            if (restoringEntity)
+            {
+                RecordEntityActive(collector, "items", incoming.Id, at);
+            }
+
+            if (changes.Count == 0 && rejectedChanges.Count == 0 && !restoringEntity)
             {
                 continue;
             }
@@ -301,7 +307,8 @@ internal sealed class SqlitePeerMergeService(
                 continue;
             }
 
-            if (tombstone is not null)
+            var restoringEntity = tombstone is not null;
+            if (restoringEntity)
             {
                 await DeleteTombstoneAsync(connection, transaction, incoming.Id, "recurrences", at, ct);
             }
@@ -310,7 +317,7 @@ internal sealed class SqlitePeerMergeService(
             if (local is null)
             {
                 await UpsertRecurrenceAsync(connection, transaction, incoming, ct);
-                RecordPeerRecurrence(collector, incoming, at);
+                RecordPeerRecurrenceCreate(collector, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "recurrences", incoming.Id, "", "create", "", JsonSerializer.Serialize(incoming), ct);
                 counts.Added++;
             }
@@ -318,10 +325,19 @@ internal sealed class SqlitePeerMergeService(
                      && incoming != local)
             {
                 await UpsertRecurrenceAsync(connection, transaction, incoming, ct);
-                RecordPeerRecurrence(collector, incoming, at);
+                if (restoringEntity)
+                {
+                    RecordEntityActive(collector, "recurrences", incoming.Id, at);
+                }
+
+                RecordPeerRecurrenceChanges(collector, local, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "recurrences", incoming.Id, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
                 counts.Updated++;
                 counts.Conflicts++;
+            }
+            else if (restoringEntity)
+            {
+                RecordEntityActive(collector, "recurrences", incoming.Id, at);
             }
         }
     }
@@ -343,7 +359,8 @@ internal sealed class SqlitePeerMergeService(
                 continue;
             }
 
-            if (tombstone is not null)
+            var restoringEntity = tombstone is not null;
+            if (restoringEntity)
             {
                 await DeleteTombstoneAsync(connection, transaction, incoming.Id, "progress_nodes", at, ct);
             }
@@ -352,7 +369,7 @@ internal sealed class SqlitePeerMergeService(
             if (local is null)
             {
                 await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
-                RecordPeerProgressNode(collector, incoming, at);
+                RecordPeerProgressNodeCreate(collector, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "", "create", "", JsonSerializer.Serialize(incoming), ct);
                 counts.Added++;
             }
@@ -361,10 +378,19 @@ internal sealed class SqlitePeerMergeService(
             {
                 // Legacy lock columns are ordinary payload data and never affect C2C LWW ordering.
                 await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
-                RecordPeerProgressNode(collector, incoming, at);
+                if (restoringEntity)
+                {
+                    RecordEntityActive(collector, "progress_nodes", incoming.Id, at);
+                }
+
+                RecordPeerProgressNodeChanges(collector, local, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
                 counts.Updated++;
                 counts.Conflicts++;
+            }
+            else if (restoringEntity)
+            {
+                RecordEntityActive(collector, "progress_nodes", incoming.Id, at);
             }
         }
     }
@@ -386,7 +412,8 @@ internal sealed class SqlitePeerMergeService(
                 continue;
             }
 
-            if (tombstone is not null)
+            var restoringEntity = tombstone is not null;
+            if (restoringEntity)
             {
                 await DeleteTombstoneAsync(connection, transaction, incoming.Date, "daily_logs", at, ct);
             }
@@ -395,7 +422,7 @@ internal sealed class SqlitePeerMergeService(
             if (local is null)
             {
                 await UpsertDailyLogAsync(connection, transaction, incoming, ct);
-                RecordPeerDailyLog(collector, incoming, at);
+                RecordPeerDailyLogCreate(collector, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "daily_logs", incoming.Date, "", "create", "", JsonSerializer.Serialize(incoming), ct);
                 counts.Added++;
             }
@@ -403,10 +430,19 @@ internal sealed class SqlitePeerMergeService(
                      && incoming != local)
             {
                 await UpsertDailyLogAsync(connection, transaction, incoming, ct);
-                RecordPeerDailyLog(collector, incoming, at);
+                if (restoringEntity)
+                {
+                    RecordEntityActive(collector, "daily_logs", incoming.Date, at);
+                }
+
+                RecordPeerDailyLogChanges(collector, local, incoming, at);
                 await InsertAuditAsync(connection, transaction, at, "daily_logs", incoming.Date, "*", "update", JsonSerializer.Serialize(local), JsonSerializer.Serialize(incoming), ct);
                 counts.Updated++;
                 counts.Conflicts++;
+            }
+            else if (restoringEntity)
+            {
+                RecordEntityActive(collector, "daily_logs", incoming.Date, at);
             }
         }
     }
@@ -490,6 +526,13 @@ internal sealed class SqlitePeerMergeService(
                 local is null ? "create" : "update",
                 local is null ? "" : JsonSerializer.Serialize(local),
                 JsonSerializer.Serialize(incoming), ct);
+            collector.AddRegister(
+                incoming.Table,
+                incoming.Id,
+                "$entity",
+                "delete",
+                JsonSerializer.SerializeToElement((object?)null),
+                at);
 
             if (rowClock is null)
             {
@@ -502,14 +545,6 @@ internal sealed class SqlitePeerMergeService(
                     connection, transaction,
                     "UPDATE items SET archived=1 WHERE id=$id AND archived<>1", ct,
                     ("$id", incoming.Id));
-                // CR-031：v1 墓碑对 items 的领域规则是归档 → archived=1 的 shadow set。
-                collector.AddRegister(
-                    "items",
-                    incoming.Id,
-                    "archived",
-                    "set",
-                    ReplicationSurface.ValueElement("items", "archived", 1),
-                    at);
             }
             else
             {
@@ -518,14 +553,6 @@ internal sealed class SqlitePeerMergeService(
                     connection, transaction,
                     $"DELETE FROM {incoming.Table} WHERE {key}=$id", ct,
                     ("$id", incoming.Id));
-                // CR-031：行被删除的表按实体删除寄存器记录。
-                collector.AddRegister(
-                    incoming.Table,
-                    incoming.Id,
-                    "$entity",
-                    "delete",
-                    JsonSerializer.SerializeToElement((object?)null),
-                    at);
             }
 
             await InsertAuditAsync(
@@ -597,44 +624,61 @@ internal sealed class SqlitePeerMergeService(
             ReplicationSurface.ValueElement("items", field, value),
             at);
 
-    private static void RecordPeerRecurrence(ReplicationCollector collector, Recurrence recurrence, string at)
-    {
+    private static void RecordEntityActive(
+        ReplicationCollector collector,
+        string table,
+        string itemId,
+        string at) =>
         collector.AddRegister(
-            "recurrences",
-            recurrence.Id,
+            table,
+            itemId,
             "$entity",
             "set",
             JsonSerializer.SerializeToElement(new { state = "active" }),
             at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "enabled", "set",
-            ReplicationSurface.ValueElement("recurrences", "enabled", recurrence.Enabled), at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "template", "set",
-            ReplicationSurface.ValueElement("recurrences", "template", recurrence.Template), at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "rule", "set",
-            ReplicationSurface.ValueElement("recurrences", "rule", recurrence.Rule), at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "lead_days", "set",
-            ReplicationSurface.ValueElement("recurrences", "lead_days", recurrence.LeadDays), at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "next_due", "set",
-            ReplicationSurface.ValueElement("recurrences", "next_due", recurrence.NextDue), at);
-        collector.AddRegister(
-            "recurrences", recurrence.Id, "created_at", "set",
-            ReplicationSurface.ValueElement("recurrences", "created_at", recurrence.CreatedAt), at);
+
+    private static void RecordPeerRecurrenceCreate(ReplicationCollector collector, Recurrence recurrence, string at)
+    {
+        RecordEntityActive(collector, "recurrences", recurrence.Id, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "enabled", recurrence.Enabled, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "template", recurrence.Template, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "rule", recurrence.Rule, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "lead_days", recurrence.LeadDays, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "next_due", recurrence.NextDue, at);
+        AddRecurrenceRegister(collector, recurrence.Id, "created_at", recurrence.CreatedAt, at);
     }
 
-    private static void RecordPeerProgressNode(ReplicationCollector collector, ProgressNode node, string at)
+    private static void RecordPeerRecurrenceChanges(
+        ReplicationCollector collector,
+        Recurrence local,
+        Recurrence incoming,
+        string at)
     {
+        AddChangedRegister(collector, "recurrences", incoming.Id, "enabled", local.Enabled, incoming.Enabled, at);
+        AddChangedRegister(collector, "recurrences", incoming.Id, "template", local.Template, incoming.Template, at);
+        AddChangedRegister(collector, "recurrences", incoming.Id, "rule", local.Rule, incoming.Rule, at);
+        AddChangedRegister(collector, "recurrences", incoming.Id, "lead_days", local.LeadDays, incoming.LeadDays, at);
+        AddChangedRegister(collector, "recurrences", incoming.Id, "next_due", local.NextDue, incoming.NextDue, at);
+        AddChangedRegister(collector, "recurrences", incoming.Id, "created_at", local.CreatedAt, incoming.CreatedAt, at);
+    }
+
+    private static void AddRecurrenceRegister(
+        ReplicationCollector collector,
+        string recurrenceId,
+        string field,
+        object value,
+        string at) =>
         collector.AddRegister(
-            "progress_nodes",
-            node.Id,
-            "$entity",
+            "recurrences",
+            recurrenceId,
+            field,
             "set",
-            JsonSerializer.SerializeToElement(new { state = "active" }),
+            ReplicationSurface.ValueElement("recurrences", field, value),
             at);
+
+    private static void RecordPeerProgressNodeCreate(ReplicationCollector collector, ProgressNode node, string at)
+    {
+        RecordEntityActive(collector, "progress_nodes", node.Id, at);
         AddNodeRegister(collector, node.Id, "sequence", node.Sequence, at);
         AddNodeRegister(collector, node.Id, "title", node.Title, at);
         AddNodeRegister(collector, node.Id, "level1", node.Level1, at);
@@ -657,6 +701,34 @@ internal sealed class SqlitePeerMergeService(
         AddNodeRegister(collector, node.Id, "source", node.Source, at);
     }
 
+    private static void RecordPeerProgressNodeChanges(
+        ReplicationCollector collector,
+        ProgressNode local,
+        ProgressNode incoming,
+        string at)
+    {
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "sequence", local.Sequence, incoming.Sequence, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "title", local.Title, incoming.Title, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "level1", local.Level1, incoming.Level1, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "unit", local.Unit, incoming.Unit, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "workface", local.Workface, incoming.Workface, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "hierarchy", local.Hierarchy, incoming.Hierarchy, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "is_summary", local.IsSummary, incoming.IsSummary, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "is_leaf", local.IsLeaf, incoming.IsLeaf, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "status", local.Status, incoming.Status, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "planned_start", local.PlannedStart, incoming.PlannedStart, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "target_finish", local.TargetFinish, incoming.TargetFinish, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "latest_progress", local.LatestProgress, incoming.LatestProgress, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "actual_finish_date", local.ActualFinishDate, incoming.ActualFinishDate, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "delay_reason", local.DelayReason, incoming.DelayReason, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "impact_assessment", local.ImpactAssessment, incoming.ImpactAssessment, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "recovery_action", local.RecoveryAction, incoming.RecoveryAction, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "delay_note", local.DelayNote, incoming.DelayNote, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "needs_report", local.NeedsReport, incoming.NeedsReport, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "gantt", local.Gantt, incoming.Gantt, at);
+        AddChangedRegister(collector, "progress_nodes", incoming.Id, "source", local.Source, incoming.Source, at);
+    }
+
     private static void AddNodeRegister(ReplicationCollector collector, string nodeId, string field, object value, string at) =>
         collector.AddRegister(
             "progress_nodes",
@@ -666,8 +738,9 @@ internal sealed class SqlitePeerMergeService(
             ReplicationSurface.ValueElement("progress_nodes", field, value),
             at);
 
-    private static void RecordPeerDailyLog(ReplicationCollector collector, DailyLog log, string at)
+    private static void RecordPeerDailyLogCreate(ReplicationCollector collector, DailyLog log, string at)
     {
+        RecordEntityActive(collector, "daily_logs", log.Date, at);
         collector.AddRegister(
             "daily_logs", log.Date, "front", "set",
             ReplicationSurface.ValueElement("daily_logs", "front", log.Front), at);
@@ -680,6 +753,41 @@ internal sealed class SqlitePeerMergeService(
         collector.AddRegister(
             "daily_logs", log.Date, "imported_at", "set",
             ReplicationSurface.ValueElement("daily_logs", "imported_at", log.ImportedAt), at);
+    }
+
+    private static void RecordPeerDailyLogChanges(
+        ReplicationCollector collector,
+        DailyLog local,
+        DailyLog incoming,
+        string at)
+    {
+        AddChangedRegister(collector, "daily_logs", incoming.Date, "front", local.Front, incoming.Front, at);
+        AddChangedRegister(collector, "daily_logs", incoming.Date, "sections", local.Sections, incoming.Sections, at);
+        AddChangedRegister(collector, "daily_logs", incoming.Date, "src_mtime", local.SourceModifiedTime, incoming.SourceModifiedTime, at);
+        AddChangedRegister(collector, "daily_logs", incoming.Date, "imported_at", local.ImportedAt, incoming.ImportedAt, at);
+    }
+
+    private static void AddChangedRegister(
+        ReplicationCollector collector,
+        string table,
+        string itemId,
+        string field,
+        object oldValue,
+        object newValue,
+        string at)
+    {
+        if (Equals(oldValue, newValue))
+        {
+            return;
+        }
+
+        collector.AddRegister(
+            table,
+            itemId,
+            field,
+            "set",
+            ReplicationSurface.ValueElement(table, field, newValue),
+            at);
     }
 
     private async Task<int> RelayNewItemAsync(

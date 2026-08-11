@@ -1,129 +1,249 @@
-﻿===== DEBUG BUILD =====
-  Determining projects to restore...
-  All projects are up-to-date for restore.
+===== Debug solution build =====
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
-  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Debug\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Debug\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
   SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
 
-Build succeeded.
-    0 Warning(s)
-    0 Error(s)
+已成功生成。
+    0 个警告
+    0 个错误
 
-Time Elapsed 00:00:00.80
-
-===== FOCUSED TESTS (SchemaMigration|ReplicationShadowWriter) =====
+已用时间 00:00:03.00
+===== Focused SchemaMigration + ReplicationShadowWriter =====
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:    56, Skipped:     0, Total:    56, Duration: 3 s - SiteWindows.Core.Tests.dll (net10.0)
-
-===== FULL SOLUTION =====
+已通过! - 失败:     0，通过:    64，已跳过:     0，总计:    64，持续时间: 4 s - SiteWindows.Core.Tests.dll (net10.0)
+===== Full solution tests =====
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
   SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Debug\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
-A total of 1 test files matched the specified pattern.
+总共 1 个测试文件与指定模式相匹配。
   SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\bin\Debug\net10.0-windows10.0.18362.0\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:    44, Skipped:     0, Total:    44, Duration: 4 s - SiteWindows.App.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:    44，已跳过:     0，总计:    44，持续时间: 5 s - SiteWindows.App.Tests.dll (net10.0)
 
-Passed!  - Failed:     0, Passed:   204, Skipped:     0, Total:   204, Duration: 16 s - SiteWindows.Core.Tests.dll (net10.0)
-
-===== RELEASE APP BUILD =====
-  Determining projects to restore...
-  All projects are up-to-date for restore.
+已通过! - 失败:     0，通过:   212，已跳过:     0，总计:   212，持续时间: 16 s - SiteWindows.Core.Tests.dll (net10.0)
+===== Release App build =====
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Release\net10.0\SiteWindows.Core.dll
   SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\bin\Release\net10.0-windows10.0.18362.0\win-x64\SiteWindows.App.dll
 
-Build succeeded.
-    0 Warning(s)
-    0 Error(s)
+已成功生成。
+    0 个警告
+    0 个错误
 
-Time Elapsed 00:00:00.85
-
-===== FAULT-INJECTION x10 =====
--- run 1 --
+已用时间 00:00:02.49
+===== C1-C4 semantic regressions (detailed) =====
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+  已通过 Journal_NoOpFilteringKeepsPersistedSequencesContiguousAcrossTransactions [121 ms]
+  已通过 DailyLog_UpsertJournalsOnlyActualFrozenFields [98 ms]
+  已通过 Recurrence_EffectiveShadowMatchesCommittedRowAfterCreateUpdateAndToggle [85 ms]
+  已通过 Recurrence_UpdateOnLegacyRowEmitsOnlyActuallyChangedFields [59 ms]
+  已通过 ProgressImport_UnchangedLegacySurvivorEmitsNoOperations [70 ms]
+  已通过 ProgressImport_SurvivingLegacyNodeEmitsOnlyChangedFrozenFields [50 ms]
+  已通过 PeerMerge_ItemTombstoneUsesEntityDeleteAndNewerRowRestoresEntity [138 ms]
+  已通过 PeerMerge_OrdinaryWholeRowUpdatesEmitOnlyChangedFrozenFields [67 ms]
+  已通过 PeerMerge_DailyLogCreateHasEntityRegisterAndUpdateHasOnlyChangedFields [56 ms]
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 269 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 2 --
+测试运行成功。
+测试总数: 9
+     通过数: 9
+总时间: 1.1704 秒
+===== Fault injection x10 (migration + journal each iteration) =====
+fault_iteration=1
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 270 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 3 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 181 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=2
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 211 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 4 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 185 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=3
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 179 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 5 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 182 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=4
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 374 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 6 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 174 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=5
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 220 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 7 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 170 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=6
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 223 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 8 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 197 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=7
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 232 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 9 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 201 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=8
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 204 ms - SiteWindows.Core.Tests.dll (net10.0)
-
--- run 10 --
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 169 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=9
   SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
   SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
-Test run for D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)
-A total of 1 test files matched the specified pattern.
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
-Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 170 ms - SiteWindows.Core.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 187 ms - SiteWindows.Core.Tests.dll (net10.0)
+fault_iteration=10
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\bin\Debug\net10.0\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\bin\Debug\net10.0\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
 
+已通过! - 失败:     0，通过:     2，已跳过:     0，总计:     2，持续时间: 173 ms - SiteWindows.Core.Tests.dll (net10.0)
+===== Actual CR-025 disposable-copy migration =====
+source_before=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+probe_before=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+{
+  "copy": "D:\\CCSwitch\\claude\\site-windows-r2\\work\\CR031-correction\\cr025-final-probe.db",
+  "before": {
+    "SchemaVersion": "1.5",
+    "Items": 53,
+    "EditLog": 298,
+    "Recurrences": 0,
+    "ProgressNodes": 157,
+    "DailyLogs": 3,
+    "Meta": 91,
+    "Tombstones": 0,
+    "Timeline": 53,
+    "ReplicationOps": -1,
+    "ReplicationFieldVersions": -1,
+    "ReplicationPeerCursors": -1,
+    "EmptyEventIds": -1,
+    "DistinctEventIds": -1,
+    "ReplicationV2Mode": "",
+    "EndpointOrBaselineMeta": 0,
+    "FrozenObjectCount": 0,
+    "IntegrityCheck": "ok"
+  },
+  "first_migration": {
+    "schema_version": "1.6",
+    "applied_change_count": 4,
+    "replication_ops_created": true,
+    "field_versions_created": true,
+    "peer_cursors_created": true,
+    "timeline_event_id_added": true
+  },
+  "after": {
+    "SchemaVersion": "1.6",
+    "Items": 53,
+    "EditLog": 298,
+    "Recurrences": 0,
+    "ProgressNodes": 157,
+    "DailyLogs": 3,
+    "Meta": 92,
+    "Tombstones": 0,
+    "Timeline": 53,
+    "ReplicationOps": 0,
+    "ReplicationFieldVersions": 0,
+    "ReplicationPeerCursors": 0,
+    "EmptyEventIds": 0,
+    "DistinctEventIds": 53,
+    "ReplicationV2Mode": "shadow",
+    "EndpointOrBaselineMeta": 0,
+    "FrozenObjectCount": 6,
+    "IntegrityCheck": "ok"
+  },
+  "second_migration": {
+    "applied_change_count": 0,
+    "replication_ops_created": false,
+    "timeline_event_id_added": false
+  }
+}
+===== Actual CR-025 disposable-copy migration fault =====
+{
+  "copy": "D:\\CCSwitch\\claude\\site-windows-r2\\work\\CR031-correction\\cr025-final-fault.db",
+  "fault_injection": {
+    "failed": true,
+    "failure": "SqliteException: SQLite Error 19: \u0027injected\u0027."
+  },
+  "before": {
+    "SchemaVersion": "1.5",
+    "Items": 53,
+    "EditLog": 298,
+    "Recurrences": 0,
+    "ProgressNodes": 157,
+    "DailyLogs": 3,
+    "Meta": 91,
+    "Tombstones": 0,
+    "Timeline": 53,
+    "ReplicationOps": -1,
+    "ReplicationFieldVersions": -1,
+    "ReplicationPeerCursors": -1,
+    "EmptyEventIds": -1,
+    "DistinctEventIds": -1,
+    "ReplicationV2Mode": "",
+    "EndpointOrBaselineMeta": 0,
+    "FrozenObjectCount": 0,
+    "IntegrityCheck": "ok"
+  },
+  "after_failure": {
+    "SchemaVersion": "1.5",
+    "Items": 53,
+    "EditLog": 298,
+    "Recurrences": 0,
+    "ProgressNodes": 157,
+    "DailyLogs": 3,
+    "Meta": 91,
+    "Tombstones": 0,
+    "Timeline": 53,
+    "ReplicationOps": -1,
+    "ReplicationFieldVersions": -1,
+    "ReplicationPeerCursors": -1,
+    "EmptyEventIds": -1,
+    "DistinctEventIds": -1,
+    "ReplicationV2Mode": "",
+    "EndpointOrBaselineMeta": 0,
+    "FrozenObjectCount": 0,
+    "IntegrityCheck": "ok"
+  },
+  "rollback_proved": true
+}
+probe_after=568A90CFA8F672CA365B233908DEBCD02662E0EEFE65E0463E0B5A4AEA995486
+source_after=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+===== Actual CR-025 sample comparison (read-only) =====
+sample_equal=true
+frozen_schema_objects_verified=true
+===== Final git diff check =====
+diff_check_exit=0

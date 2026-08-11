@@ -1563,6 +1563,17 @@ internal sealed class SqliteSyncService(
         command.Parameters.AddWithValue("$at", at);
         await command.ExecuteNonQueryAsync(cancellationToken);
         // CR-031：日报行只记录实际变化的冻结字段（front/sections 是 JSON 文本列，解析后落盘）。
+        if (!existed)
+        {
+            collector.AddRegister(
+                "daily_logs",
+                document.Date,
+                "$entity",
+                "set",
+                JsonSerializer.SerializeToElement(new { state = "active" }),
+                at);
+        }
+
         if (!existed
             || !string.Equals(oldFront, document.FrontJson, StringComparison.Ordinal))
         {

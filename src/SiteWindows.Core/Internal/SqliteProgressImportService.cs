@@ -74,10 +74,11 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
 
         return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
-            var oldIds = await ReadNodeIdsAsync(connection, transaction, token);
+            var oldNodes = await ReadNodeStatesAsync(connection, transaction, token);
+            var oldIds = oldNodes.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
             var newIds = incomingIds.ToHashSet(StringComparer.Ordinal);
             var removedIds = oldIds.Where(id => !newIds.Contains(id)).ToArray();
-            var cleared = oldIds.Count;
+            var cleared = oldIds.Length;
 
             // CR-031：先记语义差（移除 → $entity/delete），再执行 SQL 清空重插。
             // SQL 的 clear/reinsert 不是业务 delete/create，不逐条记操作。
@@ -98,7 +99,12 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             for (var index = 0; index < incomingNodes.Length; index++)
             {
                 await InsertFromJsonAsync(connection, transaction, incomingNodes[index], at, token);
-                RecordNodeFromJson(collector, incomingNodes[index], at);
+                RecordNodeSemanticDiff(
+                    collector,
+                    incomingIds[index],
+                    oldNodes.GetValueOrDefault(incomingIds[index]),
+                    ReadNodeState(incomingNodes[index]),
+                    at);
                 await DeleteProgressTombstoneAsync(connection, transaction, incomingIds[index], token);
             }
 
@@ -121,22 +127,39 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }, ct);
     }
 
-    private static async Task<IReadOnlyList<string>> ReadNodeIdsAsync(
+    private static async Task<IReadOnlyDictionary<string, NodeState>> ReadNodeStatesAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT id FROM progress_nodes ORDER BY id";
+        command.CommandText = """
+            SELECT id, sequence, title, level1, unit, workface, hierarchy, is_summary, is_leaf,
+                   status, planned_start, target_finish, latest_progress, actual_finish_date,
+                   delay_reason, impact_assessment, recovery_action, delay_note, needs_report,
+                   gantt, source
+            FROM progress_nodes
+            ORDER BY id
+            """;
         await using var reader = await command.ExecuteReaderAsync(ct);
-        var ids = new List<string>();
+        var rows = new Dictionary<string, NodeState>(StringComparer.Ordinal);
         while (await reader.ReadAsync(ct))
         {
-            ids.Add(reader.GetString(0));
+            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            for (var index = 0; index < ReplicatedImportFields.Length; index++)
+            {
+                var field = ReplicatedImportFields[index];
+                object value = IntegerImportFields.Contains(field)
+                    ? reader.GetInt32(index + 1)
+                    : reader.GetString(index + 1);
+                values[field] = ReplicationSurface.ValueElement("progress_nodes", field, value);
+            }
+
+            rows.Add(reader.GetString(0), new NodeState(values));
         }
 
-        return ids;
+        return rows;
     }
 
     private static async Task ClearNodesAsync(
@@ -321,47 +344,66 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
     }
 
-    /// <summary>CR-031：年度导入的最终语义——$entity/set + 全部冻结字段（不发 replace_generation）。</summary>
-    private static void RecordNodeFromJson(ReplicationCollector collector, JsonElement element, string at)
+    /// <summary>CR-031：年度导入只记录按稳定 ID 计算出的最终语义差，不记录 clear/reinsert SQL churn。</summary>
+    private static void RecordNodeSemanticDiff(
+        ReplicationCollector collector,
+        string id,
+        NodeState? oldState,
+        NodeState newState,
+        string at)
     {
-        var id = ReadString(element, "id");
-        collector.AddRegister(
-            "progress_nodes",
-            id,
-            "$entity",
-            "set",
-            JsonSerializer.SerializeToElement(new { state = "active" }),
-            at);
+        if (oldState is null)
+        {
+            collector.AddRegister(
+                "progress_nodes",
+                id,
+                "$entity",
+                "set",
+                JsonSerializer.SerializeToElement(new { state = "active" }),
+                at);
+        }
+
         foreach (var field in ReplicatedImportFields)
         {
+            var newValue = newState.Values[field];
+            if (oldState is not null
+                && JsonElement.DeepEquals(oldState.Values[field], newValue))
+            {
+                continue;
+            }
+
             collector.AddRegister(
                 "progress_nodes",
                 id,
                 field,
                 "set",
-                ReadNodeValue(element, field),
+                newValue,
                 at);
         }
     }
 
+    private static NodeState ReadNodeState(JsonElement element)
+    {
+        var values = ReplicatedImportFields.ToDictionary(
+            field => field,
+            field => ReadNodeValue(element, field),
+            StringComparer.Ordinal);
+        return new NodeState(values);
+    }
+
     private static JsonElement ReadNodeValue(JsonElement element, string field)
     {
-        if (element.TryGetProperty(field, out var value))
+        if (IntegerImportFields.Contains(field))
         {
-            if (value.ValueKind == JsonValueKind.Number)
-            {
-                return value.Clone();
-            }
-
-            if (value.ValueKind == JsonValueKind.String)
-            {
-                return ReplicationSurface.ValueElement("progress_nodes", field, value.GetString() ?? "");
-            }
+            return ReplicationSurface.ValueElement("progress_nodes", field, ReadInt(element, field));
         }
 
         // 缺省与业务插入路径一致（gantt/source 的默认是 "{}"）。
         var fallback = field is "gantt" or "source" ? "{}" : "";
-        return ReplicationSurface.ValueElement("progress_nodes", field, fallback);
+        return ReplicationSurface.ValueElement(
+            "progress_nodes",
+            field,
+            ReadString(element, field, fallback));
     }
 
     private static readonly string[] ReplicatedImportFields =
@@ -371,4 +413,11 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
         "gantt", "source",
     };
+
+    private static readonly HashSet<string> IntegerImportFields = new(StringComparer.Ordinal)
+    {
+        "is_summary", "is_leaf", "needs_report",
+    };
+
+    private sealed record NodeState(IReadOnlyDictionary<string, JsonElement> Values);
 }

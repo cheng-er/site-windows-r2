@@ -137,41 +137,34 @@ internal static class SqliteReplicationJournal
             .ThenBy(mutation => mutation.Kind, StringComparer.Ordinal)
             .ToArray();
 
-        var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
-            connection, transaction, cancellationToken);
-
-        var batchId = Guid.NewGuid().ToString("N");
-        var logicalVersion = await NextLogicalVersionAsync(connection, transaction, cancellationToken);
         var currentRegisters = await ReadCurrentRegistersAsync(
             connection, transaction, mutations, cancellationToken);
-
-        var originSequences = new Dictionary<string, long>(StringComparer.Ordinal);
-        var relaySequences = new List<RecordedReplicationOperation>(mutations.Length);
-        foreach (var mutation in mutations)
+        var persistedMutations = mutations
+            .Where(mutation => mutation.Kind is not ("set" or "delete")
+                || !currentRegisters.TryGetValue(
+                    (mutation.Table, mutation.ItemId, mutation.Field),
+                    out var current)
+                || !current.ValueEquals(mutation.Value))
+            .ToArray();
+        if (persistedMutations.Length == 0)
         {
-            if (!originSequences.TryGetValue(deviceId, out var nextOriginSeq))
-            {
-                nextOriginSeq = await NextOriginSeqAsync(connection, transaction, deviceId, cancellationToken);
-            }
+            return;
+        }
 
+        var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
+            connection, transaction, cancellationToken);
+        var batchId = Guid.NewGuid().ToString("N");
+        var logicalVersion = await NextLogicalVersionAsync(connection, transaction, cancellationToken);
+        var nextOriginSeq = await NextOriginSeqAsync(connection, transaction, deviceId, cancellationToken);
+
+        var relaySequences = new List<RecordedReplicationOperation>(persistedMutations.Length);
+        foreach (var mutation in persistedMutations)
+        {
             if (nextOriginSeq >= long.MaxValue)
             {
                 throw new InvalidOperationException("origin_seq 耗尽，复制写入停止。");
             }
-
-            originSequences[deviceId] = nextOriginSeq + 1;
-
-            // 寄存器操作：最终值等于事务前有效值时是 no-op，不落盘。
             var isRegister = mutation.Kind is "set" or "delete";
-            if (isRegister)
-            {
-                var key = (mutation.Table, mutation.ItemId, mutation.Field);
-                if (currentRegisters.TryGetValue(key, out var current)
-                    && current.ValueEquals(mutation.Value))
-                {
-                    continue;
-                }
-            }
 
             var baseOpId = isRegister && currentRegisters.TryGetValue(
                 (mutation.Table, mutation.ItemId, mutation.Field), out var baseRegister)
@@ -221,6 +214,7 @@ internal static class SqliteReplicationJournal
                 batchId,
                 logicalVersion,
                 mutation.Field));
+            nextOriginSeq++;
         }
     }
 

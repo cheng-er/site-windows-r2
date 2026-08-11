@@ -136,7 +136,7 @@ internal sealed class SqliteRecurrenceService(
                 """;
             AddRecurrenceParameters(command, updated);
             await command.ExecuteNonQueryAsync(token);
-            RecordRecurrenceFields(collector, recurrenceId, updated, at);
+            RecordRecurrenceChanges(collector, existing, updated, at);
             await InsertAuditAsync(
                 connection,
                 transaction,
@@ -174,13 +174,8 @@ internal sealed class SqliteRecurrenceService(
             command.Parameters.AddWithValue("$at", at);
             command.Parameters.AddWithValue("$id", recurrenceId);
             await command.ExecuteNonQueryAsync(token);
-            collector.AddRegister(
-                "recurrences",
-                recurrenceId,
-                "enabled",
-                "set",
-                ReplicationSurface.ValueElement("recurrences", "enabled", newValue),
-                at);
+            var updated = existing with { Enabled = newValue, CreatedAt = at };
+            RecordRecurrenceChanges(collector, existing, updated, at);
             await InsertAuditAsync(
                 connection,
                 transaction,
@@ -191,7 +186,7 @@ internal sealed class SqliteRecurrenceService(
                 existing.Enabled.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture),
                 token);
-            return existing with { Enabled = newValue, CreatedAt = at };
+            return updated;
         }, cancellationToken);
     }
 
@@ -459,6 +454,42 @@ internal sealed class SqliteRecurrenceService(
             "created_at",
             "set",
             ReplicationSurface.ValueElement("recurrences", "created_at", recurrence.CreatedAt),
+            at);
+    }
+
+    private static void RecordRecurrenceChanges(
+        ReplicationCollector collector,
+        Recurrence existing,
+        Recurrence updated,
+        string at)
+    {
+        AddChangedRecurrenceRegister(collector, existing.Id, "enabled", existing.Enabled, updated.Enabled, at);
+        AddChangedRecurrenceRegister(collector, existing.Id, "template", existing.Template, updated.Template, at);
+        AddChangedRecurrenceRegister(collector, existing.Id, "rule", existing.Rule, updated.Rule, at);
+        AddChangedRecurrenceRegister(collector, existing.Id, "lead_days", existing.LeadDays, updated.LeadDays, at);
+        AddChangedRecurrenceRegister(collector, existing.Id, "next_due", existing.NextDue, updated.NextDue, at);
+        AddChangedRecurrenceRegister(collector, existing.Id, "created_at", existing.CreatedAt, updated.CreatedAt, at);
+    }
+
+    private static void AddChangedRecurrenceRegister(
+        ReplicationCollector collector,
+        string recurrenceId,
+        string field,
+        object oldValue,
+        object newValue,
+        string at)
+    {
+        if (Equals(oldValue, newValue))
+        {
+            return;
+        }
+
+        collector.AddRegister(
+            "recurrences",
+            recurrenceId,
+            field,
+            "set",
+            ReplicationSurface.ValueElement("recurrences", field, newValue),
             at);
     }
 
