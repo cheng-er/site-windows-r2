@@ -1,0 +1,21 @@
+edit_log sources:
+  codex-clear-parent-node-status: 1
+  codex-clear-structural-progress-status: 1
+  codex-level1-rename: 1
+  codex-mpp-sync: 2
+  codex-one-time-status-correction: 1
+  codex-progress-plan-completion: 1
+  codex-remove-electromechanical-embedded: 1
+  dashboard: 43
+  migrate: 191
+  platform: 6
+  system: 3
+  win: 24
+  win-ingest: 27
+latest 5 edit_log rows:
+  (302, '2026-08-13T00:00:00.572+08:00', 'win', 'meta', 'daily_backup', 'snapshot', 'backup')
+  (301, '2026-08-12T23:57:20.393+08:00', 'win-ingest', 'items', 'record-e59c98c7-9235-4104-9894-f95d55cf9db5', '*', 'create')
+  (300, '2026-08-12T23:57:20.334+08:00', 'win-ingest', 'items', 'record-c6b74545-0929-406c-a2c7-3e451dcf9d27', '*', 'create')
+  (299, '2026-08-12T23:57:16.944+08:00', 'win', 'meta', 'daily_backup', 'snapshot', 'backup')
+  (298, '2026-08-11T07:18:28.974+08:00', 'win', 'meta', 'daily_backup', 'snapshot', 'backup')
+items: 55
