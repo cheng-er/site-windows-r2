@@ -1,0 +1,20 @@
+SCHEMA: CREATE TABLE sync_outbox (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  at        TEXT NOT NULL,
+  event     TEXT NOT NULL,
+  item_id   TEXT NOT NULL,
+  payload   TEXT NOT NULL DEFAULT '{}',
+  delivered INTEGER NOT NULL DEFAULT 0
+)
+
+
+
+items with empty sj_last_status: 36
+empty-baseline item: ('task-1781918844049-facd6', 'task', '已闭环', '')
+empty-baseline item: ('task-1781919170915-mp8xt', 'task', '已闭环', '')
+empty-baseline item: ('task-1781919342333-oqc73', 'task', '未处理', '')
+empty-baseline item: ('task-1781919567311-s8xzn', 'task', '跟进中', '')
+empty-baseline item: ('task-1781923165948-oacae', 'task', '已闭环', '')
+empty-baseline item: ('task-1781923403764-4oiks', 'task', '未处理', '')
+empty-baseline item: ('task-1782208662741-lvde8', 'task', '跟进中', '')
+empty-baseline item: ('pc-1778335140000-64cc5', 'issue', '已闭环', '')
