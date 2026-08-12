@@ -13,15 +13,18 @@
     <!-- R5: ThemePalette.Light/Dark owns the semantic color and brush contract. -->
 
     <!-- ══ 字号 / 间距 token ══ -->
-    <sys:Double x:Key="FontBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
-    <sys:Double x:Key="FontTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">13.5</sys:Double>
-    <sys:Double x:Key="FontTopbar" xmlns:sys="clr-namespace:System;assembly=mscorlib">14.5</sys:Double>
+    <!-- R5 视觉改版：8 档收为 5 档（19 / 15 / 14 / 12.5 / 11.5），键名与引用零改动，只改值。 -->
+    <sys:Double x:Key="FontBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">14</sys:Double>
+    <sys:Double x:Key="FontTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">15</sys:Double>
+    <sys:Double x:Key="FontTopbar" xmlns:sys="clr-namespace:System;assembly=mscorlib">15</sys:Double>
     <sys:Double x:Key="FontSmall" xmlns:sys="clr-namespace:System;assembly=mscorlib">12.5</sys:Double>
-    <sys:Double x:Key="FontCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
+    <sys:Double x:Key="FontCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">12.5</sys:Double>
     <sys:Double x:Key="FontLabel" xmlns:sys="clr-namespace:System;assembly=mscorlib">11.5</sys:Double>
-    <sys:Double x:Key="FontTiny" xmlns:sys="clr-namespace:System;assembly=mscorlib">11</sys:Double>
-    <sys:Double x:Key="FontMini" xmlns:sys="clr-namespace:System;assembly=mscorlib">10.5</sys:Double>
-    <GridLength x:Key="SideWidth">236</GridLength>
+    <sys:Double x:Key="FontTiny" xmlns:sys="clr-namespace:System;assembly=mscorlib">11.5</sys:Double>
+    <sys:Double x:Key="FontMini" xmlns:sys="clr-namespace:System;assembly=mscorlib">11.5</sys:Double>
+    <!-- R5 新增：页面主标题专用（唯一消费者是 MainWindow 顶栏页名）。 -->
+    <sys:Double x:Key="FontPageTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">19</sys:Double>
+    <GridLength x:Key="SideWidth">240</GridLength>
     <!-- 正文限宽约 64ch（中文全角 ≈ 13px/字，取 680pt 近似） -->
     <sys:Double x:Key="TextMaxWidth" xmlns:sys="clr-namespace:System;assembly=mscorlib">680</sys:Double>
 
@@ -59,11 +62,12 @@
         <Setter Property="TextWrapping" Value="NoWrap"/>
     </Style>
 
-    <!-- ══ 卡片面板（R1：投影化，无描边，12px 圆角） ══ -->
-    <DropShadowEffect x:Key="CardShadow" Color="{DynamicResource ShadowColor}" BlurRadius="10" ShadowDepth="1" Opacity="0.07" Direction="270" RenderingBias="Quality"/>
+    <!-- ══ 卡片面板（R5：1px 发丝描边 + 加厚投影；浅色靠投影、深色靠描边，两主题同设两属性） ══ -->
+    <DropShadowEffect x:Key="CardShadow" Color="{DynamicResource ShadowColor}" BlurRadius="16" ShadowDepth="2" Opacity="0.10" Direction="270" RenderingBias="Quality"/>
     <Style x:Key="CardPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource HairBrush}"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Effect" Value="{StaticResource CardShadow}"/>
     </Style>
@@ -145,7 +149,7 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- R1-补遗：启停/开关药丸（CheckBox 换皮） -->
+    <!-- R1-补遗：启停/开关药丸（CheckBox 换皮）→ R5 真药丸：44×24 全圆角 + 18px 正圆滑块 + 滑移缓动 -->
     <Style x:Key="PillToggle" TargetType="CheckBox">
         <Setter Property="MinHeight" Value="28"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -159,11 +163,11 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border x:Name="Track" Grid.Column="0" Width="40" Height="22"
-                                CornerRadius="4" Background="{DynamicResource Hair2Brush}"
+                        <Border x:Name="Track" Grid.Column="0" Width="44" Height="24"
+                                CornerRadius="12" Background="{DynamicResource TrackBrush}"
                                 VerticalAlignment="Center">
-                            <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="3"
-                                    Background="{DynamicResource OnAccentBrush}" HorizontalAlignment="Left" Margin="3,0,0,0"
+                            <Border x:Name="Thumb" Width="18" Height="18" CornerRadius="9"
+                                    Background="{DynamicResource SwitchThumbBrush}" HorizontalAlignment="Left" Margin="3,0,0,0"
                                     VerticalAlignment="Center"/>
                         </Border>
                         <ContentPresenter Grid.Column="1" Margin="10,0,0,0"
@@ -173,6 +177,24 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ThicknessAnimation Storyboard.TargetName="Thumb"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            To="0,0,3,0" Duration="0:0:0.15"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ThicknessAnimation Storyboard.TargetName="Thumb"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            To="3,0,0,0" Duration="0:0:0.15"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
                             <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
@@ -277,15 +299,15 @@
         </Setter>
     </Style>
 
-    <!-- ══ 左侧导航项（C2 .nav / .nav.on） ══ -->
+    <!-- ══ 左侧导航项（R5：高 44 / 圆角 10；选中态 = 浅色块 + 强调色图标(1.95) + 强调色文字 + 半粗） ══ -->
     <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Margin" Value="0,1"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="8" MinHeight="40" Padding="10,0"
+                    <Border x:Name="Bg" CornerRadius="10" MinHeight="44" Padding="12,0"
                             Background="Transparent">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -293,15 +315,15 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Path x:Name="Icon" Data="{Binding Icon}" Width="15" Height="15"
+                            <Path x:Name="Icon" Data="{Binding Icon}" Width="17" Height="17"
                                   Stretch="Uniform"
-                                  Stroke="{DynamicResource Ink4Brush}" StrokeThickness="1.5"
+                                  Stroke="{DynamicResource Ink4Brush}" StrokeThickness="1.7"
                                   VerticalAlignment="Center"/>
                             <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Title}"
-                                       Margin="10,0,0,0" VerticalAlignment="Center"
+                                       Margin="11,0,0,0" VerticalAlignment="Center"
                                        FontSize="{StaticResource FontBody}"
                                        Foreground="{DynamicResource Ink2Brush}"/>
-                            <Border Grid.Column="2" Background="{DynamicResource CritBrush}" CornerRadius="9"
+                            <Border Grid.Column="2" Background="{DynamicResource CritBrush}" CornerRadius="999"
                                     Padding="6,0" VerticalAlignment="Center"
                                     Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}">
                                 <TextBlock Text="{Binding CountText}"
@@ -319,6 +341,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                             <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Icon" Property="StrokeThickness" Value="1.95"/>
                             <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                             <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
@@ -343,13 +366,13 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
-                <Style TargetType="ComboBoxItem">
-                    <Setter Property="Padding" Value="10,8"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ComboBoxItem">
-                                <Border x:Name="Bd" CornerRadius="4" Padding="{TemplateBinding Padding}"
-                                        Background="Transparent">
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Padding" Value="10,8"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                            Background="Transparent">
                                     <ContentPresenter/>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -376,7 +399,7 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                            CornerRadius="9">
+                                            CornerRadius="8">
                                         <Grid>
                                             <ContentPresenter Margin="12,0,32,0" VerticalAlignment="Center"
                                                               Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
@@ -398,7 +421,7 @@
                                AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
                             <Border Background="{DynamicResource PanelBrush}"
                                     BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                    CornerRadius="9" Padding="4" MaxHeight="280"
+                                    CornerRadius="16" Padding="4" MaxHeight="280"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                     Effect="{StaticResource CardShadow}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -421,10 +444,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Grid>
-                        <Border x:Name="Outer" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Opacity="0"/>
+                        <Border x:Name="Outer" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Opacity="0"/>
                         <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                                 BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                CornerRadius="9" Margin="1">
+                                CornerRadius="8" Margin="1">
                             <Grid Margin="12,0">
                                 <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource Ink4Brush}"
                                       StrokeThickness="1.3" Stretch="Uniform" Width="13" Height="13"
@@ -471,10 +494,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Grid>
-                        <Border x:Name="Outer" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Opacity="0"/>
+                        <Border x:Name="Outer" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Opacity="0"/>
                         <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                                 BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                CornerRadius="9" Margin="1">
+                                CornerRadius="8" Margin="1">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="Center"/>
                         </Border>

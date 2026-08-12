@@ -1,4 +1,4 @@
-<UserControl x:Class="SiteWindows.App.Views.ProgressPage"
+﻿<UserControl x:Class="SiteWindows.App.Views.ProgressPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -78,7 +78,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
-                            <Border x:Name="StatusChip" Background="{DynamicResource SideBrush}" CornerRadius="5"
+                            <Border x:Name="StatusChip" Background="{DynamicResource SideBrush}" CornerRadius="999"
                                     Padding="7,3">
                                 <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
                                            FontSize="{StaticResource FontTiny}"
@@ -174,7 +174,7 @@
                             </Canvas.Left>
                         </Border>
                         <Border x:Name="ScheduleBar" Height="14" MinWidth="3"
-                                Canvas.Top="19" CornerRadius="5"
+                                Canvas.Top="19" CornerRadius="999"
                                 Background="{DynamicResource NeutralBrush}"
                                 BorderBrush="Transparent" BorderThickness="1"
                                 Visibility="{Binding Node.HasSchedule, Converter={StaticResource BoolToVisibility}}">
@@ -572,7 +572,7 @@
 
                         <Border Background="{DynamicResource Hair2Brush}" Height="1" Margin="0,16"/>
                         <TextBlock Text="最新进展" Style="{StaticResource SectionHeader}"/>
-                        <Border Background="{DynamicResource SideBrush}" CornerRadius="8"
+                        <Border Background="{DynamicResource SideBrush}" CornerRadius="12"
                                 Padding="12,10" Margin="0,10,0,0">
                             <TextBlock Text="{Binding SelectedNode.LatestProgressText}"
                                        FontSize="{StaticResource FontSmall}" LineHeight="20" TextWrapping="Wrap"/>
@@ -614,7 +614,7 @@
                         <TextBlock Text="暂无关联事项" Margin="0,2,0,0" Style="{StaticResource MetaText}"
                                    Visibility="{Binding HasRelatedItems, Converter={StaticResource BoolToVisibilityInvert}}"/>
 
-                        <Border Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="12,9" Margin="0,18,0,0">
+                        <Border Background="{DynamicResource SideBrush}" CornerRadius="12" Padding="12,9" Margin="0,18,0,0">
                             <TextBlock Text="节点新增、修改、删除均记录到 设置→系统→审计，可按节点编号查询历史。"
                                        FontSize="{StaticResource FontTiny}" Foreground="{DynamicResource Ink3Brush}"
                                        TextWrapping="Wrap"/>

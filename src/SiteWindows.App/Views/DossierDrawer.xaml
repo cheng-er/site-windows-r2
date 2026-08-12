@@ -93,7 +93,7 @@
                 </ItemsControl>
 
                 <!-- CR-009 分条清单：卷宗中完整展示，可逐条勾选；已闭环时保留只读轨迹。 -->
-                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,10"
+                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="12" Padding="14,10"
                         Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <Grid>
@@ -160,7 +160,7 @@
                 </Border>
 
                 <!-- 信息区：纯文字 kv -->
-                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,10">
+                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="12" Padding="14,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

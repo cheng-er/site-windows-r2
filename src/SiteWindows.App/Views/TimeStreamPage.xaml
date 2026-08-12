@@ -1,4 +1,4 @@
-<UserControl x:Class="SiteWindows.App.Views.TimeStreamPage"
+﻿<UserControl x:Class="SiteWindows.App.Views.TimeStreamPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              d:DesignHeight="600" d:DesignWidth="900"
@@ -16,7 +16,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -52,7 +52,7 @@
         <Grid Grid.Row="0" Margin="2,0,0,16">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource SectionHeader}" Text="记录"/>
-                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
                         Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource MetaText}"
                                Text="{Binding SummaryText}"
@@ -60,7 +60,7 @@
                 </Border>
             </StackPanel>
             <Border HorizontalAlignment="Right" VerticalAlignment="Center"
-                    Background="{DynamicResource SideBrush}" CornerRadius="9" Padding="3">
+                    Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="3">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Content="月历" Style="{StaticResource SegRadio}"
                                  IsChecked="{Binding IsCalendarMode, Mode=TwoWay}"/>
@@ -204,7 +204,7 @@
                                                     </Grid.RowDefinitions>
                                                     <Grid>
                                                         <Border x:Name="DayBadge" Width="28" Height="28"
-                                                                CornerRadius="14" HorizontalAlignment="Left"
+                                                                CornerRadius="999" HorizontalAlignment="Left"
                                                                 Background="Transparent" BorderBrush="Transparent"
                                                                 BorderThickness="1">
                                                             <TextBlock x:Name="DayNum" Text="{Binding DayNumberText}"
@@ -222,7 +222,7 @@
                                                     </Grid>
                                                     <Border x:Name="MarkChip" Grid.Row="2"
                                                             Background="{DynamicResource SideBrush}"
-                                                            CornerRadius="5" Padding="8,4"
+                                                            CornerRadius="999" Padding="8,4"
                                                             Visibility="{Binding MarksText, Converter={StaticResource EmptyToCollapsed}}">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
@@ -288,7 +288,7 @@
                                 <Grid Margin="2,0,0,10">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Style="{StaticResource SectionHeader}" Text="{Binding Header}"/>
-                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
                                                 Background="{DynamicResource TrackBrush}"
                                                 VerticalAlignment="Center">
                                             <TextBlock Style="{StaticResource MetaText}"
@@ -311,7 +311,7 @@
                                 </Grid>
 
                                 <!-- 当天日报原文 -->
-                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="12,11" Margin="0,0,0,12"
+                                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="12" Padding="12,11" Margin="0,0,0,12"
                                         Visibility="{Binding IsDailyLogExpanded, Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock Text="{Binding DailyLogText}" TextWrapping="Wrap"
                                                FontSize="{StaticResource FontSmall}" LineHeight="20"
@@ -423,7 +423,7 @@
                                                                         <Border Width="96" Height="72" Margin="0,0,8,0"
                                                                                 Background="{DynamicResource TrackBrush}"
                                                                                 BorderBrush="{DynamicResource Hair2Brush}"
-                                                                                BorderThickness="1" CornerRadius="6">
+                                                                                BorderThickness="1" CornerRadius="8">
                                                                             <Grid>
                                                                                 <Rectangle RadiusX="5" RadiusY="5"
                                                                                            Visibility="{Binding Exists, Converter={StaticResource BoolToVisibility}}">
@@ -471,7 +471,7 @@
                                                                                    Foreground="{DynamicResource Ink2Brush}"
                                                                                    Text="{Binding StatusText}" VerticalAlignment="Center"/>
                                                                     </StackPanel>
-                                                                    <Border Background="{DynamicResource CritBgBrush}" CornerRadius="4"
+                                                                    <Border Background="{DynamicResource CritBgBrush}" CornerRadius="999"
                                                                             Padding="7,1" Margin="14,0,0,0" VerticalAlignment="Center"
                                                                             Visibility="{Binding NeedsCompletion, Converter={StaticResource BoolToVisibility}}">
                                                                         <TextBlock Text="待补全" FontSize="{StaticResource FontMini}"

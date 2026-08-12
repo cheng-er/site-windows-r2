@@ -27,7 +27,7 @@ public sealed class ThemeResourceContractTests
         "ControlHoverBrush", "DrawerScrimBrush", "FocusRingBrush", "InfoBrush", "InfoBgBrush",
         "InfoSoftBrush", "ChoiceBorderBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush",
         "SelectionOutlineBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
-        "BrandMarkBrush", "BrandMarkAccentBrush",
+        "BrandMarkBrush", "BrandMarkAccentBrush", "SwitchThumbBrush",
     ];
 
     [TestMethod]
@@ -72,6 +72,47 @@ public sealed class ThemeResourceContractTests
             Assert.IsTrue(solidToken.IsMatch(light), $"Light {key} must be an opaque solid-color token.");
             Assert.IsTrue(solidToken.IsMatch(dark), $"Dark {key} must be an opaque solid-color token.");
         }
+    }
+
+    [TestMethod]
+    public void ViewsAndTheme_UseOnlyTheFourTierCornerRadii()
+    {
+        // R5 四档圆角体系：8（按钮/输入）/ 12（卡片）/ 16（弹窗抽屉）/ 999（全圆）。
+        // 显式豁免（pill 等价几何，数值 = 高度÷2，无法机械归一）：
+        //   "9"  18px 完成圈与滑块圆、30px 品牌方块（V1-e 设计稿固定值）
+        //   "3"  6px 高条形轨道（6÷2）
+        //   "3,3,0,0"  柱状图柱顶圆弧
+        //   "2"  MiniPanel 行首 4px 强调条
+        //   "10" NavItem 圆角（V1-e 明确指令 8→10，四档之外的唯一例外）
+        //   "16,0,0,16" 主窗抽屉左侧两角 16
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "8", "12", "16", "999", "9", "3", "3,3,0,0", "2", "10", "16,0,0,16",
+        };
+
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var files = Directory.EnumerateFiles(Path.Combine(appDirectory, "Views"), "*.xaml", SearchOption.AllDirectories)
+            .Append(Path.Combine(appDirectory, "Themes", "C2Theme.xaml"))
+            .ToList();
+
+        var cornerRadius = new Regex(@"CornerRadius=""([^""]+)""", RegexOptions.CultureInvariant);
+        var violations = new List<string>();
+        foreach (var path in files)
+        {
+            var relative = Path.GetRelativePath(appDirectory, path);
+            var lines = File.ReadAllLines(path);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var match = cornerRadius.Match(lines[index]);
+                if (!match.Success) continue;
+                if (!allowed.Contains(match.Groups[1].Value))
+                    violations.Add($"{relative}:{index + 1} uses CornerRadius=\"{match.Groups[1].Value}\" outside the four-tier system.");
+            }
+        }
+
+        Assert.IsTrue(violations.Count == 0,
+            "CornerRadius literals must land on sm=8 / md=12 / lg=16 / pill=999 (or an allow-listed pill-equivalent):\n" +
+            string.Join("\n", violations));
     }
 
     [TestMethod]

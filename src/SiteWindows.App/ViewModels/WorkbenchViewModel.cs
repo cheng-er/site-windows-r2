@@ -44,6 +44,16 @@ public sealed class StatCellViewModel
     public bool IsDim => NumberText == "0" || NumberText == "—";
 }
 
+/// <summary>R5 统计瓦片：色帽 + 大字数字 + 脚注（CV Rev 首页流量卡形态）。</summary>
+public sealed class StatTileViewModel
+{
+    public required string Label { get; init; }
+    public required string NumberText { get; init; }
+    public required string FootText { get; init; }
+    public required Brush CapBrush { get; init; }
+    public bool IsCrit { get; init; }
+}
+
 /// <summary>待补全队列条目：显示 AI / 规则建议，确认入账前不写库。</summary>
 public sealed class CompletionItemViewModel : ViewModelBase
 {
@@ -174,6 +184,9 @@ public sealed class WorkbenchViewModel : ViewModelBase
     }
 
     public ObservableCollection<StatCellViewModel> Stats { get; } = [];
+
+    // ══ R5 顶部四枚统计瓦片（数据全部来自 Build 已载入的 items/nodes，零新查询） ══
+    public ObservableCollection<StatTileViewModel> StatTiles { get; } = [];
 
     // ══ ③ 待补全队列 ══
     public ObservableCollection<CompletionItemViewModel> CompletionQueue { get; } = [];
@@ -470,6 +483,8 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var doneLeaves = leaves.Count(n => n.Status == "已完成" || !string.IsNullOrWhiteSpace(n.ActualFinishDate));
         var pct = leaves.Count > 0 ? (int)Math.Round(doneLeaves * 100.0 / leaves.Count) : 0;
 
+        BuildStatTiles(items, open, openTasks, openIssues, today);
+
         Stats.Clear();
         Stats.Add(new StatCellViewModel { NumberText = overdue.Count.ToString(), LabelText = "已逾期", IsCrit = overdue.Count > 0 });
         Stats.Add(new StatCellViewModel { NumberText = noNext.ToString(), LabelText = "缺下一步", IsCrit = noNext > 0 });
@@ -506,6 +521,76 @@ public sealed class WorkbenchViewModel : ViewModelBase
         BuildIssueDist(items);
         BuildProgress(leaves, doneLeaves, today);
         BuildSyncRows();
+    }
+
+    private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+
+    /// <summary>R5 四枚统计瓦片：今日待办 / 已逾期 / 待复查问题 / 本周闭环。全部取自已载入内存的数据。</summary>
+    private void BuildStatTiles(
+        IReadOnlyList<SiteItem> items,
+        IReadOnlyList<SiteItem> open,
+        int openTasks,
+        int openIssues,
+        DateOnly today)
+    {
+        static DateOnly? DayOfClosed(SiteItem i) =>
+            !string.IsNullOrWhiteSpace(i.ClosedAt) ? Services.TimeText.DayOf(i.ClosedAt) : null;
+        static DateOnly? DayOfCreated(SiteItem i) => Services.TimeText.DayOf(i.CreatedAt);
+
+        var overdueItems = open
+            .Where(i => Services.TimeText.DayOf(i.DueAt) is { } d && d < today)
+            .ToList();
+        var weekStart = MondayOf(today);
+        var lastWeekStart = weekStart.AddDays(-7);
+        var closed = items.Where(i => i.Status == "已闭环").ToList();
+        var closedToday = closed.Count(i => DayOfClosed(i) == today);
+        var closedThisWeek = closed.Count(i => DayOfClosed(i) is { } d && d >= weekStart && d <= today);
+        var closedLastWeek = closed.Count(i => DayOfClosed(i) is { } d && d >= lastWeekStart && d < weekStart);
+        var maxOverdueDays = overdueItems
+            .Select(i => Services.TimeText.DayOf(i.DueAt))
+            .Where(d => d is { })
+            .Select(d => today.DayNumber - d!.Value.DayNumber)
+            .DefaultIfEmpty(0)
+            .Max();
+        var issuesNewThisWeek = items.Count(i =>
+            i.ItemType == "issue" && DayOfCreated(i) is { } d && d >= weekStart && d <= today);
+        var closedDelta = closedThisWeek - closedLastWeek;
+
+        var capAccent = ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
+        var capCrit = ThemeService.ResolveBrush("CritBrush", Brushes.Red);
+        var capWarn = ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
+        var capGood = ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+
+        StatTiles.Clear();
+        StatTiles.Add(new StatTileViewModel
+        {
+            Label = "今日待办",
+            NumberText = openTasks.ToString(),
+            FootText = $"已完成 {closedToday} 项",
+            CapBrush = capAccent,
+        });
+        StatTiles.Add(new StatTileViewModel
+        {
+            Label = "已逾期",
+            NumberText = overdueItems.Count.ToString(),
+            FootText = overdueItems.Count > 0 ? $"最久 {maxOverdueDays} 天" : "全部按期",
+            CapBrush = capCrit,
+            IsCrit = overdueItems.Count > 0,
+        });
+        StatTiles.Add(new StatTileViewModel
+        {
+            Label = "待复查问题",
+            NumberText = openIssues.ToString(),
+            FootText = $"本周新增 {issuesNewThisWeek} 项",
+            CapBrush = capWarn,
+        });
+        StatTiles.Add(new StatTileViewModel
+        {
+            Label = "本周闭环",
+            NumberText = closedThisWeek.ToString(),
+            FootText = closedDelta >= 0 ? $"较上周 +{closedDelta}" : $"较上周 {closedDelta}",
+            CapBrush = capGood,
+        });
     }
 
     private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate, string overdueText = "", string dueSuffixText = "") => new()

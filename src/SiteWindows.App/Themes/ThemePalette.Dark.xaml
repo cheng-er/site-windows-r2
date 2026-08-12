@@ -63,6 +63,7 @@
     <SolidColorBrush x:Key="InfoBgBrush" Color="#2B72B7FF"/>
     <SolidColorBrush x:Key="InfoSoftBrush" Color="#2B65C77A"/>
     <SolidColorBrush x:Key="ChoiceBorderBrush" Color="#5D6674"/>
+    <SolidColorBrush x:Key="SwitchThumbBrush" Color="#E8EAED"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#171B21"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#72B7FF"/>
 </ResourceDictionary>

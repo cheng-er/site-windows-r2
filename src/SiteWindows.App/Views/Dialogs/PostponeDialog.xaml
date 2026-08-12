@@ -1,9 +1,9 @@
-<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.PostponeDialog"
+﻿<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.PostponeDialog"
                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:dlg="clr-namespace:SiteWindows.App.Views"
                   FontFamily="Segoe UI, Microsoft YaHei UI">
-    <Border Style="{StaticResource CardPanel}" Width="420">
+    <Border Style="{StaticResource CardPanel}" CornerRadius="16" Width="420">
         <StackPanel Margin="24,20">
             <!-- 标题 + 关闭 -->
             <Grid>
@@ -18,7 +18,7 @@
             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MetaText}" Margin="0,6,0,0"/>
 
             <!-- 错误条：写失败原样显示，不关弹窗 -->
-            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,12,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8" Padding="10,6" Margin="0,12,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
                            FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>

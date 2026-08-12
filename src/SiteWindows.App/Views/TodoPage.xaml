@@ -1,4 +1,4 @@
-<UserControl x:Class="SiteWindows.App.Views.TodoPage"
+﻿<UserControl x:Class="SiteWindows.App.Views.TodoPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              d:DesignHeight="600" d:DesignWidth="900"
@@ -17,7 +17,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,22">
             <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
                 <TextBlock Style="{StaticResource SectionHeader}" Text="筛选待办"/>
-                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
                         Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource MetaText}"
                                Text="{Binding SummaryText}"
@@ -93,7 +93,7 @@
                                 <Grid Margin="2,0,0,10">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{Binding Title}" Style="{StaticResource SectionHeader}"/>
-                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
                                                 VerticalAlignment="Center">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -274,10 +274,10 @@
                                                                                Foreground="{DynamicResource Ink3Brush}"/>
                                                                 </Grid>
                                                                 <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource Hair2Brush}"
-                                                                        BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="42,6,0,0"
+                                                                        BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="42,6,0,0"
                                                                         Visibility="{Binding IsChecklistExpanded, Converter={StaticResource BoolToVisibility}}">
                                                                     <StackPanel>
-                                                                        <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="8,5" Margin="0,0,0,4"
+                                                                        <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,0,4"
                                                                                 Visibility="{Binding ChecklistErrorText, Converter={StaticResource EmptyToCollapsed}}">
                                                                             <TextBlock Text="{Binding ChecklistErrorText}" TextWrapping="Wrap"
                                                                                        FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
@@ -520,7 +520,7 @@
                 <Grid Margin="2,6,0,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource SectionHeader}" Text="已完成"/>
-                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
+                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
                                 Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource MetaText}"
                                        Text="{Binding CompletedCountText}"

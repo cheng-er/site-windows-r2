@@ -1,4 +1,4 @@
-<UserControl x:Class="SiteWindows.App.Views.SyncConflictPage"
+﻿<UserControl x:Class="SiteWindows.App.Views.SyncConflictPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
@@ -52,11 +52,11 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                     VerticalAlignment="Center">
-                                            <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="4" Padding="8,3">
+                                            <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="999" Padding="8,3">
                                                 <TextBlock Text="胜方" Foreground="{DynamicResource WarnBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>
-                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="4" Padding="8,3" Margin="6,0,0,0">
+                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="999" Padding="8,3" Margin="6,0,0,0">
                                                 <TextBlock Text="败方" Foreground="{DynamicResource InfoBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>
@@ -68,7 +68,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <Border Background="{DynamicResource SideBrush}" CornerRadius="6" Padding="12"
+                                        <Border Background="{DynamicResource SideBrush}" CornerRadius="12" Padding="12"
                                                 BorderBrush="{DynamicResource HairBrush}" BorderThickness="1">
                                             <StackPanel>
                                                 <TextBlock Text="胜方（winner）" FontSize="{StaticResource FontSmall}"
@@ -85,7 +85,7 @@
                                                 </TextBlock>
                                             </StackPanel>
                                         </Border>
-                                        <Border Grid.Column="1" Background="{DynamicResource SideBrush}" CornerRadius="6"
+                                        <Border Grid.Column="1" Background="{DynamicResource SideBrush}" CornerRadius="12"
                                                 Padding="12" Margin="10,0,0,0"
                                                 BorderBrush="{DynamicResource HairBrush}" BorderThickness="1">
                                             <StackPanel>

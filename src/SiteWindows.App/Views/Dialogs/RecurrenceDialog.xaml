@@ -1,9 +1,9 @@
-<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.RecurrenceDialog"
+﻿<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.RecurrenceDialog"
                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:dlg="clr-namespace:SiteWindows.App.Views"
                   FontFamily="Segoe UI, Microsoft YaHei UI">
-    <Border Style="{StaticResource CardPanel}" Width="520">
+    <Border Style="{StaticResource CardPanel}" CornerRadius="16" Width="520">
         <StackPanel Margin="24,20">
             <!-- 标题 + 关闭 -->
             <Grid>
@@ -35,7 +35,7 @@
             <TextBox Style="{StaticResource InputBox}" Width="100" HorizontalAlignment="Left"
                      Text="{Binding LeadDaysText, UpdateSourceTrigger=PropertyChanged}"/>
 
-            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8" Padding="10,7" Margin="0,12,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource CritBrush}" TextWrapping="Wrap"/>
             </Border>
