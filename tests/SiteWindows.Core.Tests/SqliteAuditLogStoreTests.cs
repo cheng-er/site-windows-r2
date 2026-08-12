@@ -148,6 +148,28 @@ public sealed class SqliteAuditLogStoreTests
     }
 
     [TestMethod]
+    public async Task QueryChangeSetsAsync_DefaultWindowUsesNewestRowsAndCompletesBoundaryBatch()
+    {
+        await using var database = await TemporaryV11Database.CreateAsync(includeSample: false);
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+        await SeedManyLogsAsync(database, count: 600);
+        await database.ExecuteAsync(
+            "UPDATE edit_log SET batch_id='boundary-batch' WHERE id BETWEEN 99 AND 102");
+        var store = OpenStore(database);
+
+        var changeSets = await store.QueryChangeSetsAsync(new AuditLogFilter());
+        var entries = changeSets.SelectMany(changeSet => changeSet.Entries).ToArray();
+
+        Assert.AreEqual(600L, entries.Max(entry => entry.Id), "审计窗口必须包含最新行，而不是最旧 500 行。");
+        Assert.IsFalse(entries.Any(entry => entry.Id == 1), "默认窗口不得永久钉在最早记录。");
+        var boundary = changeSets.Single(changeSet => changeSet.BatchId == "boundary-batch");
+        CollectionAssert.AreEqual(new long[] { 99, 100, 101, 102 },
+            boundary.Entries.Select(entry => entry.Id).ToArray(),
+            "跨越窗口边界的 batch 必须完整返回，不得静默显示半批。");
+        Assert.AreEqual(502, entries.Length, "500 行窗口应仅为补齐边界批次而扩展。");
+    }
+
+    [TestMethod]
     public async Task ExportJsonlAsync_ReturnsValidJsonLines()
     {
         await using var database = await CreateDatabaseWithLogsAsync();

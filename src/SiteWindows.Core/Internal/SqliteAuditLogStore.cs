@@ -21,9 +21,19 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
         AuditLogFilter filter,
         CancellationToken cancellationToken = default)
     {
-        var entries = await ReadEntriesAsync(filter, descending: false, cancellationToken);
+        var window = await ReadEntriesAsync(filter, descending: true, cancellationToken);
+        var entries = window.ToDictionary(entry => entry.Id);
+        var boundaryBatchId = window.LastOrDefault()?.BatchId ?? "";
+        if (!string.IsNullOrEmpty(boundaryBatchId))
+        {
+            foreach (var entry in await ReadBatchEntriesAsync(filter, boundaryBatchId, cancellationToken))
+            {
+                entries.TryAdd(entry.Id, entry);
+            }
+        }
+
         var sets = new List<(long LatestId, AuditChangeSet Set)>();
-        foreach (var group in entries.GroupBy(
+        foreach (var group in entries.Values.GroupBy(
                      entry => string.IsNullOrEmpty(entry.BatchId) ? $"legacy:{entry.Id}" : $"batch:{entry.BatchId}",
                      StringComparer.Ordinal))
         {
@@ -42,6 +52,34 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
             .OrderByDescending(item => item.LatestId)
             .Select(item => item.Set)
             .ToArray();
+    }
+
+    private async Task<IReadOnlyList<AuditLogEntry>> ReadBatchEntriesAsync(
+        AuditLogFilter filter,
+        string batchId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        var sql = new StringBuilder(
+            """
+            SELECT id, at, batch_id, source, tbl, item_id, field, op, old_value, new_value, result
+            FROM edit_log
+            WHERE 1=1
+            """);
+        ApplyFilters(filter, command, sql);
+        sql.Append(" AND batch_id=$boundaryBatchId ORDER BY id DESC");
+        command.Parameters.AddWithValue("$boundaryBatchId", batchId);
+        command.CommandText = sql.ToString();
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var entries = new List<AuditLogEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            entries.Add(ReadEntry(reader));
+        }
+
+        return entries;
     }
 
     public async Task<string> ExportJsonlAsync(
