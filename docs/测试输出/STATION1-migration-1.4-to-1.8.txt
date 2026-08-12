@@ -1,0 +1,136 @@
+# STATION1 · 1.4 → 1.8 migration proof and v2.3 packaging — raw evidence
+
+Session: DeepSeek official `deepseek/deepseek-v4-flash`, variant `max`
+Site date: 2026-08-11
+Run dir: `work\STATION1\run-20260811-233715\`
+Starting HEAD: `0843cbaa542ca1d311734eb3b66b194cbc2b722b` (CR-034, unchanged)
+
+===============================================================================
+## Part 1 · Backup selection and copy
+
+Ordered candidates in `D:\CCSwitch\claude\site-console\data\备份\` (by LastWriteTimeUtc):
+  win-console-2026-08-09.db   Length=446464  mtime=2026-08-09T15:01:19Z
+  win-console-2026-08-10.db   Length=532480  mtime=2026-08-10T13:48:01Z
+  win-console-2026-08-11.db   Length=532480  mtime=2026-08-10T23:18:28Z   <- SELECTED (newest)
+
+Selected absolute path: D:\CCSwitch\claude\site-console\data\备份\win-console-2026-08-11.db
+Copied (never moved) to:    D:\CCSwitch\claude\site-windows-r2\work\STATION1\run-20260811-233715\source-copy.db
+
+SRC_HASH = 54AF79587744151E82B10B3499BB27E76369C567AC08486EE7022A59131FD7F5
+COPY_HASH = 54AF79587744151E82B10B3499BB27E76369C567AC08486EE7022A59131FD7F5
+HASH_EQUAL = True
+
+The legacy source backup was never opened with SQLite; all reads ran on the
+byte-identical copy.
+
+===============================================================================
+## Part 1 · Disposable probe (references real SiteWindows.Core; calls
+SiteWindowsCoreFactory.CreateMigrator(path).MigrateAsync() exactly twice)
+
+Probe project: work\STATION1\run-20260811-233715\probe\probe.csproj
+Build:         -c Debug, 0 warnings / 0 errors, isolated ArtifactsPath
+Run command:   dotnet run ... --no-build  (env STATION1_DB=source-copy.db)
+
+Output (proof.txt, all 18 assertions):
+
+pre.schema_version=1.4
+pre.schema_version_is_1.4|PASS|actual=1.4
+pre.count.items=53
+pre.count.recurrences=0
+pre.count.progress_nodes=157
+pre.count.daily_logs=3
+run1.AppliedChangeCount=7
+run1.SchemaVersion=1.8
+run2.AppliedChangeCount=0
+run2.SchemaVersion=1.8
+run1.AppliedChangeCount_gt_0|PASS|actual=7
+run2.AppliedChangeCount_eq_0|PASS|actual=0
+run1.SchemaVersion_is_1.8|PASS|actual=1.8
+post.schema_version=1.8
+post.count.items=53
+post.count.recurrences=0
+post.count.progress_nodes=157
+post.count.daily_logs=3
+post.schema_version_is_1.8|PASS|actual=1.8
+post.count.items_unchanged|PASS|pre=53, post=53
+post.count.recurrences_unchanged|PASS|pre=0, post=0
+post.count.progress_nodes_unchanged|PASS|pre=157, post=157
+post.count.daily_logs_unchanged|PASS|pre=3, post=3
+integrity_check_is_ok|PASS|actual=ok
+tombstones_pk_is_tbl_id|PASS|actual=tbl,id
+post.count.replication_ops_is_zero|PASS|actual=0
+post.count.replication_field_versions_is_zero|PASS|actual=0
+post.count.replication_peer_cursors_is_zero|PASS|actual=0
+post.count.sync_conflicts_is_zero|PASS|actual=0
+replication_v2_mode_is_shadow|PASS|actual=shadow
+activation_endpoint_baseline_authority_meta_is_zero|PASS|actual=0
+peer_cursor_set_unchanged|PASS|pre=0 keys, post=0 keys
+
+PROBE_RESULT=PASS  (process exit code 0)
+
+External byte compare: peers-pre.txt vs peers-post.txt byte-equal = True
+v1 replication table names identified from current source
+(src\SiteWindows.Core\Internal\SqliteSchemaMigrator.cs: replication_ops :277,
+replication_field_versions :316, replication_peer_cursors :340, sync_conflicts :430).
+Activation meta keys from design 31 §6.3 / 37 §9:
+replication_endpoint_generation, replication_baseline_id, replication_authority_device_id.
+
+===============================================================================
+## Part 2 · v2.3 package
+
+Publish: dotnet publish src\SiteWindows.App\SiteWindows.App.csproj -c Release
+  with csproj PublishSingleFile=true / SelfContained=true / RuntimeIdentifier=win-x64
+  preserved; isolated ArtifactsPath under work\STATION1. EXIT=0.
+Publish output: ...\artifacts-publish\publish\SiteWindows.App\release_win-x64\SiteWindows.App.exe
+
+Copied to: 发布\工程管理-v2.3-2026-08-11.exe
+  PACKAGE_LENGTH = 201730734 bytes
+  PACKAGE_SHA256 = 18FE1D9EC72031B51B0079C015DF4A4648D3395D20F576BD5A0B8DB3D75AA59A
+  source exe == copied exe (SHA256 equal) = True
+
+Release documentation updated: README-工程管理系统.md only (release-commit
+convention: v2.0/v2.1/v2.2 commits touched only the README; docs\发布说明.md
+has no per-version entries and was not edited):
+  - package line: 工程管理-v2.3-2026-08-11.exe  192 MB
+  - SHA256 line:  18FE1D9EC72031B51B0079C015DF4A4648D3395D20F576BD5A0B8DB3D75AA59A
+  - exact sentence added: v2 复制以 shadow 出厂，惰性不联网
+
+===============================================================================
+## Part 3 · Gates (all isolated under work\STATION1\run-20260811-233715\)
+
+dotnet build SiteWindows.sln -c Debug   -> 0 warnings / 0 errors, EXIT 0
+dotnet build SiteWindows.sln -c Release -> 0 warnings / 0 errors, EXIT 0
+SiteWindows.Core.Tests (fresh) -> 已通过! 失败:0 通过:489 已跳过:0 总计:489, EXIT 0
+SiteWindows.App.Tests  (fresh) -> 已通过! 失败:0 通过:58  已跳过:0 总计:58,  EXIT 0
+TRX: work\STATION1\run-20260811-233715\out\testresults\core\core.trx
+     work\STATION1\run-20260811-233715\out\testresults\app\app.trx
+
+===============================================================================
+## Protected file witnesses (opening == closing)
+
+D:\CCSwitch\claude\site-console\data\console.db
+  Exists=True Length=532480 mtimeUtc=2026-08-10T23:18:28.9977698Z
+  SHA256=5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+D:\CCSwitch\claude\site-console\data\M5开跑前底档-2026-08-10.db
+  Exists=True Length=446464 mtimeUtc=2026-08-10T00:47:30.5426820Z
+  SHA256=0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+D:\CCSwitch\claude\restore-drill\2026-08-11\rerun-1871098\restored.db
+  Exists=True Length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z
+  SHA256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+
+Opening witness (start of session) == closing witness (end of session): all
+three files byte-identical (path/existence/length/UTC mtime/SHA256).
+
+===============================================================================
+## Git cleanliness (final)
+
+git status --short:
+  M  README-工程管理系统.md          (intended v2.3 release-note update)
+  ?? docs\验收记录\BATCH-progress.md (pre-existing, owned by root, not edited)
+staged files: 0
+HEAD: 0843cbaa542ca1d311734eb3b66b194cbc2b722b (unchanged; no push/amend/commit)
+root TestResults: does not exist
+repository bin/obj file counts identical before/after (App 939/565, Core 6/31,
+  App.Tests 387/35, Core.Tests 372/35; TestResults dirs empty) — no repository
+  bin/obj changes; all builds/tests/publish used isolated ArtifactsPath
+git diff --check: exit 0 (clean)
