@@ -1,7 +1,6 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
@@ -80,21 +79,21 @@ public sealed class DossierViewModel : ViewModelBase
     public ICommand CloseCommand => _closeCommand ??= new RelayCommand(_ =>
     {
         if (Host is null || Item is null) return;
-        CloseItemDialog.Show(Host, Item, CloseMode.Normal);
+        AppInteraction.Current.ShowCloseItem(Host, Item, CloseMode.Normal);
     });
 
     private ICommand? _terminateCommand;
     public ICommand TerminateCommand => _terminateCommand ??= new RelayCommand(_ =>
     {
         if (Host is null || Item is null || !CanTerminate) return;
-        CloseItemDialog.Show(Host, Item, CloseMode.Terminate);
+        AppInteraction.Current.ShowCloseItem(Host, Item, CloseMode.Terminate);
     });
 
     private ICommand? _editCommand;
     public ICommand EditCommand => _editCommand ??= new RelayCommand(_ =>
     {
         if (Host is null || Item is null) return;
-        CompleteItemDialog.ShowEdit(Host, Item);
+        AppInteraction.Current.ShowCompleteItemEdit(Host, Item);
     });
 
     // ══ 信息区（只读 kv） ══
@@ -210,7 +209,7 @@ public sealed class DossierViewModel : ViewModelBase
 
             // 最后一条完成后自动进入正常闭环框；result 仍由用户必填。
             if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
-                CloseItemDialog.Show(Host, new ItemCardViewModel(written), CloseMode.Normal);
+                AppInteraction.Current.ShowCloseItem(Host, new ItemCardViewModel(written), CloseMode.Normal);
         }
         catch (Exception ex)
         {

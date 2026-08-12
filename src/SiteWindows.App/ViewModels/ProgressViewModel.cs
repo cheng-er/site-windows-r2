@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using SiteWindows.App.Services;
@@ -577,7 +577,7 @@ public sealed class ProgressViewModel : ViewModelBase
         {
             var nodes = await _query.GetProgressNodesAsync(cancellationToken);
             _allItems = await _query.GetAllAsync(cancellationToken);
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
             _allNodes = nodes
                 .Select(node => new ProgressNodeRowViewModel(node, today))
                 .OrderBy(node => node.Sequence, ProgressSequenceComparer.Instance)

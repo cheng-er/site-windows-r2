@@ -116,6 +116,36 @@ public sealed class ThemeResourceContractTests
     }
 
     [TestMethod]
+    public void PageViewModels_NeverUseMachineLocalToday()
+    {
+        // R4：今天性由站点 +08 决定（AppEnvironment.TimeText.SiteNow），页面 VM 一律不得用 DateTime.Today。
+        var viewModels = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "ViewModels");
+        foreach (var path in Directory.EnumerateFiles(viewModels, "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(path);
+            Assert.IsFalse(
+                source.Contains("DateTime.Today", StringComparison.Ordinal),
+                $"{Path.GetRelativePath(RepositoryRoot(), path)} 使用机器时区今天；页面 VM 必须用 DateOnly.FromDateTime(TimeText.SiteNow().DateTime)。");
+        }
+    }
+
+    [TestMethod]
+    public void ViewModels_HaveNoDirectViewCoupling()
+    {
+        // R6：桌面交互唯一接缝是 IAppInteraction；页面 VM 不得引用 Views 命名空间或静态 MessageBox。
+        var viewModels = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "ViewModels");
+        foreach (var path in Directory.EnumerateFiles(viewModels, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(RepositoryRoot(), path);
+            var source = File.ReadAllText(path);
+            Assert.IsFalse(source.Contains("MessageBox.Show", StringComparison.Ordinal),
+                $"{relative} 直接调用 MessageBox；确认/告警必须经 IAppInteraction。");
+            Assert.IsFalse(source.Contains("using SiteWindows.App.Views", StringComparison.Ordinal),
+                $"{relative} 引用 Views 命名空间；对话框调用必须经 IAppInteraction。");
+        }
+    }
+
+    [TestMethod]
     public void ThemeDependentXaml_UsesDynamicSemanticBrushesWithoutPageColorLiterals()
     {
         var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");

@@ -1,9 +1,7 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -395,7 +393,7 @@ public sealed class TodoViewModel : ViewModelBase
         catch (Exception ex)
         {
             row.RevertCombos(previous, row.Card.Model.Priority);
-            PlaceholderWindow.Show("操作失败", ex.Message); // Core 错误文案原样透出
+            AppInteraction.Current.Alert("操作失败", ex.Message); // Core 错误文案原样透出
         }
     }
 
@@ -414,7 +412,7 @@ public sealed class TodoViewModel : ViewModelBase
         catch (Exception ex)
         {
             row.RevertCombos(row.Card.Model.Status, previous);
-            PlaceholderWindow.Show("操作失败", ex.Message);
+            AppInteraction.Current.Alert("操作失败", ex.Message);
         }
     }
 
@@ -433,7 +431,7 @@ public sealed class TodoViewModel : ViewModelBase
 
             // CR-009：勾完最后一条即自动进入正常闭环，结果仍由用户填写。
             if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
-                CloseItemDialog.Show(_host, new ItemCardViewModel(written));
+                AppInteraction.Current.ShowCloseItem(_host, new ItemCardViewModel(written));
         }
         catch (Exception ex)
         {
@@ -469,7 +467,7 @@ public sealed class TodoViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
-                PlaceholderWindow.Show("操作失败", ex.Message); // Core 错误文案原样透出；中止剩余
+                AppInteraction.Current.Alert("操作失败", ex.Message); // Core 错误文案原样透出；中止剩余
                 break;
             }
         }
@@ -498,7 +496,7 @@ public sealed class TodoViewModel : ViewModelBase
             row.ShowChecklistGuard(row.Card.IncompleteNextStepCount);
             return;
         }
-        CloseItemDialog.Show(_host, row.Card);
+        AppInteraction.Current.ShowCloseItem(_host, row.Card);
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -529,7 +527,7 @@ public sealed class TodoViewModel : ViewModelBase
     private void ApplyFilters()
     {
         if (!_loaded) return;
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
 
         var typeKey = TypeFilter switch { "问题" => "issue", "任务" => "task", _ => (string?)null };
         var filtered = _open.Where(i =>

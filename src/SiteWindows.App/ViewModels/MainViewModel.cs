@@ -1,12 +1,10 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Sockets;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -136,7 +134,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
         };
 
-        TodayText = TimeText.DayTitle(DateOnly.FromDateTime(DateTime.Today));
+        TodayText = TimeText.DayTitle(DateOnly.FromDateTime(TimeText.SiteNow().DateTime));
         SyncDot = NeutralDot;
         SyncStatusText = "同步未接入 · W2 交付";
 
@@ -321,10 +319,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         if (_writer is null)
         {
-            PlaceholderWindow.Show("新建事项", "数据库尚未就绪，暂不能录入。");
+            AppInteraction.Current.Alert("新建事项", "数据库尚未就绪，暂不能录入。");
             return;
         }
-        NewItemDialog.Show(this, prefill?.ItemType, prefill);
+        AppInteraction.Current.ShowNewItem(this, prefill?.ItemType, prefill);
     }
 
     public void ShowToast(string message)
@@ -476,7 +474,19 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public void OpenDossier(ItemCardViewModel card)
     {
         IsDrawerOpen = true;
-        if (_query is not null) _ = Dossier.LoadAsync(_query, card);
+        if (_query is not null) _ = LoadDossierSafelyAsync(_query, card);
+    }
+
+    private async Task LoadDossierSafelyAsync(IQueryService query, ItemCardViewModel card)
+    {
+        try
+        {
+            await Dossier.LoadAsync(query, card);
+        }
+        catch (Exception exception)
+        {
+            ShowToast($"卷宗打开失败：{exception.Message}");
+        }
     }
 
     /// <summary>托盘、Toast 与重复启动入口共用：激活主窗并直达指定事项卷宗。</summary>
@@ -573,11 +583,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 () => _appSettings.PeerRole);
             SyncConflicts = new SyncConflictViewModel(
                 factory.OpenSyncConflictService(AppEnvironment.DatabasePath),
-                message => System.Windows.MessageBox.Show(
-                    message,
-                    "同步冲突",
-                    System.Windows.MessageBoxButton.YesNo,
-                    System.Windows.MessageBoxImage.Warning) == System.Windows.MessageBoxResult.Yes);
+                message => AppInteraction.Current.Confirm(message, "同步冲突"));
             _pages["stream"] = Stream;
             _pages["workbench"] = Workbench;
             _pages["todo"] = Todo;
@@ -1120,7 +1126,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         if (_isStopping) return;
         var card = await FindCardAsync(itemId);
         if (card is null) return;
-        CloseItemDialog.Show(this, card, CloseMode.Normal);
+        AppInteraction.Current.ShowCloseItem(this, card, CloseMode.Normal);
     }
 
     public async Task<IReadOnlyList<MiniPanelEntry>> GetMiniPanelEntriesAsync()
@@ -1348,7 +1354,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         switch (dialog)
         {
             case "new":
-                NewItemDialog.Show(
+                AppInteraction.Current.ShowNewItem(
                     this,
                     AppEnvironment.DialogType,
                     string.IsNullOrWhiteSpace(AppEnvironment.DialogText)
@@ -1357,26 +1363,26 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 break;
             case "close":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c1)
-                    CloseItemDialog.Show(this, c1);
+                    AppInteraction.Current.ShowCloseItem(this, c1);
                 break;
             case "promote":
                 if (Pick(i => i.ItemType == "note" && i.Archived == 0 && i.PromotedTo == "") is { } c2)
-                    PromoteDialog.Show(this, c2);
+                    AppInteraction.Current.ShowPromoteItem(this, c2);
                 break;
             case "complete":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c3)
                 {
                     var suggestion = await ((IWriteHost)this).PrefillAsync(c3.Text);
-                    CompleteItemDialog.Show(this, c3, suggestion);
+                    AppInteraction.Current.ShowCompleteItem(this, c3, suggestion);
                 }
                 break;
             case "postpone":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c4)
-                    PostponeDialog.Show(this, c4);
+                    AppInteraction.Current.ShowPostponeItem(this, c4);
                 break;
             case "edit":
                 if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c5)
-                    CompleteItemDialog.ShowEdit(this, c5);
+                    AppInteraction.Current.ShowCompleteItemEdit(this, c5);
                 break;
         }
     }

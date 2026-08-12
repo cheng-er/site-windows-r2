@@ -1,8 +1,9 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Input;
+using SiteWindows.App.Services;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
@@ -13,7 +14,7 @@ public sealed class CalendarCellViewModel : ViewModelBase
 {
     public required DateOnly Day { get; init; }
     public required bool IsInMonth { get; init; }
-    public bool IsToday => Day == DateOnly.FromDateTime(DateTime.Today);
+    public bool IsToday => Day == DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
     public string DayNumberText => Day.Day.ToString();
 
     private string _marksText = "";
@@ -149,7 +150,7 @@ public sealed class CalendarViewModel : ViewModelBase
 
     private async Task GoTodayAsync(CancellationToken cancellationToken = default, bool notify = true)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
         await LoadMonthAsync(new DateOnly(today.Year, today.Month, 1), cancellationToken);
         await SelectDayAsync(today, cancellationToken, notify);
     }
@@ -218,7 +219,7 @@ public sealed class CalendarViewModel : ViewModelBase
         _selectedDay = day;
         foreach (var cell in Cells) cell.IsSelected = cell.Day == day;
         SelectedDayTitle = Services.TimeText.DayTitle(day) +
-                           (day == DateOnly.FromDateTime(DateTime.Today) ? " · 今天" : "");
+                           (day == DateOnly.FromDateTime(TimeText.SiteNow().DateTime) ? " · 今天" : "");
         HasSelection = true;
         if (notify) _onDaySelected?.Invoke(day);
         return Task.CompletedTask;
@@ -325,7 +326,7 @@ public sealed class CalendarViewModel : ViewModelBase
         _dayCache.Clear();
         await LoadMonthAsync(_month, CancellationToken.None);
         await SelectDayAsync(_selectedDay == default
-            ? DateOnly.FromDateTime(DateTime.Today)
+            ? DateOnly.FromDateTime(TimeText.SiteNow().DateTime)
             : _selectedDay, CancellationToken.None);
     }
 }

@@ -1,9 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core;
 using SiteWindows.Core.Models;
 
@@ -43,7 +42,7 @@ public sealed class SettingsViewModel : ViewModelBase
         SyncNowCommand = host.SyncNowCommand;
         BackupNowCommand = new RelayCommand(async _ => await host.BackupNowAsync());
         OpenWebDavConfigCommand = new RelayCommand(_ => OpenWebDavConfig());
-        OpenAuditLogCommand = new RelayCommand(_ => AuditLogDialog.Show(_auditLogStore, _host));
+        OpenAuditLogCommand = new RelayCommand(_ => AppInteraction.Current.ShowAuditLog(_auditLogStore, _host));
         ExchangePeerCommand = new RelayCommand(async _ => await ExchangeAsync(), _ => MultiEndpointEnabled && !IsPeerExchanging);
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
@@ -279,7 +278,7 @@ public sealed class SettingsViewModel : ViewModelBase
 
     private void OpenWebDavConfig()
     {
-        WebDavConfigDialog.Show(_syncConfig, _host);
+        AppInteraction.Current.ShowWebDavConfig(_syncConfig, _host);
         SyncConfigurationText = DescribeSyncConfiguration();
     }
 

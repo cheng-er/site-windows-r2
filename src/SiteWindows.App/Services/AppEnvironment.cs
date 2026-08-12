@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -188,7 +188,7 @@ public static class TimeText
 
     /// <summary>U3 节头：今天显「今天」，否则「8月8日·周五」。</summary>
     public static string SectionHeader(DateOnly day) =>
-        day == DateOnly.FromDateTime(DateTime.Today)
+        day == DateOnly.FromDateTime(TimeText.SiteNow().DateTime)
             ? "今天"
             : $"{day.Month}月{day.Day}日·周{Weekday(day)}";
 

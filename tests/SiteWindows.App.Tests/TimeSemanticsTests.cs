@@ -62,6 +62,16 @@ public sealed class TimeSemanticsTests
         Assert.AreEqual("00:05", ReminderTimeText("2026-08-10T00:05:00+08:00"));
     }
 
+    [TestMethod]
+    public void SiteToday_IsDerivedFromPlus08NeverFromHostZone()
+    {
+        // R4：与上面 UTC-07 反转用例同技法 —— 站点今天必须与 UTC→+08 推导逐日相等；
+        // 若任何页面 VM 混入 DateTime.Today（机器时区），在非 +08 主机上此断言立刻漂移。
+        var siteToday = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
+        var utcDerived = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeText.SiteOffset).DateTime);
+        Assert.AreEqual(utcDerived, siteToday, "站点今天必须由 +08 现场时间推导，本机时区不得参与。");
+    }
+
     private static string PlannedDateText(string? raw) => InvokeTimeText("PlannedDateText", raw);
 
     private static string ReminderTimeText(string? raw) => InvokeTimeText("ReminderTimeText", raw);

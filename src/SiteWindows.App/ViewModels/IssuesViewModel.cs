@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
@@ -241,7 +241,7 @@ public sealed class IssuesViewModel : ViewModelBase
     {
         try
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
             var month = issues.Where(item => TimeText.DayOf(item.CreatedAt) is { } day &&
                                              day.Year == today.Year && day.Month == today.Month).ToList();
             var open = issues.Where(item => item.Status != "已闭环" && string.IsNullOrWhiteSpace(item.ClosedAt)).ToList();
@@ -260,7 +260,7 @@ public sealed class IssuesViewModel : ViewModelBase
 
     private void Build(List<SiteItem> issues)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
         bool IsClosed(SiteItem i) => i.Status == "已闭环" || !string.IsNullOrEmpty(i.ClosedAt);
 
         var open = issues.Where(i => !IsClosed(i)).ToList();

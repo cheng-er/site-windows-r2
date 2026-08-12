@@ -1,8 +1,7 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -276,7 +275,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
     private ICommand? _postponeCommand;
     public ICommand PostponeCommand => _postponeCommand ??= new RelayCommand(p =>
     {
-        if (p is ReminderItemViewModel r) PostponeDialog.Show(_host, r.Card);
+        if (p is ReminderItemViewModel r) AppInteraction.Current.ShowPostponeItem(_host, r.Card);
     });
 
     private ICommand? _completeCommand;
@@ -288,13 +287,13 @@ public sealed class WorkbenchViewModel : ViewModelBase
             await _host.OpenDossierWithChecklistGuardAsync(r.Card, r.Card.IncompleteNextStepCount);
             return;
         }
-        CloseItemDialog.Show(_host, r.Card);
+        AppInteraction.Current.ShowCloseItem(_host, r.Card);
     });
 
     private ICommand? _confirmCommand;
     public ICommand ConfirmCommand => _confirmCommand ??= new RelayCommand(p =>
     {
-        if (p is CompletionItemViewModel c) CompleteItemDialog.Show(_host, c.Card, c.Suggestion);
+        if (p is CompletionItemViewModel c) AppInteraction.Current.ShowCompleteItem(_host, c.Card, c.Suggestion);
     });
 
     public async Task LoadAsync(
@@ -422,7 +421,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
 
     private void Build(IReadOnlyList<SiteItem> items, IReadOnlyList<ProgressNode> nodes)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
         bool Unclosed(SiteItem i) =>
             i.ItemType is "issue" or "task" && i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt);
 

@@ -218,12 +218,10 @@ public sealed class RecurrenceViewModel : ViewModelBase
 
     public async Task DeleteAsync(Recurrence recurrence)
     {
-        var answer = MessageBox.Show(
-            $"删除周期规则“{TemplateText(recurrence.Template)}”？\n已生成的任务不会删除。",
-            "删除周期规则",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
+        var answer = AppInteraction.Current.Confirm(
+            $"删除周期规则{TemplateText(recurrence.Template)}吗？\n由它生成的事项不会删除。",
+            "删除周期规则");
+        if (!answer) return;
 
         try
         {

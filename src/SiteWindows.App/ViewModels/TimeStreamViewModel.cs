@@ -1,7 +1,6 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
-using SiteWindows.App.Views.Dialogs;
 
 namespace SiteWindows.App.ViewModels;
 
@@ -169,21 +168,23 @@ public sealed class TimeStreamViewModel : ViewModelBase
     });
 
     private ICommand? _ringCommand;
-    public ICommand RingCommand => _ringCommand ??= new RelayCommand(async p =>
-    {
-        if (p is not ItemCardViewModel card) return;
-        if (card.IncompleteNextStepCount > 0)
+    public ICommand RingCommand => _ringCommand ??= new RelayCommand(
+        async p =>
         {
-            await _host.OpenDossierWithChecklistGuardAsync(card, card.IncompleteNextStepCount);
-            return;
-        }
-        CloseItemDialog.Show(_host, card);
-    });
+            if (p is not ItemCardViewModel card) return;
+            if (card.IncompleteNextStepCount > 0)
+            {
+                await _host.OpenDossierWithChecklistGuardAsync(card, card.IncompleteNextStepCount);
+                return;
+            }
+            AppInteraction.Current.ShowCloseItem(_host, card);
+        },
+        onError: exception => _host.ShowToast($"打开卷宗失败：{exception.Message}"));
 
     private ICommand? _promoteCommand;
     public ICommand PromoteCommand => _promoteCommand ??= new RelayCommand(p =>
     {
-        if (p is ItemCardViewModel card) PromoteDialog.Show(_host, card);
+        if (p is ItemCardViewModel card) AppInteraction.Current.ShowPromoteItem(_host, card);
     });
 
     private ICommand? _toggleDailyLogCommand;
