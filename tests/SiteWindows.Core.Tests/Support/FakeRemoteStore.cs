@@ -14,6 +14,9 @@ internal sealed class FakeRemoteStore : IRemoteStore
 
     public string? FailNextPutMessage { get; set; }
 
+    /// <summary>一次性按路径定向失败：命中则本次 PUT 抛错并清除标记（用于只让快照/下行之一失败）。</summary>
+    public string? FailNextPutContainingPath { get; set; }
+
     public void SetText(string path, string content) =>
         _files[Normalize(path)] = new RemoteFile(Normalize(path), Encoding.UTF8.GetBytes(content), null);
 
@@ -64,6 +67,12 @@ internal sealed class FakeRemoteStore : IRemoteStore
         {
             FailNextPutMessage = null;
             throw new InvalidOperationException(message);
+        }
+
+        if (FailNextPutContainingPath is { } marker && path.Contains(marker, StringComparison.Ordinal))
+        {
+            FailNextPutContainingPath = null;
+            throw new InvalidOperationException($"fake remote rejected put containing {marker}");
         }
 
         var normalized = Normalize(path);

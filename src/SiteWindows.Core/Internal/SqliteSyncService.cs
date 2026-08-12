@@ -244,7 +244,7 @@ internal sealed class SqliteSyncService(
             {
                 await remoteStore.PutAsync(
                     options.MobileSnapshotPath,
-                    Encoding.UTF8.GetBytes(snapshot),
+                    Encoding.UTF8.GetBytes(snapshot.Html),
                     "text/html; charset=utf-8",
                     cancellationToken);
                 snapshotSucceeded = true;
@@ -253,6 +253,13 @@ internal sealed class SqliteSyncService(
             {
                 errors.Add("手机快照上传失败。");
             }
+        }
+
+        // CR-063 T1 option 3：快照上传成功 = 手机确实看到了这批状态，此刻才可为空基线播种。
+        // 只写 sj_last_status 一列，无审计、无复制记账；sj_last_status='' 守卫保证幂等且绝不覆盖活基线。
+        if (snapshotSucceeded)
+        {
+            await SeedPhoneLastStatusFromSnapshotAsync(snapshot.Seeds, cancellationToken);
         }
 
         var pruned = await PruneDeliveredOutboxAsync(now, cancellationToken);
@@ -1082,16 +1089,18 @@ internal sealed class SqliteSyncService(
                + Environment.NewLine;
     }
 
-    private async Task<string> BuildMobileSnapshotAsync(CancellationToken cancellationToken)
+    private async Task<MobileSnapshot> BuildMobileSnapshotAsync(CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = ItemSelect + " WHERE archived=0 AND status<>'已闭环' ORDER BY created_at DESC, id DESC";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var cards = new StringBuilder();
+        var seeds = new List<SnapshotSeed>();
         while (await reader.ReadAsync(cancellationToken))
         {
             var item = ReadSiteItem(reader);
+            seeds.Add(new SnapshotSeed(item.Id, item.Status));
             var (completedSteps, totalSteps) = GetSnapshotStepProgress(item.NextSteps);
             cards.Append("<article class=\"card\"><header><span class=\"type\">")
                 .Append(System.Net.WebUtility.HtmlEncode(item.ItemType))
@@ -1134,7 +1143,43 @@ internal sealed class SqliteSyncService(
               dt { color: #6b7785; } dd { margin: 0; overflow-wrap: anywhere; }
             </style>
             """;
-        return $"<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>手机快照</title>{styles}</head><body><main><h1>工地事项快照</h1>{cards}</main></body></html>";
+        return new MobileSnapshot(
+            $"<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>手机快照</title>{styles}</head><body><main><h1>工地事项快照</h1>{cards}</main></body></html>",
+            seeds);
+    }
+
+    /// <summary>
+    /// CR-063 T1 option 3：快照上传成功后，为「手机已被展示过、但基线仍为空」的条目播种基线。
+    /// 守卫 sj_last_status='' 与 item_type<>'note' 与既有 :461/:815 守卫一致；
+    /// 不写审计、不碰 collector —— 与 RecordPhoneLastStatusAsync 的记账口径相同。
+    /// </summary>
+    private async Task SeedPhoneLastStatusFromSnapshotAsync(
+        IReadOnlyList<SnapshotSeed> seeds,
+        CancellationToken cancellationToken)
+    {
+        if (seeds.Count == 0)
+        {
+            return;
+        }
+
+        await ExecuteWriteAsync(async (connection, transaction, _, token) =>
+        {
+            foreach (var seed in seeds)
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    UPDATE items
+                    SET sj_last_status=$status
+                    WHERE id=$id AND sj_last_status='' AND item_type<>'note'
+                    """;
+                command.Parameters.AddWithValue("$status", seed.Status);
+                command.Parameters.AddWithValue("$id", seed.Id);
+                await command.ExecuteNonQueryAsync(token);
+            }
+
+            return 0;
+        }, cancellationToken);
     }
 
     private static void AppendSnapshotField(StringBuilder cards, string label, string value)
@@ -2527,6 +2572,10 @@ internal sealed class SqliteSyncService(
     private sealed record DownlinkEvent(string Event, string ItemId, JsonElement Payload);
 
     private sealed record DownlinkBundle(string SchemaVersion, string GeneratedAt, IReadOnlyList<DownlinkEvent> Events);
+
+    private sealed record SnapshotSeed(string Id, string Status);
+
+    private sealed record MobileSnapshot(string Html, IReadOnlyList<SnapshotSeed> Seeds);
 
     private sealed record FieldChange(string Field, string OldValue, string NewValue, string Table, string Operation);
 

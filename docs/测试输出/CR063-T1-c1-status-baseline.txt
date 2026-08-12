@@ -1,0 +1,40 @@
+source.copy.from=D:\CCSwitch\claude\site-console\data\备份\1173d3fa3542ec2c\win-console-2026-08-13.db
+source.sha256.before=1301342CE19637086532674D49BC0A8B81618DBE443CDEEAAA0B7478E83F7C10
+source.sha256.after=1301342CE19637086532674D49BC0A8B81618DBE443CDEEAAA0B7478E83F7C10
+source.untouched=True
+copy.matches.source.sha256=True
+
+probe.db_path=D:\CCSwitch\claude\site-windows-r2\work\CR063\t1-proof\proof.db
+probe.time=2026-08-12T14:32:27-07:00
+probe.schema=1.9
+probe.integrity=ok
+pre.empty_baseline_eligible=4
+export.MobileSnapshotPutSucceeded=True
+export.DownlinkPutSucceeded=True
+export.EventsPackaged=0
+export.Errors=0
+post.changed_rows=4
+post.seeded_rows=4
+post.changed_columns=sj_last_status
+post.empty_baseline_remaining=32
+count.items=before:55,after:55,unchanged:True
+count.edit_log=before:301,after:301,unchanged:True
+count.timeline=before:55,after:55,unchanged:True
+count.sync_outbox=before:0,after:0,unchanged:True
+count.replication_ops=before:66,after:66,unchanged:True
+count.replication_field_versions=before:64,after:64,unchanged:True
+count.progress_nodes=before:157,after:157,unchanged:True
+count.daily_logs=before:3,after:3,unchanged:True
+count.meta=before:92,after:92,unchanged:True
+1_export_succeeded|PASS|True
+2_only_sj_last_status_changed|PASS|columns=sj_last_status
+3_only_empty_baselines_seeded|PASS|rows=4
+4_all_other_tables_count_unchanged|PASS|-
+5_seeded_count_gt_0|PASS|4
+6_no_audit_no_replication_writes|PASS|edit_log=301->301,ops=66->66,timeline=55->55
+RESULT=ALL_PASS
+seeded.task-1781919342333-oqc73=task|未处理|0||2026-08-07T22:28:28+08:00|0 -> task|未处理|0|未处理|2026-08-07T22:28:28+08:00|0
+seeded.task-1781919567311-s8xzn=task|跟进中|0||2026-08-07T22:28:28+08:00|0 -> task|跟进中|0|跟进中|2026-08-07T22:28:28+08:00|0
+seeded.task-1781923403764-4oiks=task|未处理|0||2026-08-07T22:28:28+08:00|0 -> task|未处理|0|未处理|2026-08-07T22:28:28+08:00|0
+seeded.task-1782208662741-lvde8=task|跟进中|0||2026-08-07T22:28:28+08:00|0 -> task|跟进中|0|跟进中|2026-08-07T22:28:28+08:00|0
+
