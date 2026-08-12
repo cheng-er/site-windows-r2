@@ -20,7 +20,24 @@ public sealed record RecurrenceUpdate
 public sealed record RecurrenceSettlementResult(
     int GeneratedCount,
     int SkippedPeriods,
+    int SuppressedReminderCount,
     IReadOnlyList<SiteItem> GeneratedItems);
+
+/// <summary>B1/R3：提醒扫描结果——候选提醒与逐条跳过报告（坏时间戳只跳该条）。</summary>
+public sealed record ReminderScanResult(
+    IReadOnlyList<ReminderCandidate> Candidates,
+    IReadOnlyList<ReminderSkipReport> Skipped);
+
+/// <summary>B1/R3：单条被跳过的提醒报告；Reason 必须为可定位的安全原因，不含原始脏值。</summary>
+public sealed record ReminderSkipReport(
+    string ItemId,
+    ReminderKind Kind,
+    string Reason);
+
+/// <summary>B1/R3：设置页诊断四项的 Core 只读快照；schema 原样显示数据库 meta 当前值。</summary>
+public sealed record SettingsDiagnosticsSnapshot(
+    string SchemaVersion,
+    DateTimeOffset? LastSettlementAt);
 
 public sealed record AiSiteDictionaryEntry(string LinkedNode, string SiteArea);
 

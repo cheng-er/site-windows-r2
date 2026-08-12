@@ -95,7 +95,7 @@ public interface IItemWriter
 /// </summary>
 public interface IReminderService
 {
-    Task<IReadOnlyList<ReminderCandidate>> ScanAsync(
+    Task<ReminderScanResult> ScanAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
@@ -104,6 +104,12 @@ public interface IReminderService
         ReminderKind kind,
         string at,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>B1/R3：设置页诊断四项的 Core 只读服务；不产生任何写。</summary>
+public interface ISettingsDiagnosticsService
+{
+    Task<SettingsDiagnosticsSnapshot> GetAsync();
 }
 
 /// <summary>
@@ -342,6 +348,8 @@ public interface ISiteWindowsCoreFactory
     IReminderService OpenReminderService(string databasePath);
 
     IMaintenanceService OpenMaintenanceService(string databasePath);
+
+    ISettingsDiagnosticsService OpenSettingsDiagnosticsService(string databasePath);
 
     IRecurrenceService OpenRecurrenceService(string databasePath);
 

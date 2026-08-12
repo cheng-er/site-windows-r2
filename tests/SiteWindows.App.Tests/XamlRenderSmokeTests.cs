@@ -259,6 +259,13 @@ public sealed class XamlRenderSmokeTests
         public object? BackupNowCommand => null;
         public object? OpenAuditLogCommand => null;
         public string SystemMessage => "";
+        public string SchemaVersionText => "1.8";
+        public string DatabasePathText => @"D:\site-console\data\console.db";
+        public string LastBackupText => "2026-08-10 12:00:00 · 共 3 份";
+        public string LastSettlementText => "2026-08-10";
+        public string TimeSemanticsText => "计划日期按站点 +08 自然日显示；提醒时刻为 +08 时间点。";
+        public string ReminderDiagnosticsText => "无";
+        public string DiagnosticLogPath => @"C:\Users\site\AppData\Local\SiteWindows\logs\diagnostic.log";
     }
 
     private sealed class RecurrenceSmokeViewModel

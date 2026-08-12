@@ -18,7 +18,7 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
         @"(?:Z|[+-]\d{2}:\d{2})$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    public async Task<IReadOnlyList<ReminderCandidate>> ScanAsync(
+    public async Task<ReminderScanResult> ScanAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
@@ -55,13 +55,29 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var candidates = new List<ReminderCandidate>();
+        var skipped = new List<ReminderSkipReport>();
         while (await reader.ReadAsync(cancellationToken))
         {
             var itemId = reader.GetString(0);
             var summary = FirstLine(reader.GetString(1));
             var kind = ParseKind(reader.GetString(2));
             var at = reader.GetString(3);
-            var scheduledAt = ParseScheduledAt(itemId, kind, at);
+            DateTimeOffset scheduledAt;
+            try
+            {
+                scheduledAt = ParseScheduledAt(itemId, kind, at);
+            }
+            catch (InvalidOperationException)
+            {
+                // §8.2：单条坏时间戳只跳过该条并安全上报，绝不中断整轮扫描；
+                // 报告只含 ItemId/Kind/Reason，不泄漏原始脏值。
+                skipped.Add(new ReminderSkipReport(
+                    itemId,
+                    kind,
+                    "时间戳无法解析为合法时间（已跳过该条提醒）"));
+                continue;
+            }
+
             if (scheduledAt > now)
             {
                 continue;
@@ -75,7 +91,7 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
                 summary));
         }
 
-        return candidates;
+        return new ReminderScanResult(candidates, skipped);
     }
 
     public async Task MarkFiredAsync(
@@ -100,7 +116,7 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
             {
                 var atText = FormatTimestamp(DateTimeOffset.UtcNow.ToOffset(ChinaOffset));
                 var kindText = ToStorageKind(kind);
-                var inserted = await InsertFiredAsync(
+                await ReminderLedger.PreWriteFiredAsync(
                     connection,
                     transaction,
                     itemId,
@@ -108,18 +124,6 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
                     at,
                     atText,
                     cancellationToken);
-                if (inserted)
-                {
-                    await InsertAuditAsync(
-                        connection,
-                        transaction,
-                        atText,
-                        itemId,
-                        kindText,
-                        at,
-                        cancellationToken);
-                }
-
                 transaction.Commit();
             }
             catch
@@ -132,50 +136,6 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
         {
             SqliteWriteGate.Instance.Release();
         }
-    }
-
-    private static async Task<bool> InsertFiredAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string itemId,
-        string kind,
-        string reminderAt,
-        string firedAt,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT OR IGNORE INTO reminder_fired(item_id, kind, at, fired_at)
-            VALUES($itemId, $kind, $reminderAt, $firedAt)
-            """;
-        command.Parameters.AddWithValue("$itemId", itemId);
-        command.Parameters.AddWithValue("$kind", kind);
-        command.Parameters.AddWithValue("$reminderAt", reminderAt);
-        command.Parameters.AddWithValue("$firedAt", firedAt);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
-    }
-
-    private static async Task InsertAuditAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string auditAt,
-        string itemId,
-        string kind,
-        string reminderAt,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', 'reminder_fired', $itemId, $kind, 'create', '', $reminderAt, 'success')
-            """;
-        command.Parameters.AddWithValue("$at", auditAt);
-        command.Parameters.AddWithValue("$itemId", itemId);
-        command.Parameters.AddWithValue("$kind", kind);
-        command.Parameters.AddWithValue("$reminderAt", reminderAt);
-        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static ReminderKind ParseKind(string value) => value switch
@@ -232,4 +192,88 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
     private static string FormatTimestamp(DateTimeOffset value) => value.ToString(
         "yyyy-MM-ddTHH:mm:ss.fffzzz",
         CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// B1/R3-M6：reminder_fired 台账与 edit_log 审计的共享写入逻辑（单条 SQL，禁止漂移复制）。
+/// 供提醒派发（MarkFiredAsync）与周期结算预写（SqliteRecurrenceService）在同一事务内复用。
+/// </summary>
+internal static class ReminderLedger
+{
+    /// <summary>同一事务内预写台账；仅新插入时补审计。返回是否实际插入。</summary>
+    public static async Task<bool> PreWriteFiredAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        string kind,
+        string reminderAt,
+        string firedAt,
+        CancellationToken cancellationToken)
+    {
+        var inserted = await InsertFiredAsync(
+            connection,
+            transaction,
+            itemId,
+            kind,
+            reminderAt,
+            firedAt,
+            cancellationToken);
+        if (inserted)
+        {
+            await InsertAuditAsync(
+                connection,
+                transaction,
+                firedAt,
+                itemId,
+                kind,
+                reminderAt,
+                cancellationToken);
+        }
+
+        return inserted;
+    }
+
+    private static async Task<bool> InsertFiredAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        string kind,
+        string reminderAt,
+        string firedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT OR IGNORE INTO reminder_fired(item_id, kind, at, fired_at)
+            VALUES($itemId, $kind, $reminderAt, $firedAt)
+            """;
+        command.Parameters.AddWithValue("$itemId", itemId);
+        command.Parameters.AddWithValue("$kind", kind);
+        command.Parameters.AddWithValue("$reminderAt", reminderAt);
+        command.Parameters.AddWithValue("$firedAt", firedAt);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    private static async Task InsertAuditAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string auditAt,
+        string itemId,
+        string kind,
+        string reminderAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES($at, 'win', 'reminder_fired', $itemId, $kind, 'create', '', $reminderAt, 'success')
+            """;
+        command.Parameters.AddWithValue("$at", auditAt);
+        command.Parameters.AddWithValue("$itemId", itemId);
+        command.Parameters.AddWithValue("$kind", kind);
+        command.Parameters.AddWithValue("$reminderAt", reminderAt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 }

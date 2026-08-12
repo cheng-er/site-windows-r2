@@ -170,6 +170,20 @@ public static class TimeText
     public static string MonthDay(string? raw) =>
         Parse(raw) is { } dto ? $"{dto.Month}-{dto.Day}" : "";
 
+    /// <summary>
+    /// B1/R3：计划日期——按站点 +08 自然日显示（yyyy-MM-dd），不做本机时区换算；
+    /// 无效/空返回空串。
+    /// </summary>
+    public static string PlannedDateText(string? raw) => DayOf(raw) is { } day
+        ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        : "";
+
+    /// <summary>
+    /// B1/R3：提醒时刻——保留 +08 时间点（HH:mm），不做本机时区换算；
+    /// 无效/空返回空串。
+    /// </summary>
+    public static string ReminderTimeText(string? raw) => HourMinute(raw);
+
     public static string Weekday(DateOnly day) => WeekdayNames[(int)day.DayOfWeek];
 
     /// <summary>U3 节头：今天显「今天」，否则「8月8日·周五」。</summary>

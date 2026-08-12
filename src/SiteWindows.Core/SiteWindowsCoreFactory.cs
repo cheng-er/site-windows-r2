@@ -28,6 +28,11 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
             databasePath);
     }
 
+    public ISettingsDiagnosticsService OpenSettingsDiagnosticsService(string databasePath)
+    {
+        return new SqliteSettingsDiagnosticsService(new SqliteConnectionFactory(databasePath));
+    }
+
     public IRecurrenceService OpenRecurrenceService(string databasePath)
     {
         var connections = new SqliteConnectionFactory(databasePath);

@@ -828,7 +828,16 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         // phone scheduler before waking C2C, so a secondary never performs a 03 file operation.
         if (!enabled) _peerSync.NotifyConfigurationChanged();
 
-        await _syncConfigurationGate.WaitAsync();
+        // D7：无界 WaitAsync 替换为有限等待；超时不持有 gate，绝不 Release。
+        var waiter = new SyncConfigurationGateWaiter(
+            _syncConfigurationGate,
+            TimeSpan.FromSeconds(2),
+            message => DiagnosticLog.Default.Write("sync", message));
+        if (!await waiter.TryAcquireAsync())
+        {
+            return;
+        }
+
         try
         {
             if (_isStopping) return;
@@ -1043,10 +1052,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
             if (_isStopping) return;
 
-            IReadOnlyList<ReminderCandidate> candidates;
+            ReminderScanResult scanResult;
             try
             {
-                candidates = await _reminder.ScanAsync(TimeText.SiteNow());
+                scanResult = await _reminder.ScanAsync(TimeText.SiteNow());
             }
             catch (Exception exception)
             {
@@ -1055,11 +1064,20 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 return;
             }
 
+            // §8.2：坏时间戳只跳过该条；把逐条安全报告写诊断日志并交给设置页摘要。
+            if (scanResult.Skipped.Count > 0)
+            {
+                var summary = $"提醒扫描跳过 {scanResult.Skipped.Count} 条无法解析的提醒时间："
+                    + string.Join("；", scanResult.Skipped.Select(skip => $"{skip.ItemId} {skip.Kind}"));
+                DiagnosticLog.Default.Write("reminder", summary);
+                Settings?.ApplyReminderDiagnostics(summary);
+            }
+
             // CR-023：逐条派发，一条失败不影响其余（D5）。
             var dispatcher = new ReminderDispatcher(
                 WindowsNotificationService.Show,
                 (candidate, token) => _reminder.MarkFiredAsync(candidate.ItemId, candidate.Kind, candidate.At, token));
-            var report = await dispatcher.DispatchAsync(candidates);
+            var report = await dispatcher.DispatchAsync(scanResult.Candidates);
 
             if (report.HasFailures)
             {

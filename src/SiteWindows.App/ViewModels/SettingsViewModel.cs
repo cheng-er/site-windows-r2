@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.App.Services;
 using SiteWindows.App.Views.Dialogs;
+using SiteWindows.Core;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -52,6 +53,7 @@ public sealed class SettingsViewModel : ViewModelBase
         LoadAiConfiguration();
         ApplyPeerSyncStatus(peerSync.Snapshot);
         _ = LoadPeerIdentityAsync();
+        _ = LoadDiagnosticsAsync();
     }
 
     public RecurrenceViewModel Recurrence { get; }
@@ -146,6 +148,28 @@ public sealed class SettingsViewModel : ViewModelBase
 
     private string _backupStateText = "正在读取备份状态…";
     public string BackupStateText { get => _backupStateText; private set => Set(ref _backupStateText, value); }
+
+    // ── B1/R3 设置页诊断四项与日期/时刻口径 ──
+
+    private string _schemaVersionText = "读取中…";
+    public string SchemaVersionText { get => _schemaVersionText; private set => Set(ref _schemaVersionText, value); }
+
+    public string DatabasePathText => AppEnvironment.DatabasePath;
+
+    private string _lastBackupText = "读取中…";
+    public string LastBackupText { get => _lastBackupText; private set => Set(ref _lastBackupText, value); }
+
+    private string _lastSettlementText = "读取中…";
+    public string LastSettlementText { get => _lastSettlementText; private set => Set(ref _lastSettlementText, value); }
+
+    public string TimeSemanticsText => "计划日期按站点 +08 自然日显示；提醒时刻为 +08 时间点。";
+
+    private string _reminderDiagnosticsText = "无";
+    public string ReminderDiagnosticsText { get => _reminderDiagnosticsText; private set => Set(ref _reminderDiagnosticsText, value); }
+
+    public string DiagnosticLogPath => DiagnosticLog.Default.CurrentPath;
+
+    public void ApplyReminderDiagnostics(string summary) => ReminderDiagnosticsText = summary;
 
     private string _systemMessage = "";
     public string SystemMessage { get => _systemMessage; private set => Set(ref _systemMessage, value); }
@@ -425,6 +449,36 @@ public sealed class SettingsViewModel : ViewModelBase
     }
 
     public void ApplyBackupFailure(string message) => SystemMessage = $"备份失败：{message}";
+
+    /// <summary>B1/R3：schema/最近结算日由 Core 只读诊断服务提供；最近备份复用维护服务。</summary>
+    private async Task LoadDiagnosticsAsync()
+    {
+        try
+        {
+            var factory = new SiteWindowsCoreFactory();
+            var snapshot = await factory
+                .OpenSettingsDiagnosticsService(AppEnvironment.DatabasePath)
+                .GetAsync();
+            SchemaVersionText = string.IsNullOrWhiteSpace(snapshot.SchemaVersion)
+                ? "未知"
+                : snapshot.SchemaVersion;
+            LastSettlementText = snapshot.LastSettlementAt is { } settled
+                ? TimeText.PlannedDateText(settled.ToString("O", CultureInfo.InvariantCulture))
+                : "尚无";
+            var backup = await factory
+                .OpenMaintenanceService(AppEnvironment.DatabasePath)
+                .LastBackupAsync();
+            LastBackupText = backup.LastBackupAt is { } backupAt
+                ? $"{backupAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} · 共 {backup.ExistingCount} 份"
+                : $"尚无备份 · 共 {backup.ExistingCount} 份";
+        }
+        catch (Exception ex)
+        {
+            SchemaVersionText = "读取失败";
+            LastSettlementText = "读取失败";
+            LastBackupText = $"读取失败：{ex.Message}";
+        }
+    }
 
     public void RefreshRegistryState()
     {

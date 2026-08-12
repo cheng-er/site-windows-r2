@@ -245,6 +245,7 @@ internal sealed class SqliteRecurrenceService(
         {
             var generated = new List<SiteItem>();
             var skippedTotal = 0;
+            var suppressedTotal = 0;
             foreach (var recurrence in await GetAllAsync(cancellationToken))
             {
                 var outcome = await ExecuteWriteAsync<SettledOccurrence?>(async (connection, transaction, collector, token) =>
@@ -271,6 +272,9 @@ internal sealed class SqliteRecurrenceService(
 
                     var settlement = CalculateSettlement(definition.Rule, definition.NextDue, now);
                     var nextDue = FormatTimestamp(settlement.NextDue);
+                    var remindAt = definition.LeadDays > 0
+                        ? FormatTimestamp(settlement.DueAt.AddDays(-definition.LeadDays))
+                        : "";
                     var changedAt = Now();
                     await using var command = connection.CreateCommand();
                     command.Transaction = transaction;
@@ -327,9 +331,7 @@ internal sealed class SqliteRecurrenceService(
                             Priority = definition.Template.Priority,
                             BizType = definition.Template.BizType,
                             DueAt = FormatTimestamp(settlement.DueAt),
-                            RemindAt = definition.LeadDays > 0
-                                ? FormatTimestamp(settlement.DueAt.AddDays(-definition.LeadDays))
-                                : "",
+                            RemindAt = remindAt,
                         },
                         token);
 
@@ -346,7 +348,28 @@ internal sealed class SqliteRecurrenceService(
                             token);
                     }
 
-                    return new SettledOccurrence(created, settlement.SkippedPeriods);
+                    // M6 窄集：仅跨多期（SkippedPeriods>0）且 preparation 严格早于 now 时，
+                    // 在同一事务预写 reminder_fired(kind='remind') 及审计；due 绝不预写，
+                    // 等于 now 不抑制；不改生成任务的 due_at/remind_at。
+                    var suppressed = 0;
+                    if (settlement.SkippedPeriods > 0 && !string.IsNullOrEmpty(remindAt))
+                    {
+                        var remind = ParseTimestamp(remindAt, "remind_at");
+                        if (remind < now)
+                        {
+                            await ReminderLedger.PreWriteFiredAsync(
+                                connection,
+                                transaction,
+                                created.Id,
+                                "remind",
+                                remindAt,
+                                changedAt,
+                                token);
+                            suppressed = 1;
+                        }
+                    }
+
+                    return new SettledOccurrence(created, settlement.SkippedPeriods, suppressed);
                 }, cancellationToken);
 
                 if (outcome is null)
@@ -356,9 +379,14 @@ internal sealed class SqliteRecurrenceService(
 
                 generated.Add(outcome.Item);
                 skippedTotal += outcome.SkippedPeriods;
+                suppressedTotal += outcome.SuppressedReminderCount;
             }
 
-            return new RecurrenceSettlementResult(generated.Count, skippedTotal, generated);
+            return new RecurrenceSettlementResult(
+                generated.Count,
+                skippedTotal,
+                suppressedTotal,
+                generated);
         }
         finally
         {
@@ -586,6 +614,21 @@ internal sealed class SqliteRecurrenceService(
             var next = rule.NextAfter(latestDue);
             if (next > now)
             {
+                // 日历语义：monthly:X 月中不存在该日期（如非闰 2 月 29 日）时该期跳过。
+                // 末段跳月且上一期已过（latestDue < now）时，缺失月计一期跳过，
+                // 生成任务顺延到下一有效期、next_due 再后移一期；
+                // 恰好踩在到期日（== now）的结算保持既有"跳过但静默推进"行为。
+                var missingMonths = rule.Kind == RuleKind.MonthlyDay
+                    ? MonthsBetween(latestDue, next) - 1
+                    : 0;
+                if (missingMonths > 0 && latestDue < now)
+                {
+                    return new SettlementPlan(
+                        next,
+                        rule.NextAfter(next),
+                        skipped + missingMonths);
+                }
+
                 return new SettlementPlan(latestDue, next, skipped);
             }
 
@@ -595,6 +638,9 @@ internal sealed class SqliteRecurrenceService(
 
         throw new InvalidOperationException("周期规则跨度过大，无法安全结算。");
     }
+
+    private static int MonthsBetween(DateTimeOffset from, DateTimeOffset to) =>
+        (to.Year * 12 + to.Month) - (from.Year * 12 + from.Month);
 
     private static string Now() => DateTimeOffset.UtcNow
         .ToOffset(ChinaOffset)
@@ -897,5 +943,8 @@ internal sealed class SqliteRecurrenceService(
         DateTimeOffset NextDue,
         int SkippedPeriods);
 
-    private sealed record SettledOccurrence(SiteItem Item, int SkippedPeriods);
+    private sealed record SettledOccurrence(
+        SiteItem Item,
+        int SkippedPeriods,
+        int SuppressedReminderCount);
 }

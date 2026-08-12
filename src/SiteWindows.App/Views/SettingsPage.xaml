@@ -302,6 +302,85 @@
                 </StackPanel>
             </Border>
 
+            <!-- B1/R3：设置页诊断四项（Core 只读）+ 日期/时刻口径说明 -->
+            <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="诊断信息" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                    <TextBlock Text="schema 版本与最近结算日来自数据库只读诊断；路径为当前数据库。"
+                               Margin="0,5,0,0" Style="{StaticResource MetaText}"/>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="schema 版本" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding SchemaVersionText}" FontFamily="Consolas, Microsoft YaHei UI"
+                                   Typography.NumeralAlignment="Tabular"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="数据库路径" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding DatabasePathText}" TextWrapping="Wrap"
+                                   FontFamily="Consolas, Microsoft YaHei UI"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="最近备份" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding LastBackupText}" Typography.NumeralAlignment="Tabular"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="最近结算日" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding LastSettlementText}" Typography.NumeralAlignment="Tabular"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="提醒诊断摘要" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ReminderDiagnosticsText}" TextWrapping="Wrap"/>
+                    </Grid>
+
+                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="诊断日志路径" Style="{StaticResource MetaText}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding DiagnosticLogPath}" TextWrapping="Wrap"
+                                   FontFamily="Consolas, Microsoft YaHei UI"/>
+                    </Grid>
+
+                    <TextBlock Text="{Binding TimeSemanticsText}" Margin="0,12,0,0" Style="{StaticResource MetaText}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="系统" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>

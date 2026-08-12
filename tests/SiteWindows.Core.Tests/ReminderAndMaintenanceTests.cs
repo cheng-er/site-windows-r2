@@ -24,16 +24,17 @@ public sealed class ReminderAndMaintenanceTests
             RemindAt = "2026-08-08T08:00:00+08:00",
         });
 
-        var reminders = await OpenReminders(database).ScanAsync(
-            DateTimeOffset.Parse("2026-08-08T10:00:00+08:00"));
+        var reminders = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T10:00:00+08:00"));
 
-        Assert.AreEqual(2, reminders.Count);
-        var prepare = reminders.Single(reminder => reminder.Kind == ReminderKind.Remind);
+        Assert.AreEqual(2, reminders.Candidates.Count);
+        var prepare = reminders.Candidates.Single(reminder => reminder.Kind == ReminderKind.Remind);
         Assert.AreEqual(item.Id, prepare.ItemId);
         Assert.AreEqual("2026-08-08T08:00:00+08:00", prepare.At);
         Assert.AreEqual("该开始准备", prepare.KindLabel);
         Assert.AreEqual("协调会准备", prepare.Summary);
-        Assert.AreEqual("今天到期", reminders.Single(reminder => reminder.Kind == ReminderKind.Due).KindLabel);
+        Assert.AreEqual("今天到期", reminders.Candidates.Single(reminder => reminder.Kind == ReminderKind.Due).KindLabel);
+        Assert.AreEqual(0, reminders.Skipped.Count);
     }
 
     [TestMethod]
@@ -47,11 +48,11 @@ public sealed class ReminderAndMaintenanceTests
             DueAt = "2026-08-08 09:00",
         });
 
-        var reminders = await OpenReminders(database).ScanAsync(
-            DateTimeOffset.Parse("2026-08-08T10:00:00+08:00"));
+        var reminders = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T10:00:00+08:00"));
 
-        Assert.AreEqual(1, reminders.Count);
-        Assert.AreEqual(item.Id, reminders[0].ItemId);
+        Assert.AreEqual(1, reminders.Candidates.Count);
+        Assert.AreEqual(item.Id, reminders.Candidates[0].ItemId);
     }
 
     [TestMethod]
@@ -71,12 +72,12 @@ public sealed class ReminderAndMaintenanceTests
 
         await reminders.MarkFiredAsync(item.Id, ReminderKind.Remind, item.RemindAt);
         await reminders.MarkFiredAsync(item.Id, ReminderKind.Remind, item.RemindAt);
-        var candidates = await reminders.ScanAsync(now);
+        var candidates = await ReminderScanProbe.ScanAsync(reminders, now);
 
         Assert.AreEqual(1L, await database.GetCountAsync("reminder_fired"));
         Assert.AreEqual(outboxCountBeforeMarking, (await database.GetOutboxAsync()).Count);
-        Assert.AreEqual(1, candidates.Count);
-        Assert.AreEqual(ReminderKind.Due, candidates[0].Kind);
+        Assert.AreEqual(1, candidates.Candidates.Count);
+        Assert.AreEqual(ReminderKind.Due, candidates.Candidates[0].Kind);
         Assert.AreEqual(1, (await database.GetEditLogsAsync()).Count(log =>
             log.Source == "win"
             && log.Table == "reminder_fired"
@@ -102,12 +103,13 @@ public sealed class ReminderAndMaintenanceTests
         {
             ["due_at"] = "2026-08-08T11:00:00+08:00",
         }));
-        var candidates = await reminders.ScanAsync(DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
+        var candidates = await ReminderScanProbe.ScanAsync(
+            reminders, DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
 
         Assert.AreEqual("2026-08-08T11:00:00+08:00", changed.DueAt);
-        Assert.AreEqual(1, candidates.Count);
-        Assert.AreEqual(ReminderKind.Due, candidates[0].Kind);
-        Assert.AreEqual(changed.DueAt, candidates[0].At);
+        Assert.AreEqual(1, candidates.Candidates.Count);
+        Assert.AreEqual(ReminderKind.Due, candidates.Candidates[0].Kind);
+        Assert.AreEqual(changed.DueAt, candidates.Candidates[0].At);
     }
 
     [TestMethod]
@@ -134,10 +136,107 @@ public sealed class ReminderAndMaintenanceTests
             ("$dueAt", "2026-08-08T09:00:00+08:00"),
             ("$id", note.Id));
 
-        var candidates = await OpenReminders(database).ScanAsync(
-            DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
+        var candidates = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
 
-        Assert.AreEqual(0, candidates.Count);
+        Assert.AreEqual(0, candidates.Candidates.Count);
+    }
+
+    [TestMethod]
+    public async Task ScanAsync_BadDueTimestampSkipsOnlyThatRowAndReportsIt()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var good = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "时间正常的任务",
+            DueAt = "2026-08-08T09:00:00+08:00",
+        });
+        await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "脏 due 的任务",
+        });
+        await database.ExecuteAsync(
+            "UPDATE items SET due_at=$dueAt WHERE text=$text",
+            ("$dueAt", "不是合法时间"),
+            ("$text", "脏 due 的任务"));
+
+        var result = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
+
+        Assert.AreEqual(1, result.Candidates.Count, "坏行只跳过该条，不能中断整轮扫描。");
+        Assert.AreEqual(good.Id, result.Candidates[0].ItemId);
+        var skipped = result.Skipped.Single(report => report.Kind == ReminderKind.Due);
+        Assert.AreEqual(ReminderKind.Due, skipped.Kind);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(skipped.Reason), "跳过必须携带可定位的安全原因。");
+        Assert.IsFalse(result.Skipped.Any(report => report.ItemId == good.Id), "正常行不得误报跳过。");
+    }
+
+    [TestMethod]
+    public async Task ScanAsync_BadRemindTimestampSkipsOnlyThatRowAndReportsIt()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var good = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "时间正常的任务",
+            DueAt = "2026-08-08T09:00:00+08:00",
+        });
+        await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "脏 remind 的任务",
+        });
+        await database.ExecuteAsync(
+            "UPDATE items SET remind_at=$remindAt WHERE text=$text",
+            ("$remindAt", "完全无效"),
+            ("$text", "脏 remind 的任务"));
+
+        var result = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
+
+        Assert.AreEqual(1, result.Candidates.Count);
+        Assert.AreEqual(good.Id, result.Candidates[0].ItemId);
+        var skipped = result.Skipped.Single(report => report.Kind == ReminderKind.Remind);
+        Assert.AreEqual(ReminderKind.Remind, skipped.Kind);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(skipped.Reason));
+        Assert.IsFalse(result.Skipped.Any(report => report.ItemId == good.Id));
+    }
+
+    [TestMethod]
+    public async Task ScanAsync_MultipleBadRows_AllReportedAndGoodRowsStillReturned()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var writer = OpenWriter(database);
+        var good = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = "时间正常的任务",
+            DueAt = "2026-08-08T09:00:00+08:00",
+        });
+        var badDue = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "坏 due 一" });
+        var badRemind = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "坏 remind 一" });
+        await database.ExecuteAsync(
+            "UPDATE items SET due_at=$bad WHERE text=$text",
+            ("$bad", "完全无效"),
+            ("$text", "坏 due 一"));
+        await database.ExecuteAsync(
+            "UPDATE items SET remind_at=$bad WHERE text=$text",
+            ("$bad", "完全无效"),
+            ("$text", "坏 remind 一"));
+
+        var result = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2026-08-08T12:00:00+08:00"));
+
+        Assert.AreEqual(1, result.Candidates.Count, "好行不受任何坏行影响。");
+        Assert.AreEqual(good.Id, result.Candidates[0].ItemId);
+        Assert.AreEqual(2, result.Skipped.Count, "每条坏时间戳都必须各自上报。");
+        CollectionAssert.AreEquivalent(
+            new[] { badDue.Id, badRemind.Id },
+            result.Skipped.Select(report => report.ItemId).ToArray());
     }
 
     [TestMethod]
@@ -537,4 +636,59 @@ public sealed class ReminderAndMaintenanceTests
         await new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         return database;
     }
+}
+
+/// <summary>
+/// B1/R5 统一 scan probe：对实例实际 public ScanAsync(DateTimeOffset, CancellationToken) 反射调用并真实 await；
+/// 结果必须有 public Candidates 与 Skipped，缺任一立即失败，绝不默认 0/空。
+/// </summary>
+internal static class ReminderScanProbe
+{
+    public static async Task<ScanOutcome> ScanAsync(IReminderService service, DateTimeOffset now)
+    {
+        var method = service.GetType().GetMethod(
+            "ScanAsync", new[] { typeof(DateTimeOffset), typeof(CancellationToken) });
+        if (method is null || !method.IsPublic || method.IsStatic)
+            Assert.Fail("IReminderService.ScanAsync(DateTimeOffset, CancellationToken) 缺失，冻结 API 未落地。");
+        var invoked = method.Invoke(service, new object[] { now, CancellationToken.None });
+        Assert.IsNotNull(invoked, "ScanAsync 不得返回 null。");
+        var task = (Task)invoked!;
+        await task;
+        var result = task.GetType().GetProperty("Result")?.GetValue(task);
+        Assert.IsNotNull(result, "ScanAsync 结果不得为 null。");
+        var candidatesProperty = result!.GetType().GetProperty("Candidates");
+        var skippedProperty = result.GetType().GetProperty("Skipped");
+        if (candidatesProperty is null || candidatesProperty.GetMethod is null || candidatesProperty.GetMethod.IsStatic ||
+            skippedProperty is null || skippedProperty.GetMethod is null || skippedProperty.GetMethod.IsStatic)
+            Assert.Fail("ScanAsync 结果缺少 public Candidates/Skipped，冻结 API 未落地。");
+        var candidatesValue = candidatesProperty.GetValue(result);
+        Assert.IsInstanceOfType(candidatesValue, typeof(IReadOnlyList<ReminderCandidate>),
+            "ScanAsync 结果的 Candidates 必须是 IReadOnlyList<ReminderCandidate>。");
+        var candidates = (IReadOnlyList<ReminderCandidate>)candidatesValue!;
+        var skippedValue = skippedProperty.GetValue(result);
+        Assert.IsInstanceOfType(skippedValue, typeof(System.Collections.IEnumerable),
+            "ScanAsync 结果的 Skipped 必须是可枚举列表。");
+        var reports = new List<SkippedReport>();
+        foreach (var element in (System.Collections.IEnumerable)skippedValue!)
+        {
+            var itemIdProperty = element.GetType().GetProperty("ItemId");
+            var kindProperty = element.GetType().GetProperty("Kind");
+            var reasonProperty = element.GetType().GetProperty("Reason");
+            if (itemIdProperty is null || kindProperty is null || reasonProperty is null ||
+                itemIdProperty.GetMethod is null || kindProperty.GetMethod is null || reasonProperty.GetMethod is null)
+                Assert.Fail("ScanAsync 的 Skipped 元素缺少 public ItemId/Kind/Reason，冻结 API 未落地。");
+            reports.Add(new SkippedReport(
+                (string)itemIdProperty.GetValue(element)!,
+                (ReminderKind)kindProperty.GetValue(element)!,
+                (string)reasonProperty.GetValue(element)!));
+        }
+
+        return new ScanOutcome(candidates, reports);
+    }
+
+    public sealed record ScanOutcome(
+        IReadOnlyList<ReminderCandidate> Candidates,
+        IReadOnlyList<SkippedReport> Skipped);
+
+    public sealed record SkippedReport(string ItemId, ReminderKind Kind, string Reason);
 }

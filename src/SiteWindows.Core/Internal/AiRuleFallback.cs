@@ -39,13 +39,24 @@ internal sealed class AiRuleFallback
         };
 
     private readonly IReadOnlyList<AiSiteDictionaryEntry> _siteDictionary;
+    private readonly Func<DateTimeOffset> _clock;
 
     public AiRuleFallback(IReadOnlyList<AiSiteDictionaryEntry> siteDictionary)
+        : this(siteDictionary, () => DateTimeOffset.UtcNow.ToOffset(ChinaOffset))
     {
+    }
+
+    /// <summary>B1/R3-H2：可注入固定时钟（+08 站点墙钟），默认钟保持既有产品行为。</summary>
+    public AiRuleFallback(
+        IReadOnlyList<AiSiteDictionaryEntry> siteDictionary,
+        Func<DateTimeOffset> clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
         _siteDictionary = siteDictionary
             .Where(entry => !string.IsNullOrWhiteSpace(entry.SiteArea))
             .OrderByDescending(entry => entry.SiteArea.Length)
             .ToArray();
+        _clock = clock;
     }
 
     public AiPrefillSuggestion Prefill(string text)
@@ -100,9 +111,9 @@ internal sealed class AiRuleFallback
         return suggestions;
     }
 
-    private static TimingSuggestion AnalyzeTiming(string text)
+    private TimingSuggestion AnalyzeTiming(string text)
     {
-        var now = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
+        var now = _clock();
         DateTimeOffset? dueAt = null;
         string recurrenceRule = "";
 
@@ -136,7 +147,12 @@ internal sealed class AiRuleFallback
             var weekday = Regex.Match(text, @"(?:本|下)?周([一二三四五六日天])前?");
             if (weekday.Success)
             {
-                dueAt = NextWeekday(now, ChineseWeekdays[weekday.Groups[1].Value[0]]);
+                var day = ChineseWeekdays[weekday.Groups[1].Value[0]];
+                // H2：「下周X」是站点 +08、周一开头的下一完整周里的 X；
+                // 「本周X/周X」保持既有 NextWeekday 行为。
+                dueAt = weekday.Value.StartsWith("下", StringComparison.Ordinal)
+                    ? NextFullWeekday(now, day)
+                    : NextWeekday(now, day);
             }
             else if (text.Contains("后天", StringComparison.Ordinal))
             {
@@ -226,6 +242,15 @@ internal sealed class AiRuleFallback
         var difference = ((int)weekday - (int)now.DayOfWeek + 7) % 7;
         var candidate = AtSixPm(now.AddDays(difference));
         return candidate >= now ? candidate : candidate.AddDays(7);
+    }
+
+    /// <summary>H2：站点 +08、周一开头的下一完整周里的 X（跨月/跨年天然成立）。</summary>
+    private static DateTimeOffset NextFullWeekday(DateTimeOffset now, DayOfWeek weekday)
+    {
+        var currentMonday = now.AddDays(-(((int)now.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7));
+        var nextMonday = currentMonday.AddDays(7);
+        var dayInWeek = ((int)weekday - (int)DayOfWeek.Monday + 7) % 7;
+        return AtSixPm(nextMonday.AddDays(dayInWeek));
     }
 
     private static DateTimeOffset NextMonthlyDay(DateTimeOffset now, int day)
