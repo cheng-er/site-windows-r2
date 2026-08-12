@@ -25,7 +25,8 @@ public sealed class ThemeResourceContractTests
         "CritBgBrush", "CritBorderBrush", "WarnBrush", "WarnBgBrush", "WarnBorderBrush", "GoodBrush", "GoodBgBrush", "NeutralBrush", "TrackBrush",
         "PageBgBrush", "TopbarBrush", "OnAccentBrush", "AccentHoverBrush", "ControlFillBrush",
         "ControlHoverBrush", "DrawerScrimBrush", "FocusRingBrush", "InfoBrush", "InfoBgBrush",
-        "InfoSoftBrush", "ChoiceBorderBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
+        "InfoSoftBrush", "ChoiceBorderBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush",
+        "SelectionOutlineBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
         "BrandMarkBrush", "BrandMarkAccentBrush",
     ];
 
@@ -58,6 +59,19 @@ public sealed class ThemeResourceContractTests
             StringAssert.Contains(light, $"x:Key=\"{key}\"", $"Light palette is missing {key}.");
             StringAssert.Contains(dark, $"x:Key=\"{key}\"", $"Dark palette is missing {key}.");
         }
+
+        var keyPattern = new Regex("x:Key=\\\"([^\\\"]+)\\\"", RegexOptions.CultureInvariant);
+        var lightKeys = keyPattern.Matches(light).Select(match => match.Groups[1].Value).Order().ToArray();
+        var darkKeys = keyPattern.Matches(dark).Select(match => match.Groups[1].Value).Order().ToArray();
+        CollectionAssert.AreEqual(lightKeys, darkKeys, "Light and dark palettes must expose identical key sets.");
+
+        foreach (var key in new[] { "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush" })
+        {
+            var solidToken = new Regex($"<SolidColorBrush\\s+x:Key=\\\"{key}\\\"\\s+Color=\\\"#[0-9A-Fa-f]{{6}}\\\"\\s*/>",
+                RegexOptions.CultureInvariant);
+            Assert.IsTrue(solidToken.IsMatch(light), $"Light {key} must be an opaque solid-color token.");
+            Assert.IsTrue(solidToken.IsMatch(dark), $"Dark {key} must be an opaque solid-color token.");
+        }
     }
 
     [TestMethod]
@@ -65,7 +79,7 @@ public sealed class ThemeResourceContractTests
     {
         var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
         var staticSemanticBrush = new Regex(
-            @"\{StaticResource\s+(?:CanvasBrush|PanelBrush|SideBrush|Ink(?:2|3|4)?Brush|Hair2?Brush|HoverBrush|Accent(?:Soft)?Brush|Crit(?:Bg|Border)?Brush|Warn(?:Bg|Border)?Brush|Good(?:Bg)?Brush|NeutralBrush|TrackBrush|PageBgBrush|TopbarBrush|OnAccentBrush|AccentHoverBrush|Control(?:Fill|Hover)Brush|DrawerScrimBrush|FocusRingBrush|Info(?:Bg|Soft)?Brush|ChoiceBorderBrush)\}",
+            @"\{StaticResource\s+(?:CanvasBrush|PanelBrush|SideBrush|Ink(?:2|3|4)?Brush|Hair2?Brush|HoverBrush|Accent(?:Soft|Shade[234])?Brush|Crit(?:Bg|Border)?Brush|Warn(?:Bg|Border)?Brush|Good(?:Bg)?Brush|NeutralBrush|TrackBrush|PageBgBrush|TopbarBrush|OnAccentBrush|AccentHoverBrush|Control(?:Fill|Hover)Brush|DrawerScrimBrush|FocusRingBrush|SelectionOutlineBrush|Info(?:Bg|Soft)?Brush|ChoiceBorderBrush)\}",
             RegexOptions.CultureInvariant);
         var hexColor = new Regex(@"#[0-9A-Fa-f]{3,8}\b", RegexOptions.CultureInvariant);
         var namedColor = new Regex(
@@ -113,6 +127,11 @@ public sealed class ThemeResourceContractTests
             StringAssert.Contains(source, "ThemeService.ResolveBrush",
                 $"{relative} must resolve newly rendered brushes from the active semantic palette.");
         }
+
+        var timeStream = File.ReadAllText(Path.Combine(appDirectory, "Views", "TimeStreamPage.xaml"));
+        StringAssert.Contains(timeStream,
+            "TargetName=\"SelectionOutline\" Property=\"BorderBrush\" Value=\"{DynamicResource SelectionOutlineBrush}\"",
+            "The selected-day outline must use the stronger semantic outline token, not the faint focus ring.");
     }
 
     [TestMethod]
@@ -172,6 +191,13 @@ public sealed class ThemeResourceContractTests
                 var darkCard = new ItemCardViewModel(new SiteItem { Status = "已闭环" });
                 Assert.AreSame(darkGood, darkCard.StatusDot,
                     "New item cards did not resolve their status dot from the active dark palette.");
+                var expectedShadeKeys = new[] { "AccentBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush" };
+                var darkShades = ChartPalette.CategoryAccentShades;
+                Assert.AreEqual(expectedShadeKeys.Length, darkShades.Length);
+                for (var index = 0; index < expectedShadeKeys.Length; index++)
+                    Assert.AreSame(application.TryFindResource(expectedShadeKeys[index]), darkShades[index]);
+                Assert.AreSame(application.TryFindResource("AccentShade4Brush"), ChartPalette.Coordination,
+                    "Coordination must use the distinct fourth accent shade.");
 
                 apply.Invoke(null, ["light"]);
                 lightCanvas = (SolidColorBrush)target.Background;

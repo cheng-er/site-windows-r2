@@ -36,6 +36,9 @@
     <SolidColorBrush x:Key="Hair2Brush" Color="#0B141618"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#08141618"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#5E6AD2"/>
+    <SolidColorBrush x:Key="AccentShade2Brush" Color="#7C86D8"/>
+    <SolidColorBrush x:Key="AccentShade3Brush" Color="#98A0DE"/>
+    <SolidColorBrush x:Key="AccentShade4Brush" Color="#B4BAE6"/>
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#1A5E6AD2"/>
     <SolidColorBrush x:Key="CritBrush" Color="#C0392F"/>
     <SolidColorBrush x:Key="CritBgBrush" Color="#0FC0392F"/>
@@ -55,6 +58,7 @@
     <SolidColorBrush x:Key="ControlHoverBrush" Color="#E8EAEE"/>
     <SolidColorBrush x:Key="DrawerScrimBrush" Color="#38000000"/>
     <SolidColorBrush x:Key="FocusRingBrush" Color="#1A5E6AD2"/>
+    <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#665E6AD2"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#2E9BF0"/>
     <SolidColorBrush x:Key="InfoBgBrush" Color="#222E9BF0"/>
     <SolidColorBrush x:Key="InfoSoftBrush" Color="#142B8A3E"/>

@@ -14,3 +14,5 @@ d1bfdfe9252db100816684eec23c6332c5eb5a1b / B3 · R5 视觉主题 / Debug 0 warni
 提交 7（B2R） / R-3 + R-3b / Debug 0 warning 0 error；Release 0 warning 0 error；Core 538/0/0；App 77/0/0 / 无停点（最新 500 行窗口；边界 batch 完整补齐）
 
 提交 8（B3R） / R-4 a/b/c + 契约扫描加固 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 538/0/0；App 78/0/0 / 无停点（命名色、代码冻结画刷及对话框遮罩均纳入主题契约门禁）
+
+提交 9（N-1） / AccentShade2/3/4 实色色带 + Coordination 独立取色 + L-9 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 538/0/0；App 78/0/0 / 无停点（light/dark 键集全量相等；选中日期轮廓恢复较强语义令牌）

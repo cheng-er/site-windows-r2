@@ -257,7 +257,7 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                 <Setter TargetName="CellBackground" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                                <Setter TargetName="SelectionOutline" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}"/>
+                                                <Setter TargetName="SelectionOutline" Property="BorderBrush" Value="{DynamicResource SelectionOutlineBrush}"/>
                                                 <Setter TargetName="DayBadge" Property="Background" Value="{DynamicResource AccentBrush}"/>
                                                 <Setter TargetName="DayBadge" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 <Setter TargetName="DayNum" Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>

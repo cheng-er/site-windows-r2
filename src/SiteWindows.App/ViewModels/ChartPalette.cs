@@ -12,7 +12,7 @@ public static class ChartPalette
     public static Brush Safety => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
     public static Brush Quality => ThemeService.ResolveBrush("InfoBrush", Brushes.Blue);
     public static Brush Progress => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
-    public static Brush Coordination => ThemeService.ResolveBrush("AccentBrush", Brushes.Purple);
+    public static Brush Coordination => ThemeService.ResolveBrush("AccentShade4Brush", Brushes.Plum);
     public static Brush Unclassified => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
     public static Brush SeverityMinor => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
     public static Brush SeverityMajor => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
@@ -26,9 +26,9 @@ public static class ChartPalette
     public static Brush[] CategoryAccentShades =>
     [
         ThemeService.ResolveBrush("AccentBrush", Brushes.Blue),
-        ThemeService.ResolveBrush("AccentHoverBrush", Brushes.CornflowerBlue),
-        ThemeService.ResolveBrush("FocusRingBrush", Brushes.LightBlue),
-        ThemeService.ResolveBrush("Ink4Brush", Brushes.LightGray),
+        ThemeService.ResolveBrush("AccentShade2Brush", Brushes.CornflowerBlue),
+        ThemeService.ResolveBrush("AccentShade3Brush", Brushes.LightBlue),
+        ThemeService.ResolveBrush("AccentShade4Brush", Brushes.Plum),
     ];
 
     /// <summary>问题分类 → 固定色（02：安全|质量|进度|协调；其余入未归类）。</summary>
