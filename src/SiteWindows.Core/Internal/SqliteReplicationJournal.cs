@@ -557,17 +557,11 @@ internal static class SqliteReplicationJournal
     }
 }
 
-/// <summary>CR-031：冻结复制面（设计 31 §5）的字段白名单。</summary>
+/// <summary>CR-031：冻结复制面（设计 31 §5）的字段白名单；items 白名单消费 ItemSurface 单一来源。</summary>
 internal static class ReplicationSurface
 {
-    private static readonly HashSet<string> ItemFields = new(StringComparer.Ordinal)
-    {
-        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
-        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
-        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
-        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
-        "pending_decision", "origin_ref",
-    };
+    internal static IReadOnlySet<string> ItemFields { get; } =
+        new HashSet<string>(ItemSurface.ReplicatedFields, StringComparer.Ordinal);
 
     private static readonly HashSet<string> RecurrenceFields = new(StringComparer.Ordinal)
     {

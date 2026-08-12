@@ -19,3 +19,4 @@ d1bfdfe9252db100816684eec23c6332c5eb5a1b / B3 · R5 视觉主题 / Debug 0 warni
 17cbb8a / CR-063 V1 视觉改版 / Debug 0 warning 0 error、Release 0 warning 0 error、Core 538/0/0、App 79/0/0 / 暂停点（无；V1-g 圆角静态扫描四档豁免清单已记录于实现报告）
 T1（C1）停机报告 / 代码零改动 / option 1 按字面不可实施：下行 payload 五种形态均不含 status（冻结协议），ack 路径看不到『实际发送给手机的状态』，日报条目连 outbox 行都没有；详见 docs\验收记录\CR063-T1-STOP-report.md，等待设计方裁定
 T1（C1）option 3 完成 / 导出成功后按手机快照播种空基线（sj_last_status='' 守卫 + note 排除，无审计无复制记账）/ Debug 0 warning 0 error、Release 0 warning 0 error、Core 545/0/0、App 79/0/0 / 真字节证明 docs\测试输出\CR063-T1-c1-status-baseline.txt ALL_PASS（生产 55 行中 4 行合格空基线播种，仅 sj_last_status 列变化，其余 9 表计数不变）
+T2（R1+R2+R3+L-4）完成 / SqliteWriteTransaction 统一七个写事务入口 + ItemSurface 单一列面（36列/31复制面，含协议测试）+ MigrationResult 具名构造 + FlushThenAudit 固化顺序 / Debug 0 warning 0 error、Release 0 warning 0 error、Core 549/0/0、App 79/0/0 / 真字节证明 docs\测试输出\CR063-T2-write-path-proof.txt ALL_PASS（装机前 1.4 底档副本、AppliedChangeCount 8 后 0、逐断言同 RELEASE24）

@@ -412,35 +412,10 @@ internal sealed class SqliteRecurrenceService(
         }
     }
 
-    private async Task<T> ExecuteWriteAsync<T>(
+    private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(cancellationToken);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
-            {
-                var collector = new ReplicationCollector();
-                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
-                var result = await operation(connection, transaction, collector, cancellationToken);
-                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
-                transaction.Commit();
-                return result;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqliteWriteTransaction.RunWithReplicationAsync(connections, operation, cancellationToken);
 
     private static void RecordRecurrenceCreate(ReplicationCollector collector, Recurrence recurrence)
     {

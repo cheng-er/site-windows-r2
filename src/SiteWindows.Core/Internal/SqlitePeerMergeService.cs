@@ -19,15 +19,7 @@ internal sealed class SqlitePeerMergeService(
         PropertyNameCaseInsensitive = true,
     };
 
-    private static readonly string[] ItemColumns =
-    {
-        "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
-        "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
-        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action",
-        "next_steps", "needs_report", "result", "closed_at", "closed_by", "category",
-        "severity", "rectify_photos", "biz_type", "source_kind", "planned_date", "archived",
-        "promoted_to", "promoted_from", "pending_decision", "origin_ref", "sync_rev",
-    };
+    private static readonly string[] ItemColumns = ItemSurface.AllColumns.ToArray();
 
     private static readonly string[] ProgressColumns =
     {
@@ -47,17 +39,13 @@ internal sealed class SqlitePeerMergeService(
         ValidateState(state);
         var at = now.ToString("O", CultureInfo.InvariantCulture);
 
-        await SqliteWriteGate.Instance.WaitAsync(ct);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(ct);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
+        return await SqliteWriteTransaction.RunWithReplicationAsync(
+            connections,
+            async (connection, transaction, collector, token) =>
             {
-                var previousCursor = await ReadCursorAsync(connection, transaction, state.DeviceId, ct);
+                var previousCursor = await ReadCursorAsync(connection, transaction, state.DeviceId, token);
                 if (state.SyncRevWatermark <= previousCursor)
                 {
-                    transaction.Commit();
                     return new PeerMergeResult
                     {
                         PeerId = state.DeviceId,
@@ -69,24 +57,20 @@ internal sealed class SqlitePeerMergeService(
                 }
 
                 // CR-031：v1 真正应用的业务变化在本事务内生成本机 shadow operation。
-                var collector = new ReplicationCollector();
-                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var counts = new MergeCounts();
-                await MergeTombstonesAsync(connection, transaction, collector, state.Tombstones, at, counts, ct);
-                await MergeItemsAsync(connection, transaction, collector, state.Items, at, counts, ct);
-                await MergeRecurrencesAsync(connection, transaction, collector, state.Recurrences, at, counts, ct);
-                await MergeProgressNodesAsync(connection, transaction, collector, state.ProgressNodes, at, counts, ct);
-                await MergeDailyLogsAsync(connection, transaction, collector, state.DailyLogs, at, counts, ct);
-                await MergeTimelineAsync(connection, transaction, collector, state.Timeline, at, counts, ct);
+                await MergeTombstonesAsync(connection, transaction, collector, state.Tombstones, at, counts, token);
+                await MergeItemsAsync(connection, transaction, collector, state.Items, at, counts, token);
+                await MergeRecurrencesAsync(connection, transaction, collector, state.Recurrences, at, counts, token);
+                await MergeProgressNodesAsync(connection, transaction, collector, state.ProgressNodes, at, counts, token);
+                await MergeDailyLogsAsync(connection, transaction, collector, state.DailyLogs, at, counts, token);
+                await MergeTimelineAsync(connection, transaction, collector, state.Timeline, at, counts, token);
                 await WriteCursorAsync(
                     connection,
                     transaction,
                     state.DeviceId,
                     state.SyncRevWatermark,
-                    ct);
-                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, ct);
+                    token);
 
-                transaction.Commit();
                 return new PeerMergeResult
                 {
                     PeerId = state.DeviceId,
@@ -100,17 +84,8 @@ internal sealed class SqlitePeerMergeService(
                     ConflictCount = counts.Conflicts,
                     RelayedEventCount = counts.Relayed,
                 };
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
+            },
+            ct);
     }
 
     private async Task MergeItemsAsync(
@@ -573,15 +548,8 @@ internal sealed class SqlitePeerMergeService(
         }
     }
 
-    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（不含派生/本地字段）。</summary>
-    private static readonly HashSet<string> ReplicatedItemFieldSet = new(StringComparer.Ordinal)
-    {
-        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
-        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
-        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
-        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
-        "pending_decision", "origin_ref",
-    };
+    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（单一来源 ItemSurface）。</summary>
+    private static readonly IReadOnlySet<string> ReplicatedItemFieldSet = ItemSurface.ReplicatedFields;
 
     private static void RecordPeerItemCreate(ReplicationCollector collector, SiteItem item, string at)
     {
@@ -982,23 +950,10 @@ internal sealed class SqlitePeerMergeService(
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = $"SELECT {string.Join(", ", ItemColumns)} FROM items WHERE id=$id";
+        command.CommandText = $"SELECT {ItemSurface.SelectClause} FROM items WHERE id=$id";
         command.Parameters.AddWithValue("$id", id);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) return null;
-        return new SiteItem
-        {
-            Id = Text(reader, 0), ItemType = Text(reader, 1), Text = Text(reader, 2), Photos = Text(reader, 3),
-            CreatedAt = Text(reader, 4), CreatedBy = Text(reader, 5), SiteArea = Text(reader, 6), LinkedNode = Text(reader, 7),
-            Tags = Text(reader, 8), UpdatedAt = Text(reader, 9), Status = Text(reader, 10), DueAt = Text(reader, 11),
-            DueUpdatedAt = Text(reader, 12), RemindAt = Text(reader, 13), RemindUpdatedAt = Text(reader, 14),
-            Priority = Text(reader, 15), Owner = Text(reader, 16), Assigner = Text(reader, 17), NextAction = Text(reader, 18),
-            NextSteps = Text(reader, 19), NeedsReport = Integer(reader, 20), Result = Text(reader, 21), ClosedAt = Text(reader, 22),
-            ClosedBy = Text(reader, 23), Category = Text(reader, 24), Severity = Text(reader, 25), RectifyPhotos = Text(reader, 26),
-            BizType = Text(reader, 27), SourceKind = Text(reader, 28), PlannedDate = Text(reader, 29), Archived = Integer(reader, 30),
-            PromotedTo = Text(reader, 31), PromotedFrom = Text(reader, 32), PendingDecision = Integer(reader, 33),
-            OriginRef = Text(reader, 34), SyncRev = Integer(reader, 35),
-        };
+        return await reader.ReadAsync(ct) ? ItemSurface.ReadSiteItem(reader) : null;
     }
 
     private static async Task InsertItemAsync(
@@ -1029,21 +984,7 @@ internal sealed class SqlitePeerMergeService(
         if (await command.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException($"合并事项 '{item.Id}' 失败。");
     }
 
-    private static Dictionary<string, object> ItemValues(SiteItem item) => new(StringComparer.Ordinal)
-    {
-        ["id"] = item.Id, ["item_type"] = item.ItemType, ["text"] = item.Text, ["photos"] = item.Photos,
-        ["created_at"] = item.CreatedAt, ["created_by"] = item.CreatedBy, ["site_area"] = item.SiteArea,
-        ["linked_node"] = item.LinkedNode, ["tags"] = item.Tags, ["updated_at"] = item.UpdatedAt,
-        ["status"] = item.Status, ["due_at"] = item.DueAt, ["due_updated_at"] = item.DueUpdatedAt,
-        ["remind_at"] = item.RemindAt, ["remind_updated_at"] = item.RemindUpdatedAt,
-        ["priority"] = item.Priority, ["owner"] = item.Owner, ["assigner"] = item.Assigner,
-        ["next_action"] = item.NextAction, ["next_steps"] = item.NextSteps, ["needs_report"] = item.NeedsReport,
-        ["result"] = item.Result, ["closed_at"] = item.ClosedAt, ["closed_by"] = item.ClosedBy,
-        ["category"] = item.Category, ["severity"] = item.Severity, ["rectify_photos"] = item.RectifyPhotos,
-        ["biz_type"] = item.BizType, ["source_kind"] = item.SourceKind, ["planned_date"] = item.PlannedDate,
-        ["archived"] = item.Archived, ["promoted_to"] = item.PromotedTo, ["promoted_from"] = item.PromotedFrom,
-        ["pending_decision"] = item.PendingDecision, ["origin_ref"] = item.OriginRef, ["sync_rev"] = item.SyncRev,
-    };
+    private static Dictionary<string, object> ItemValues(SiteItem item) => ItemSurface.ToValues(item);
 
     private static List<FieldChange> ItemChanges(SiteItem oldItem, SiteItem newItem)
     {

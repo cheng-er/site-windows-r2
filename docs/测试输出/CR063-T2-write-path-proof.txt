@@ -1,0 +1,38 @@
+source.copy.from=D:\CCSwitch\claude\装机前备份-2026-08-12\console.db
+source.sha256=5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273 (pre-install 1.4 state, same bytes RELEASE24 proved)
+source.untouched=True (plain file copy only; no SQLite handle on source)
+note.edit_log=298 vs RELEASE24 297: one win-created row added by user between RELEASE24 and install backup
+
+pre.schema_version=1.4
+pre.schema_version_is_1.4|PASS|1.4
+pre.count.items=53
+pre.count.recurrences=0
+pre.count.progress_nodes=157
+pre.count.daily_logs=3
+pre.count.edit_log=298
+pre.peer_cursor_keys=0
+run1.AppliedChangeCount=8
+run1.SchemaVersion=1.9
+run2.AppliedChangeCount=0
+run2.SchemaVersion=1.9
+1_run1_applied_gt_0|PASS|8
+2_run2_applied_eq_0|PASS|0
+3_run1_schema_is_1.9|PASS|1.9
+4_integrity_check_ok|PASS|ok
+5_post_schema_version_1.9|PASS|1.9
+6_count_unchanged_items|PASS|pre=53, post=53
+6_count_unchanged_recurrences|PASS|pre=0, post=0
+6_count_unchanged_progress_nodes|PASS|pre=157, post=157
+6_count_unchanged_daily_logs|PASS|pre=3, post=3
+6_count_unchanged_edit_log|PASS|pre=298, post=298
+7_tombstones_pk_tbl_id|PASS|tbl,id
+8_empty_replication_ops|PASS|0
+8_empty_replication_field_versions|PASS|0
+8_empty_replication_peer_cursors|PASS|0
+8_empty_sync_conflicts|PASS|0
+9_replication_v2_mode_shadow|PASS|shadow
+10_activation_meta_zero|PASS|0
+11_peer_cursors_unchanged|PASS|pre=0 keys, post=0 keys
+12_edit_log_batch_id_shape|PASS|TEXT|1|''|0
+13_historical_rows_blank_batch|PASS|non-blank=0
+RESULT=ALL_PASS

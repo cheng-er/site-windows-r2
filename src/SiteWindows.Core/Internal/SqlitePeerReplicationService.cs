@@ -294,45 +294,7 @@ internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory conne
         return value is null or DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     }
 
-    private static SiteItem ReadSiteItem(SqliteDataReader reader) => new()
-    {
-        Id = GetString(reader, 0),
-        ItemType = GetString(reader, 1),
-        Text = GetString(reader, 2),
-        Photos = GetString(reader, 3),
-        CreatedAt = GetString(reader, 4),
-        CreatedBy = GetString(reader, 5),
-        SiteArea = GetString(reader, 6),
-        LinkedNode = GetString(reader, 7),
-        Tags = GetString(reader, 8),
-        UpdatedAt = GetString(reader, 9),
-        Status = GetString(reader, 10),
-        DueAt = GetString(reader, 11),
-        DueUpdatedAt = GetString(reader, 12),
-        RemindAt = GetString(reader, 13),
-        RemindUpdatedAt = GetString(reader, 14),
-        Priority = GetString(reader, 15),
-        Owner = GetString(reader, 16),
-        Assigner = GetString(reader, 17),
-        NextAction = GetString(reader, 18),
-        NextSteps = GetString(reader, 19),
-        NeedsReport = reader.IsDBNull(20) ? 0 : Convert.ToInt32(reader.GetInt64(20), CultureInfo.InvariantCulture),
-        Result = GetString(reader, 21),
-        ClosedAt = GetString(reader, 22),
-        ClosedBy = GetString(reader, 23),
-        Category = GetString(reader, 24),
-        Severity = GetString(reader, 25),
-        RectifyPhotos = GetString(reader, 26),
-        BizType = GetString(reader, 27),
-        SourceKind = GetString(reader, 28),
-        PlannedDate = GetString(reader, 29),
-        Archived = reader.IsDBNull(30) ? 0 : Convert.ToInt32(reader.GetInt64(30), CultureInfo.InvariantCulture),
-        PromotedTo = GetString(reader, 31),
-        PromotedFrom = GetString(reader, 32),
-        PendingDecision = reader.IsDBNull(33) ? 0 : Convert.ToInt32(reader.GetInt64(33), CultureInfo.InvariantCulture),
-        OriginRef = GetString(reader, 34),
-        SyncRev = reader.IsDBNull(35) ? 0 : Convert.ToInt32(reader.GetInt64(35), CultureInfo.InvariantCulture),
-    };
+    private static SiteItem ReadSiteItem(SqliteDataReader reader) => ItemSurface.ReadSiteItem(reader);
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? "" : reader.GetString(ordinal);

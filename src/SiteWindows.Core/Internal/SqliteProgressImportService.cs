@@ -445,35 +445,10 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         .ToOffset(TimeSpan.FromHours(8))
         .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
 
-    private async Task<T> ExecuteWriteAsync<T>(
+    private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(cancellationToken);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
-            {
-                var collector = new ReplicationCollector();
-                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
-                var result = await operation(connection, transaction, collector, cancellationToken);
-                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
-                transaction.Commit();
-                return result;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqliteWriteTransaction.RunWithReplicationAsync(connections, operation, cancellationToken);
 
     /// <summary>CR-034 C：完整 generation batch 的节点规范化。一次解析出冻结 20 字段；
     /// plan_generation_id 绝不从输入 JSON 接受或比较，始终由本次新 generation 注入。</summary>

@@ -625,25 +625,26 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(syncConflictsTableCreated)
                     + Convert.ToInt32(progressNodesPlanGenerationAdded)
                     + Convert.ToInt32(editLogBatchIdAdded);
+                // R3：具名构造 —— 位置布尔串位即编译期防呆，错位不再能悄悄编成假迁移报告。
                 return new MigrationResult(
-                    TargetSchemaVersion,
-                    appliedChangeCount,
-                    remindAtAdded,
-                    remindUpdatedAtAdded,
-                    recurrencesTableCreated,
-                    schemaVersionUpdated,
-                    nextStepsAdded,
-                    reminderFiredTableCreated,
-                    tombstonesTableCreated,
-                    progressNodesLockedAdded,
-                    tombstonesPrimaryKeyRebuilt,
-                    replicationOpsTableCreated,
-                    replicationFieldVersionsTableCreated,
-                    replicationPeerCursorsTableCreated,
-                    timelineEventIdAdded,
-                    syncConflictsTableCreated,
-                    progressNodesPlanGenerationAdded,
-                    editLogBatchIdAdded);
+                    SchemaVersion: TargetSchemaVersion,
+                    AppliedChangeCount: appliedChangeCount,
+                    RemindAtAdded: remindAtAdded,
+                    RemindUpdatedAtAdded: remindUpdatedAtAdded,
+                    RecurrencesTableCreated: recurrencesTableCreated,
+                    SchemaVersionUpdated: schemaVersionUpdated,
+                    NextStepsAdded: nextStepsAdded,
+                    ReminderFiredTableCreated: reminderFiredTableCreated,
+                    TombstonesTableCreated: tombstonesTableCreated,
+                    ProgressNodesLockedAdded: progressNodesLockedAdded,
+                    TombstonesPrimaryKeyRebuilt: tombstonesPrimaryKeyRebuilt,
+                    ReplicationOpsTableCreated: replicationOpsTableCreated,
+                    ReplicationFieldVersionsTableCreated: replicationFieldVersionsTableCreated,
+                    ReplicationPeerCursorsTableCreated: replicationPeerCursorsTableCreated,
+                    TimelineEventIdAdded: timelineEventIdAdded,
+                    SyncConflictsTableCreated: syncConflictsTableCreated,
+                    ProgressNodesPlanGenerationAdded: progressNodesPlanGenerationAdded,
+                    EditLogBatchIdAdded: editLogBatchIdAdded);
             }
             catch
             {

@@ -202,45 +202,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         return items;
     }
 
-    private static SiteItem ReadSiteItem(SqliteDataReader reader) => new()
-    {
-        Id = GetString(reader, 0),
-        ItemType = GetString(reader, 1),
-        Text = GetString(reader, 2),
-        Photos = GetString(reader, 3),
-        CreatedAt = GetString(reader, 4),
-        CreatedBy = GetString(reader, 5),
-        SiteArea = GetString(reader, 6),
-        LinkedNode = GetString(reader, 7),
-        Tags = GetString(reader, 8),
-        UpdatedAt = GetString(reader, 9),
-        Status = GetString(reader, 10),
-        DueAt = GetString(reader, 11),
-        DueUpdatedAt = GetString(reader, 12),
-        RemindAt = GetString(reader, 13),
-        RemindUpdatedAt = GetString(reader, 14),
-        Priority = GetString(reader, 15),
-        Owner = GetString(reader, 16),
-        Assigner = GetString(reader, 17),
-        NextAction = GetString(reader, 18),
-        NextSteps = GetString(reader, 19),
-        NeedsReport = GetInt32(reader, 20),
-        Result = GetString(reader, 21),
-        ClosedAt = GetString(reader, 22),
-        ClosedBy = GetString(reader, 23),
-        Category = GetString(reader, 24),
-        Severity = GetString(reader, 25),
-        RectifyPhotos = GetString(reader, 26),
-        BizType = GetString(reader, 27),
-        SourceKind = GetString(reader, 28),
-        PlannedDate = GetString(reader, 29),
-        Archived = GetInt32(reader, 30),
-        PromotedTo = GetString(reader, 31),
-        PromotedFrom = GetString(reader, 32),
-        PendingDecision = GetInt32(reader, 33),
-        OriginRef = GetString(reader, 34),
-        SyncRev = GetInt32(reader, 35),
-    };
+    private static SiteItem ReadSiteItem(SqliteDataReader reader) => ItemSurface.ReadSiteItem(reader);
 
     private static TimelineEntry ReadTimelineEntry(SqliteDataReader reader) => new()
     {

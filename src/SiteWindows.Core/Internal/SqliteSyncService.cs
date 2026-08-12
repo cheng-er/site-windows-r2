@@ -19,35 +19,10 @@ internal sealed class SqliteSyncService(
     IRemoteStore remoteStore,
     SyncOptions options) : ISyncService
 {
-    private const string ItemSelect = """
-        SELECT id, item_type, text, photos, created_at, created_by, site_area, linked_node,
-               tags, updated_at, status, due_at, due_updated_at, remind_at, remind_updated_at,
-               priority, owner, assigner, next_action, next_steps, needs_report, result, closed_at,
-               closed_by, category, severity, rectify_photos, biz_type, source_kind,
-               planned_date, archived, promoted_to, promoted_from, pending_decision,
-               origin_ref, sync_rev
-        FROM items
-        """;
+    private static readonly string ItemSelect = $"SELECT {ItemSurface.SelectClause} FROM items";
 
-    private static readonly string[] ItemColumns =
-    {
-        "id", "item_type", "text", "photos", "created_at", "created_by", "site_area",
-        "linked_node", "tags", "updated_at", "status", "due_at", "due_updated_at",
-        "remind_at", "remind_updated_at", "priority", "owner", "assigner", "next_action", "next_steps",
-        "needs_report", "result", "closed_at", "closed_by", "category", "severity",
-        "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
-        "promoted_from", "pending_decision", "origin_ref", "sync_rev",
-    };
-
-    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（不含派生/本地字段）。</summary>
-    private static readonly HashSet<string> ReplicatedItemFieldSet = new(StringComparer.Ordinal)
-    {
-        "item_type", "text", "photos", "created_at", "created_by", "site_area", "linked_node", "tags",
-        "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
-        "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
-        "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
-        "pending_decision", "origin_ref",
-    };
+    /// <summary>CR-031：设计 31 §5.1 的 items 冻结复制面（单一来源 ItemSurface）。</summary>
+    private static readonly IReadOnlySet<string> ReplicatedItemFieldSet = ItemSurface.ReplicatedFields;
 
     private static readonly HashSet<string> IssueCategories = new(StringComparer.Ordinal)
     {
@@ -2219,35 +2194,10 @@ internal sealed class SqliteSyncService(
             : (raw.Trim(), raw.Trim());
     }
 
-    private async Task<T> ExecuteWriteAsync<T>(
+    private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(cancellationToken);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
-            {
-                var collector = new ReplicationCollector();
-                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
-                var result = await operation(connection, transaction, collector, cancellationToken);
-                await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
-                transaction.Commit();
-                return result;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqliteWriteTransaction.RunWithReplicationAsync(connections, operation, cancellationToken);
 
     private static async Task<SiteItem?> ReadItemByReferenceAsync(
         SqliteConnection connection,
@@ -2286,8 +2236,8 @@ internal sealed class SqliteSyncService(
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = $"INSERT INTO items({string.Join(", ", ItemColumns)}) VALUES({string.Join(", ", ItemColumns.Select(column => "$" + column))})";
-        foreach (var column in ItemColumns)
+        command.CommandText = $"INSERT INTO items({ItemSurface.SelectClause}) VALUES({string.Join(", ", ItemSurface.AllColumns.Select(column => "$" + column))})";
+        foreach (var column in ItemSurface.AllColumns)
         {
             command.Parameters.AddWithValue("$" + column, values[column]);
         }
@@ -2303,7 +2253,7 @@ internal sealed class SqliteSyncService(
         IEnumerable<string> fields,
         CancellationToken cancellationToken)
     {
-        var ordered = ItemColumns
+        var ordered = ItemSurface.AllColumns
             .Where(column => column != "id" && fields.Contains(column, StringComparer.Ordinal))
             .ToArray();
         if (ordered.Length == 0)
@@ -2419,88 +2369,9 @@ internal sealed class SqliteSyncService(
         }, cancellationToken);
     }
 
-    private static Dictionary<string, object> ToValues(SiteItem item) => new(StringComparer.Ordinal)
-    {
-        ["id"] = item.Id,
-        ["item_type"] = item.ItemType,
-        ["text"] = item.Text,
-        ["photos"] = item.Photos,
-        ["created_at"] = item.CreatedAt,
-        ["created_by"] = item.CreatedBy,
-        ["site_area"] = item.SiteArea,
-        ["linked_node"] = item.LinkedNode,
-        ["tags"] = item.Tags,
-        ["updated_at"] = item.UpdatedAt,
-        ["status"] = item.Status,
-        ["due_at"] = item.DueAt,
-        ["due_updated_at"] = item.DueUpdatedAt,
-        ["remind_at"] = item.RemindAt,
-        ["remind_updated_at"] = item.RemindUpdatedAt,
-        ["priority"] = item.Priority,
-        ["owner"] = item.Owner,
-        ["assigner"] = item.Assigner,
-        ["next_action"] = item.NextAction,
-        ["next_steps"] = item.NextSteps,
-        ["needs_report"] = item.NeedsReport,
-        ["result"] = item.Result,
-        ["closed_at"] = item.ClosedAt,
-        ["closed_by"] = item.ClosedBy,
-        ["category"] = item.Category,
-        ["severity"] = item.Severity,
-        ["rectify_photos"] = item.RectifyPhotos,
-        ["biz_type"] = item.BizType,
-        ["source_kind"] = item.SourceKind,
-        ["planned_date"] = item.PlannedDate,
-        ["archived"] = item.Archived,
-        ["promoted_to"] = item.PromotedTo,
-        ["promoted_from"] = item.PromotedFrom,
-        ["pending_decision"] = item.PendingDecision,
-        ["origin_ref"] = item.OriginRef,
-        ["sync_rev"] = item.SyncRev,
-    };
+    private static Dictionary<string, object> ToValues(SiteItem item) => ItemSurface.ToValues(item);
 
-    private static SiteItem ReadSiteItem(SqliteDataReader reader) => new()
-    {
-        Id = GetString(reader, 0),
-        ItemType = GetString(reader, 1),
-        Text = GetString(reader, 2),
-        Photos = GetString(reader, 3),
-        CreatedAt = GetString(reader, 4),
-        CreatedBy = GetString(reader, 5),
-        SiteArea = GetString(reader, 6),
-        LinkedNode = GetString(reader, 7),
-        Tags = GetString(reader, 8),
-        UpdatedAt = GetString(reader, 9),
-        Status = GetString(reader, 10),
-        DueAt = GetString(reader, 11),
-        DueUpdatedAt = GetString(reader, 12),
-        RemindAt = GetString(reader, 13),
-        RemindUpdatedAt = GetString(reader, 14),
-        Priority = GetString(reader, 15),
-        Owner = GetString(reader, 16),
-        Assigner = GetString(reader, 17),
-        NextAction = GetString(reader, 18),
-        NextSteps = GetString(reader, 19),
-        NeedsReport = reader.IsDBNull(20) ? 0 : Convert.ToInt32(reader.GetInt64(20), CultureInfo.InvariantCulture),
-        Result = GetString(reader, 21),
-        ClosedAt = GetString(reader, 22),
-        ClosedBy = GetString(reader, 23),
-        Category = GetString(reader, 24),
-        Severity = GetString(reader, 25),
-        RectifyPhotos = GetString(reader, 26),
-        BizType = GetString(reader, 27),
-        SourceKind = GetString(reader, 28),
-        PlannedDate = GetString(reader, 29),
-        Archived = reader.IsDBNull(30) ? 0 : Convert.ToInt32(reader.GetInt64(30), CultureInfo.InvariantCulture),
-        PromotedTo = GetString(reader, 31),
-        PromotedFrom = GetString(reader, 32),
-        PendingDecision = reader.IsDBNull(33) ? 0 : Convert.ToInt32(reader.GetInt64(33), CultureInfo.InvariantCulture),
-        OriginRef = GetString(reader, 34),
-        SyncRev = reader.IsDBNull(35) ? 0 : Convert.ToInt32(reader.GetInt64(35), CultureInfo.InvariantCulture),
-    };
-
-    private static string GetString(SqliteDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? "" : reader.GetString(ordinal);
+    private static SiteItem ReadSiteItem(SqliteDataReader reader) => ItemSurface.ReadSiteItem(reader);
 
     private sealed class IngestAccumulator
     {

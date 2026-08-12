@@ -65,14 +65,11 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         SyncConflictResolutionRequest request,
         CancellationToken cancellationToken = default)
     {
-        await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(cancellationToken);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
+        return await SqliteWriteTransaction.RunAsync(
+            connections,
+            async (connection, transaction, token) =>
             {
-                var conflict = await ReadConflictAsync(connection, transaction, request.ConflictId, cancellationToken);
+                var conflict = await ReadConflictAsync(connection, transaction, request.ConflictId, token);
                 if (conflict is null)
                 {
                     throw new ReplicationV2ApplyException(
@@ -96,17 +93,17 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
                     case SyncConflictResolutionKind.KeepWinner:
                         await UpdateResolutionAsync(
                             connection, transaction, request.ConflictId,
-                            "resolved", "keep_winner", "", request.ResolutionNote, resolvedAt, cancellationToken);
+                            "resolved", "keep_winner", "", request.ResolutionNote, resolvedAt, token);
                         break;
                     case SyncConflictResolutionKind.Dismiss:
                         await UpdateResolutionAsync(
                             connection, transaction, request.ConflictId,
-                            "dismissed", "", "", request.ResolutionNote, resolvedAt, cancellationToken);
+                            "dismissed", "", "", request.ResolutionNote, resolvedAt, token);
                         break;
                     case SyncConflictResolutionKind.ReapplyLoser:
                     case SyncConflictResolutionKind.Custom:
                         resolutionOpId = await ApplyWriterResolutionAsync(
-                            connection, transaction, conflict, request, resolvedAt, cancellationToken);
+                            connection, transaction, conflict, request, resolvedAt, token);
                         break;
                     default:
                         throw new ReplicationV2ApplyException(
@@ -114,7 +111,6 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
                             $"不支持的解决动作：{request.Kind}");
                 }
 
-                transaction.Commit();
                 return new SyncConflictResolutionResult(
                     request.ConflictId,
                     request.Kind is SyncConflictResolutionKind.Dismiss ? "dismissed" : "resolved",
@@ -126,17 +122,8 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
                         _ => "",
                     },
                     resolutionOpId);
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
+            },
+            cancellationToken);
     }
 
     /// <summary>reapply_loser / custom：写门内重新核对 open 状态与当前寄存器，经 Writer 物化并落盘新 op。</summary>
@@ -294,11 +281,8 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         // 领域物化（普通字段路径）+ 复制落盘 + field version 前进，同事务。
         await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
             connection, transaction, new[] { operation }, outcomes, entityDeleted: false, resolvedAt, ct);
-        await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, ct);
-
-        // 审计：source='win'，op='resolve_conflict'，old/new 紧凑 JSON。
-        await InsertResolutionAuditAsync(
-            connection, transaction, conflict, current.Value.GetRawText(), target.GetRawText(), resolvedAt, ct);
+        await FlushThenAuditResolutionAsync(
+            connection, transaction, collector, conflict, current.Value.GetRawText(), target.GetRawText(), resolvedAt, ct);
 
         // 新 op 落盘且 field version 指向它之后，才把冲突改为 resolved。
         await UpdateResolutionAsync(
@@ -343,6 +327,25 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
                 ReplicationV2ApplyErrorCode.DomainInvariantViolation,
                 $"冲突不再是 open：{conflictId}");
         }
+    }
+
+    /// <summary>
+    /// L-4：把「FlushAsync 必须先于解决审计写入」的顺序从约定固化为结构——
+    /// 一个具名助手拥有两段顺序，调用方无法颠倒。审计 batch_id 与复制 op 同批。
+    /// </summary>
+    private static async Task FlushThenAuditResolutionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ReplicationCollector collector,
+        StoredConflict conflict,
+        string oldValueJson,
+        string newValueJson,
+        string resolvedAt,
+        CancellationToken ct)
+    {
+        await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, ct);
+        await InsertResolutionAuditAsync(
+            connection, transaction, conflict, oldValueJson, newValueJson, resolvedAt, ct);
     }
 
     private static async Task InsertResolutionAuditAsync(

@@ -139,17 +139,14 @@ internal sealed class SqlitePeerC2CService(
 
     private async Task<int> AllocateEndpointRevisionAsync(string deviceId, CancellationToken ct)
     {
-        await SqliteWriteGate.Instance.WaitAsync(ct);
-        try
-        {
-            await using var connection = await connections.OpenForWriteAsync(ct);
-            using var transaction = connection.BeginTransaction(deferred: false);
-            try
+        return await SqliteWriteTransaction.RunAsync(
+            connections,
+            async (connection, transaction, token) =>
             {
                 await using var identity = connection.CreateCommand();
                 identity.Transaction = transaction;
                 identity.CommandText = "SELECT v FROM meta WHERE k='device_id'";
-                var storedValue = await identity.ExecuteScalarAsync(ct);
+                var storedValue = await identity.ExecuteScalarAsync(token);
                 var stored = storedValue is null or DBNull
                     ? ""
                     : Convert.ToString(storedValue, CultureInfo.InvariantCulture) ?? "";
@@ -165,7 +162,7 @@ internal sealed class SqlitePeerC2CService(
                     insertIdentity.Transaction = transaction;
                     insertIdentity.CommandText = "INSERT INTO meta(k, v) VALUES('device_id', $value)";
                     insertIdentity.Parameters.AddWithValue("$value", deviceId);
-                    await insertIdentity.ExecuteNonQueryAsync(ct);
+                    await insertIdentity.ExecuteNonQueryAsync(token);
                 }
 
                 await using var read = connection.CreateCommand();
@@ -175,7 +172,7 @@ internal sealed class SqlitePeerC2CService(
                       COALESCE((SELECT MAX(sync_rev) FROM items), 0),
                       COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k='peer_endpoint_rev'), 0))
                     """;
-                var current = Convert.ToInt32(await read.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                var current = Convert.ToInt32(await read.ExecuteScalarAsync(token), CultureInfo.InvariantCulture);
                 if (current == int.MaxValue) throw new InvalidOperationException("端点修订号已耗尽。");
                 var next = current + 1;
 
@@ -186,20 +183,10 @@ internal sealed class SqlitePeerC2CService(
                     ON CONFLICT(k) DO UPDATE SET v=excluded.v
                     """;
                 write.Parameters.AddWithValue("$value", next.ToString(CultureInfo.InvariantCulture));
-                await write.ExecuteNonQueryAsync(ct);
-                transaction.Commit();
+                await write.ExecuteNonQueryAsync(token);
                 return next;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
-        }
-        finally
-        {
-            SqliteWriteGate.Instance.Release();
-        }
+            },
+            ct);
     }
 
     private static NormalizedPeerState NormalizePeerIdentity(string json, string filePeerId)
