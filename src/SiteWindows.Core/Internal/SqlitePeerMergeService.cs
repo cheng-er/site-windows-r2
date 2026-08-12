@@ -351,6 +351,15 @@ internal sealed class SqlitePeerMergeService(
         MergeCounts counts,
         CancellationToken ct)
     {
+        // CR-034 6.3：current generation 只由 marker FV 决定，本事务内读一次；
+        // v1 merge 创建新节点时归属当前代并给完整 create batch 提供 generation 锚；无 marker 维持 legacy。
+        string? currentGeneration = null;
+        if (incomingRows.Count > 0)
+        {
+            currentGeneration = await SqliteReplicationV2GenerationResolver.ReadCurrentGenerationAsync(
+                connection, transaction, ct);
+        }
+
         foreach (var incoming in incomingRows)
         {
             var tombstone = await ReadTombstoneAsync(connection, transaction, incoming.Id, "progress_nodes", ct);
@@ -368,8 +377,8 @@ internal sealed class SqlitePeerMergeService(
             var local = await ReadProgressNodeAsync(connection, transaction, incoming.Id, ct);
             if (local is null)
             {
-                await UpsertProgressNodeAsync(connection, transaction, incoming, ct);
-                RecordPeerProgressNodeCreate(collector, incoming, at);
+                await UpsertProgressNodeAsync(connection, transaction, incoming, ct, currentGeneration);
+                RecordPeerProgressNodeCreate(collector, incoming, at, currentGeneration);
                 await InsertAuditAsync(connection, transaction, at, "progress_nodes", incoming.Id, "", "create", "", JsonSerializer.Serialize(incoming), ct);
                 counts.Added++;
             }
@@ -676,9 +685,29 @@ internal sealed class SqlitePeerMergeService(
             ReplicationSurface.ValueElement("recurrences", field, value),
             at);
 
-    private static void RecordPeerProgressNodeCreate(ReplicationCollector collector, ProgressNode node, string at)
+    /// <summary>
+    /// CR-034 6.3：v1 merge 创建 progress_nodes 的完整 create batch（$entity + 20 字段）；
+    /// current generation 存在时归属当前代——物理行写当前 ID，batch 内额外发 plan_generation_id 锚
+    /// （值等于当前代），构成接收端 21 字段完整 create batch；无 marker 维持 legacy、零锚 op。
+    /// </summary>
+    private static void RecordPeerProgressNodeCreate(
+        ReplicationCollector collector,
+        ProgressNode node,
+        string at,
+        string? currentGeneration)
     {
         RecordEntityActive(collector, "progress_nodes", node.Id, at);
+        if (currentGeneration is not null)
+        {
+            collector.AddRegister(
+                "progress_nodes",
+                node.Id,
+                "plan_generation_id",
+                "set",
+                JsonSerializer.SerializeToElement(currentGeneration),
+                at);
+        }
+
         AddNodeRegister(collector, node.Id, "sequence", node.Sequence, at);
         AddNodeRegister(collector, node.Id, "title", node.Title, at);
         AddNodeRegister(collector, node.Id, "level1", node.Level1, at);
@@ -1069,7 +1098,17 @@ internal sealed class SqlitePeerMergeService(
         };
     }
 
-    private static async Task UpsertProgressNodeAsync(SqliteConnection connection, SqliteTransaction transaction, ProgressNode row, CancellationToken ct)
+    /// <summary>
+    /// progress_nodes upsert。CR-034 6.3：generationForCreate 只用于 v1 merge 创建新节点时
+    /// 写入物理 plan_generation_id；ON CONFLICT 更新分支绝不写该列（更新现有节点保留本地物理 generation，
+    /// 不接受远端覆盖——v1 JSON 本身也不携带该字段）。
+    /// </summary>
+    private static async Task UpsertProgressNodeAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ProgressNode row,
+        CancellationToken ct,
+        string? generationForCreate = null)
     {
         var values = new object[]
         {
@@ -1078,11 +1117,23 @@ internal sealed class SqlitePeerMergeService(
             row.UpdatedAt, row.DelayReason, row.ImpactAssessment, row.RecoveryAction, row.DelayNote, row.NeedsReport,
             row.Gantt, row.Source, row.Locked, row.LockedAt, row.LockedBy,
         };
+        var insertColumns = ProgressColumns;
+        var insertValues = values;
+        if (generationForCreate is not null)
+        {
+            insertColumns = ProgressColumns.Append("plan_generation_id").ToArray();
+            insertValues = values.Append(generationForCreate).ToArray();
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = $"INSERT INTO progress_nodes({string.Join(", ", ProgressColumns)}) VALUES({string.Join(", ", ProgressColumns.Select(column => "$" + column))}) " +
+        command.CommandText = $"INSERT INTO progress_nodes({string.Join(", ", insertColumns)}) VALUES({string.Join(", ", insertColumns.Select(column => "$" + column))}) " +
                               $"ON CONFLICT(id) DO UPDATE SET {string.Join(", ", ProgressColumns.Skip(1).Select(column => column + "=excluded." + column))}";
-        for (var index = 0; index < ProgressColumns.Length; index++) command.Parameters.AddWithValue("$" + ProgressColumns[index], values[index]);
+        for (var index = 0; index < insertColumns.Length; index++)
+        {
+            command.Parameters.AddWithValue("$" + insertColumns[index], insertValues[index]);
+        }
+
         await command.ExecuteNonQueryAsync(ct);
     }
 

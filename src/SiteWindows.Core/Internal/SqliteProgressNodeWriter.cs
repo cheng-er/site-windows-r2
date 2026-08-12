@@ -14,7 +14,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         "is_summary", "is_leaf", "status", "planned_start", "target_finish",
         "latest_progress", "actual_finish_date", "updated_at", "delay_reason",
         "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
+        "gantt", "source", "plan_generation_id",
     };
 
     /// <summary>CR-031：设计 31 §5.3 的 progress_nodes 冻结复制面（不含 updated_at 与 locked*）。</summary>
@@ -101,6 +101,12 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         {
             var id = string.IsNullOrWhiteSpace(draft.Id) ? NewId() : draft.Id;
             var at = Now();
+
+            // CR-034 6.2：current generation 只由 marker FV 决定；存在时物理行写当前 ID，
+            // 完整 create batch 含 plan_generation_id 锚；无 marker 保持 legacy '' 且不发 generation op。
+            var currentGeneration = await SqliteReplicationV2GenerationResolver.ReadCurrentGenerationAsync(
+                connection, transaction, token);
+
             var values = new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["id"] = id,
@@ -125,10 +131,11 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
                 ["needs_report"] = draft.NeedsReport,
                 ["gantt"] = draft.Gantt,
                 ["source"] = draft.Source,
+                ["plan_generation_id"] = currentGeneration ?? "",
             };
 
             await InsertNodeAsync(connection, transaction, values, token);
-            RecordNodeCreate(collector, values, at);
+            RecordNodeCreate(collector, values, at, currentGeneration);
 
             await InsertEditLogAsync(
                 connection,
@@ -221,7 +228,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
                    is_leaf, status, planned_start, target_finish, latest_progress,
                    actual_finish_date, updated_at, delay_reason, impact_assessment,
                    recovery_action, delay_note, needs_report, gantt, source,
-                   locked, locked_at, locked_by
+                   locked, locked_at, locked_by, plan_generation_id
             FROM progress_nodes
             WHERE id=$id
             """;
@@ -393,6 +400,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         ["needs_report"] = node.NeedsReport,
         ["gantt"] = node.Gantt,
         ["source"] = node.Source,
+        ["plan_generation_id"] = node.PlanGenerationId,
     };
 
     private static ProgressNode ReadNode(SqliteDataReader reader) => new()
@@ -422,6 +430,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         Locked = reader.IsDBNull(22) ? 0 : Convert.ToInt32(reader.GetInt64(22), CultureInfo.InvariantCulture),
         LockedAt = GetString(reader, 23),
         LockedBy = GetString(reader, 24),
+        PlanGenerationId = GetString(reader, 25),
     };
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>
@@ -489,11 +498,14 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         }, cancellationToken);
     }
 
-    /// <summary>CR-031：完整创建批——$entity/set + 冻结复制字段（不含 updated_at / locked*）。</summary>
+    /// <summary>CR-031：完整创建批——$entity/set + 冻结复制字段（不含 updated_at / locked*）。
+    /// CR-034 6.2：current generation 存在时额外写 plan_generation_id 锚（值等于当前代），
+    /// 构成接收端 21 字段完整性要求的完整 create batch；无 marker 保持 legacy 20 字段、零锚 op。</summary>
     private static void RecordNodeCreate(
         ReplicationCollector collector,
         IReadOnlyDictionary<string, object> values,
-        string at)
+        string at,
+        string? currentGeneration)
     {
         var id = Convert.ToString(values["id"], CultureInfo.InvariantCulture) ?? "";
         collector.AddRegister(
@@ -503,6 +515,17 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             "set",
             JsonSerializer.SerializeToElement(new { state = "active" }),
             at);
+        if (currentGeneration is not null)
+        {
+            collector.AddRegister(
+                "progress_nodes",
+                id,
+                "plan_generation_id",
+                "set",
+                JsonSerializer.SerializeToElement(currentGeneration),
+                at);
+        }
+
         foreach (var field in ReplicatedNodeFields)
         {
             collector.AddRegister(

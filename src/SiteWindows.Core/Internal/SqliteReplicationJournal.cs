@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Models;
 
@@ -16,7 +18,8 @@ internal sealed record ReplicationMutation(
     string Field,
     string Kind,
     JsonElement Value,
-    string CreatedAt);
+    string CreatedAt,
+    bool ForcePersist = false);
 
 /// <summary>CR-031：一个领域事务的本地操作收集器。显式传给事务局部 helper，最外层提交前 flush 一次。</summary>
 internal sealed class ReplicationCollector
@@ -24,20 +27,23 @@ internal sealed class ReplicationCollector
     private readonly List<ReplicationMutation> _mutations = [];
     private readonly Dictionary<(string Table, string ItemId, string Field), int> _registerIndex =
         new();
+    private bool _generationMarkerAdded;
 
     public bool HasMutations => _mutations.Count > 0;
 
     public IReadOnlyList<ReplicationMutation> Mutations => _mutations;
 
     /// <summary>记录 set/delete。同一 (tbl,item_id,field) 在同一事务内合并为最终语义值。
-    /// 返回该操作的预分配 op_id；合并更新时返回既有 op_id。</summary>
+    /// 返回该操作的预分配 op_id；合并更新时返回既有 op_id。
+    /// forcePersist：CR-034 完整 replacement 专用，跳过同值 no-op 过滤；合并时逻辑 OR。</summary>
     public string AddRegister(
         string table,
         string itemId,
         string field,
         string kind,
         JsonElement value,
-        string createdAt)
+        string createdAt,
+        bool forcePersist = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
         ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
@@ -47,13 +53,48 @@ internal sealed class ReplicationCollector
             throw new ArgumentException($"register 操作只允许 set/delete：{kind}", nameof(kind));
         }
 
+        // CR-034：$generation 寄存器只能由 AddPlanGenerationReplacement 创建 marker，
+        // 通用 AddRegister 不得绕过窄 API 生成同寄存器污染。
+        if (string.Equals(field, "$generation", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("$generation 只能由 AddPlanGenerationReplacement 创建。", nameof(field));
+        }
+
+        // CR-034：$plan item 只能由 AddPlanGenerationReplacement 产生唯一 marker；
+        // AddRegister 对任意表的 $plan item 一律拒绝。
+        if (string.Equals(itemId, "$plan", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("$plan item 只能由 AddPlanGenerationReplacement 创建。", nameof(itemId));
+        }
+
+        // CR-034：marker 已加入后，完整 batch 只允许 progress_nodes 节点寄存器；
+        // item 还必须符合 wire key：非 $ 前缀、UTF-8 ≤ 128 字节（defense-in-depth）。
+        if (_generationMarkerAdded)
+        {
+            if (!string.Equals(table, "progress_nodes", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("marker 已加入后，AddRegister 只允许 progress_nodes 表。", nameof(table));
+            }
+
+            if (itemId.StartsWith('$') || Encoding.UTF8.GetByteCount(itemId) > 128)
+            {
+                throw new ArgumentException(
+                    "marker 已加入后，progress_nodes item 必须非 $ 开头且 UTF-8 ≤ 128 字节。", nameof(itemId));
+            }
+        }
+
         ReplicationSurface.ValidateField(table, field);
 
         var key = (table, itemId, field);
         if (_registerIndex.TryGetValue(key, out var index))
         {
             var existing = _mutations[index];
-            _mutations[index] = existing with { Kind = kind, Value = value };
+            _mutations[index] = existing with
+            {
+                Kind = kind,
+                Value = value,
+                ForcePersist = existing.ForcePersist || forcePersist,
+            };
             return existing.OperationId;
         }
 
@@ -66,7 +107,8 @@ internal sealed class ReplicationCollector
             field,
             kind,
             value,
-            createdAt));
+            createdAt,
+            forcePersist));
         return opId;
     }
 
@@ -80,6 +122,12 @@ internal sealed class ReplicationCollector
         string createdAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+
+        // CR-034：marker 已加入后，完整 batch 只允许 progress_nodes，timeline append 一律拒绝。
+        if (_generationMarkerAdded)
+        {
+            throw new ArgumentException("marker 已加入后，不得再添加 timeline append。");
+        }
 
         var opId = Guid.NewGuid().ToString("N");
         var value = JsonSerializer.SerializeToElement(new
@@ -96,6 +144,86 @@ internal sealed class ReplicationCollector
             itemId,
             "$event",
             "append",
+            value,
+            createdAt));
+        return opId;
+    }
+
+    private static readonly Regex GenerationIdPattern = new(
+        @"\A[0-9a-f]{32}\z",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// CR-034 B3：记录年度计划代际 marker（progress_nodes/$plan/$generation/replace_generation）。
+    /// 窄 API：不开放任意 kind。node_ids 按 StringComparer.Ordinal 排序后发出以获得确定性 JSON；
+    /// 重复/非法 node id、非法 generation、双 marker 一律拒绝。空 node_ids 合法。
+    /// </summary>
+    public string AddPlanGenerationReplacement(
+        string generation,
+        IReadOnlyList<string>? nodeIds,
+        string createdAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(generation);
+        if (!GenerationIdPattern.IsMatch(generation))
+        {
+            throw new ArgumentException("generation 必须是 32 位小写 hex。", nameof(generation));
+        }
+
+        if (_generationMarkerAdded)
+        {
+            throw new ArgumentException("一个 collector 只允许一个代际 marker。");
+        }
+
+        // CR-034：带 marker 的完整 batch 只能有 progress_nodes 且 item 非 $plan；
+        // 已有 mutation 的 item 还必须符合 wire key（非 $ 前缀、UTF-8 ≤ 128）。
+        // 混入 items/recurrences/daily_logs/timeline 等 mutation 时拒绝，且不得留下 marker。
+        foreach (var mutation in _mutations)
+        {
+            if (!string.Equals(mutation.Table, "progress_nodes", StringComparison.Ordinal)
+                || string.Equals(mutation.ItemId, "$plan", StringComparison.Ordinal)
+                || mutation.ItemId.StartsWith('$')
+                || Encoding.UTF8.GetByteCount(mutation.ItemId) > 128)
+            {
+                throw new ArgumentException(
+                    "带 marker 的完整 batch 只能有 progress_nodes 且 item 非 $plan、非 $ 前缀、UTF-8 ≤ 128 字节；"
+                    + "已有非法 mutation 时禁止添加 marker。");
+            }
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in nodeIds ?? [])
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+            if (id.StartsWith('$'))
+            {
+                throw new ArgumentException($"节点 ID 不得以 $ 开头：{id}", nameof(nodeIds));
+            }
+
+            if (Encoding.UTF8.GetByteCount(id) > 128)
+            {
+                throw new ArgumentException($"节点 ID UTF-8 超 128 字节：{id}", nameof(nodeIds));
+            }
+
+            if (!seen.Add(id))
+            {
+                throw new ArgumentException($"节点 ID 重复：{id}", nameof(nodeIds));
+            }
+        }
+
+        var sorted = seen.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var value = JsonSerializer.SerializeToElement(new
+        {
+            plan_generation_id = generation,
+            node_ids = sorted,
+        });
+        var opId = Guid.NewGuid().ToString("N");
+        _generationMarkerAdded = true;
+        _mutations.Add(new ReplicationMutation(
+            opId,
+            "progress_nodes",
+            "$plan",
+            "$generation",
+            "replace_generation",
             value,
             createdAt));
         return opId;
@@ -140,10 +268,24 @@ internal static class SqliteReplicationJournal
             .ThenBy(mutation => mutation.Kind, StringComparer.Ordinal)
             .ToArray();
 
+        // CR-034：marker batch 的事务身份还包括同一 created_at。只要本批含 replace_generation，
+        // 所有 mutations 必须共享同一 created_at；在任何数据库读取/普通 no-op 过滤前验证，
+        // 不一致即抛异常由调用方整体回滚。无 marker 的 CR-031 普通 batch 行为不变。
+        if (mutations.Any(mutation => string.Equals(mutation.Kind, "replace_generation", StringComparison.Ordinal)))
+        {
+            var batchCreatedAt = mutations[0].CreatedAt;
+            if (mutations.Any(mutation => !string.Equals(mutation.CreatedAt, batchCreatedAt, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    "marker batch 所有 mutation 必须共享同一 created_at（实际不一致）。");
+            }
+        }
+
         var currentRegisters = await ReadCurrentRegistersAsync(
             connection, transaction, mutations, cancellationToken);
         var persistedMutations = mutations
             .Where(mutation => mutation.Kind is not ("set" or "delete")
+                || mutation.ForcePersist
                 || !currentRegisters.TryGetValue(
                     (mutation.Table, mutation.ItemId, mutation.Field),
                     out var current)
@@ -153,6 +295,11 @@ internal static class SqliteReplicationJournal
         {
             return;
         }
+
+        // CR-034 C：任何 INSERT 前的防御性协议硬上限预检（单一事实来源 ReplicationV2Limits）。
+        // 只检查实际发出的 persistedMutations——被 no-op 过滤的 mutation 不进 wire，不计入限制。
+        // 普通非 marker batch 除非超协议硬上限，否则行为不变。
+        ReplicationV2Limits.PreflightBatch(persistedMutations);
 
         var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
             connection, transaction, cancellationToken);
@@ -168,9 +315,13 @@ internal static class SqliteReplicationJournal
                 throw new InvalidOperationException("origin_seq 耗尽，复制写入停止。");
             }
             var isRegister = mutation.Kind is "set" or "delete";
+            var isGenerationMarker = string.Equals(mutation.Kind, "replace_generation", StringComparison.Ordinal);
 
-            var baseOpId = isRegister && currentRegisters.TryGetValue(
-                (mutation.Table, mutation.ItemId, mutation.Field), out var baseRegister)
+            // CR-034 B3：marker 作为特殊寄存器——base_op_id 指向 flush 前有效上一 marker（首代为空），
+            // 并写 field_versions(progress_nodes,$plan,$generation)。
+            var baseOpId = (isRegister || isGenerationMarker)
+                && currentRegisters.TryGetValue(
+                    (mutation.Table, mutation.ItemId, mutation.Field), out var baseRegister)
                 ? baseRegister.OpId
                 : "";
 
@@ -197,7 +348,7 @@ internal static class SqliteReplicationJournal
             insert.Parameters.AddWithValue("$createdAt", mutation.CreatedAt);
             await insert.ExecuteNonQueryAsync(cancellationToken);
 
-            if (isRegister)
+            if (isRegister || isGenerationMarker)
             {
                 await UpsertFieldVersionAsync(
                     connection,
@@ -279,7 +430,7 @@ internal static class SqliteReplicationJournal
         CancellationToken cancellationToken)
     {
         var registers = mutations
-            .Where(mutation => mutation.Kind is "set" or "delete")
+            .Where(mutation => mutation.Kind is "set" or "delete" or "replace_generation")
             .Select(mutation => (mutation.Table, mutation.ItemId, mutation.Field))
             .Distinct()
             .ToArray();
@@ -387,7 +538,7 @@ internal static class ReplicationSurface
         "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
         "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
         "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
+        "gantt", "source", "plan_generation_id",
     };
 
     private static readonly HashSet<string> DailyLogFields = new(StringComparer.Ordinal)

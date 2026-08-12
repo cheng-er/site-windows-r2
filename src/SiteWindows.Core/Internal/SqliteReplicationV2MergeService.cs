@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Models;
 
@@ -28,6 +29,22 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
             request.ExpectedEndpointGeneration,
             request.ExpectedFileName,
             request.PeerFirstRelaySeq);
+
+        // ──────────────────────────────────────────────────────────────────────────────
+        // CR-034 阶段 D-1：段内 batch identity guard。同一 batch_id 代表一个 domain transaction；
+        // 段内同 batch 所有 op 必须共享 (origin_device_id, logical_version, created_at)。
+        // 运行于 codec 校验之后、临时 generation 安全门之前；所有 batch 都检查，不只 marker。
+        // ──────────────────────────────────────────────────────────────────────────────
+        ValidateSegmentBatchIdentities(segment);
+
+        // ──────────────────────────────────────────────────────────────────────────────
+        // CR-034 阶段 D-3a 安全门：只验证完整 marker batch 的跨 operation 结构（残缺/双
+        // marker/重复寄存器等以 DomainInvariantViolation 返回，零写入）。普通代际锚 segment
+        // 与 marker batch 外的普通 progress_nodes batch 不再整段拒绝，由事务内代际 barrier
+        // 逐 op 分类（current=null 走 CR-032 legacy；current 存在按 D-1 resolver 归属）。
+        // 必须位于 SqliteWriteGate/任何 INSERT/UPDATE 之前；不得静默忽略、不得返回成功。
+        // ──────────────────────────────────────────────────────────────────────────────
+        ApplyGenerationProtocolSafetyGate(segment);
 
         var applyTime = request.AppliedAt.ToOffset(ChinaOffset)
             .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
@@ -79,6 +96,11 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                 {
                     throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.CursorOverlap, "分段与已消费范围部分重叠。");
                 }
+
+                // ── CR-034 阶段 D-1：数据库 batch identity guard。位于 cursor 校验之后、任何
+                //    InsertOperationAsync 之前，且覆盖 replay（to <= previousCursor）路径——
+                //    库内同 batch_id 若存在身份不一致的污染 row，即使旧段重放也必须 OIC hard stop。
+                await ValidateDatabaseBatchIdentitiesAsync(connection, transaction, segment, cancellationToken);
 
                 if (segment.ToRelaySeq <= previousCursor)
                 {
@@ -163,6 +185,32 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                         continue;
                     }
 
+                    // ── CR-034 阶段 D-2：完整 marker batch 走专用原子 winner/loser replacement，
+                    //    不进入普通节点 LWW/entity/closure 物化路径。 ──
+                    if (batchOps.Any(IsMarker))
+                    {
+                        var validated = ReplicationV2GenerationBatch.Validate(batchOps);
+                        var generationResult = await ApplyGenerationBatchAsync(
+                            connection, transaction, batchOps, validated, firstSeenIds, effective,
+                            outcomeByOp, conflicts, applyTime, cancellationToken);
+                        appliedRegisters += generationResult.AppliedRegisters;
+                        retainedStale += generationResult.RetainedStale;
+                        continue;
+                    }
+
+                    // ── CR-034 阶段 D-3a：普通 progress_nodes 操作的代际 barrier。──
+                    // 在所有 first-seen ops 已插入、本 batch 分类之前读取当时 current generation
+                    // （只由 marker FV + 原 op payload 决定，绝不读业务 plan_generation_id）。
+                    // current 为 null → 完整走 CR-032 legacy 路径；current 存在时，每个
+                    // first-seen progress op 必须先经 D-1 resolver 精确归属 current，否则直接
+                    // RetainedStale：不调用 LWW、不加 conflict、不更新 effective。其他表不受 barrier。
+                    string? currentGeneration = null;
+                    if (batchOps.Any(op => firstSeenIds.Contains(op.OpId) && IsProgressNode(op)))
+                    {
+                        currentGeneration = await SqliteReplicationV2GenerationResolver.ReadCurrentGenerationAsync(
+                            connection, transaction, cancellationToken);
+                    }
+
                     // 1) 分类（仅首见操作）。timeline append 按 event_id 唯一性无条件 union，不进寄存器并发。
                     foreach (var op in batchOps.Where(op => firstSeenIds.Contains(op.OpId)))
                     {
@@ -170,6 +218,17 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                         {
                             outcomeByOp[op.OpId] = V2OpOutcome.Applied;
                             continue;
+                        }
+
+                        if (currentGeneration is not null && IsProgressNode(op))
+                        {
+                            var operationGeneration = await SqliteReplicationV2GenerationResolver
+                                .ResolveOperationGenerationAsync(connection, transaction, op, cancellationToken);
+                            if (!string.Equals(operationGeneration, currentGeneration, StringComparison.Ordinal))
+                            {
+                                outcomeByOp[op.OpId] = V2OpOutcome.RetainedStale;
+                                continue;
+                            }
                         }
 
                         var registerKey = RegisterKey(op.Table, op.ItemId, op.Field);
@@ -222,7 +281,8 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                             }
                         }
 
-                        // 5) 领域物化（跳过重复操作）。
+                        // 5) 领域物化（跳过重复操作）。D-3b：把本批处理时的 marker FV current 传入
+                        //    DomainWriter，供 progress_nodes create/restore 的 20/21 条件完整性判定。
                         if (entityOps.Count > 0)
                         {
                             var domain = await SqliteReplicationV2DomainWriter.ApplyBatchAsync(
@@ -232,7 +292,8 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                                 outcomeByOp,
                                 entityDeleted,
                                 applyTime,
-                                cancellationToken);
+                                cancellationToken,
+                                currentGeneration);
                             timelineAdded += domain.TimelineAdded;
                         }
                     }
@@ -308,6 +369,75 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
             SqliteWriteGate.Instance.Release();
         }
     }
+
+    /// <summary>
+    /// CR-034 阶段 D-2：完整 marker batch 的原子 winner/loser 物化。
+    /// marker 只按冻结 ancestor/总序分类（复用 ClassifyAsync，但只对 marker 调用）；barrier 胜负决定整批。
+    /// - winner：调用 DomainWriter 的专用整代 replace（节点替换/tombstone/FV 全在同一事务）；
+    /// - loser（conflict_loser / retained_stale）：全部 first-seen ops 只落 replication_ops + audit retained，
+    ///   任何业务行、tombstone、节点 field version 都不得改变；真并发只产一条 $plan/$generation 冲突。
+    /// 重复 marker（已是 current op）只计 duplicate/推进 peer cursor，不重复 domain/audit/conflict。
+    /// </summary>
+    private static async Task<GenerationBatchApplyResult> ApplyGenerationBatchAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<ValidatedV2Operation> batchOps,
+        ValidatedGenerationBatch validated,
+        ISet<string> firstSeenIds,
+        IDictionary<string, string> effective,
+        IDictionary<string, V2OpOutcome> outcomeByOp,
+        ICollection<ReplicationV2ConflictCandidate> conflicts,
+        string applyTime,
+        CancellationToken ct)
+    {
+        var marker = batchOps.Single(IsMarker);
+        var firstSeenInBatch = batchOps.Where(op => firstSeenIds.Contains(op.OpId)).ToArray();
+
+        if (!firstSeenIds.Contains(marker.OpId))
+        {
+            foreach (var op in firstSeenInBatch)
+            {
+                outcomeByOp[op.OpId] = V2OpOutcome.RetainedStale;
+            }
+
+            return new GenerationBatchApplyResult(0, 0);
+        }
+
+        var markerKey = RegisterKey("progress_nodes", "$plan", "$generation");
+        effective.TryGetValue(markerKey, out var currentOpId);
+        var markerOutcome = await ClassifyAsync(connection, transaction, marker, currentOpId, conflicts, ct);
+        outcomeByOp[marker.OpId] = markerOutcome;
+
+        if (markerOutcome is V2OpOutcome.Applied or V2OpOutcome.ConflictWinner)
+        {
+            effective[markerKey] = marker.OpId;
+            var written = await SqliteReplicationV2DomainWriter.ReplaceProgressNodesGenerationAsync(
+                connection, transaction, validated, marker, batchOps, applyTime, ct);
+            foreach (var op in firstSeenInBatch)
+            {
+                if (!string.Equals(op.OpId, marker.OpId, StringComparison.Ordinal))
+                {
+                    outcomeByOp[op.OpId] = V2OpOutcome.Applied;
+                    effective[RegisterKey(op.Table, op.ItemId, op.Field)] = op.OpId;
+                }
+            }
+
+            return new GenerationBatchApplyResult(written, 0);
+        }
+
+        // loser：所有子 ops 一律 retained_stale，零 domain/audit-token 之外的改写。
+        foreach (var op in firstSeenInBatch)
+        {
+            if (!string.Equals(op.OpId, marker.OpId, StringComparison.Ordinal))
+            {
+                outcomeByOp[op.OpId] = V2OpOutcome.RetainedStale;
+            }
+        }
+
+        return new GenerationBatchApplyResult(0, firstSeenInBatch.Length);
+    }
+
+    private sealed record GenerationBatchApplyResult(int AppliedRegisters, int RetainedStale);
 
     private static async Task<bool> ResolveEntityDeletedAsync(
         SqliteConnection connection,
@@ -1045,9 +1175,9 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Transaction = transaction;
         command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
         var version = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        if (!string.Equals(version, "1.7", StringComparison.Ordinal))
+        if (!string.Equals(version, "1.8", StringComparison.Ordinal))
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.7（实际 {version ?? "(空)"}）。");
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.8（实际 {version ?? "(空)"}）。");
         }
 
         await using var mode = connection.CreateCommand();
@@ -1057,6 +1187,100 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         if (!string.Equals(modeValue, "shadow", StringComparison.Ordinal))
         {
             throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, "replication_v2_mode 不是 shadow。");
+        }
+    }
+
+    /// <summary>
+    /// CR-034 阶段 D-3a 门：只验证完整 marker batch 的跨 operation 结构（失败 DVI，零写入）。
+    /// 不再拒绝无 marker 的普通代际锚 segment，也不拒绝 marker batch 外的普通 progress_nodes batch——
+    /// 它们由事务内的代际 barrier（每个非 marker batch 分类前的 resolver 归属检查）逐 op 分类。
+    /// 本方法只读内存中的 ValidatedV2Segment，不触碰数据库；必须在任何写门前执行。
+    /// </summary>
+    private static void ApplyGenerationProtocolSafetyGate(ValidatedV2Segment segment)
+    {
+        foreach (var batch in segment.Operations.GroupBy(op => op.BatchId, StringComparer.Ordinal))
+        {
+            if (batch.Any(IsMarker))
+            {
+                ReplicationV2GenerationBatch.Validate(batch.ToArray());
+            }
+        }
+    }
+
+    private static bool IsMarker(ValidatedV2Operation op) =>
+        string.Equals(op.Table, "progress_nodes", StringComparison.Ordinal)
+        && string.Equals(op.ItemId, "$plan", StringComparison.Ordinal)
+        && string.Equals(op.Field, "$generation", StringComparison.Ordinal)
+        && string.Equals(op.Kind, "replace_generation", StringComparison.Ordinal);
+
+    /// <summary>CR-034 阶段 D-3a：代际 barrier 只作用于 progress_nodes 普通 op（marker batch 已单独分流）。</summary>
+    private static bool IsProgressNode(ValidatedV2Operation op) =>
+        string.Equals(op.Table, "progress_nodes", StringComparison.Ordinal);
+
+    /// <summary>
+    /// CR-034 阶段 D-1：段内 batch identity guard（纯内存，codec 校验后、写门前）。
+    /// 同一 batch_id 的所有 op 必须共享 (origin_device_id, logical_version, created_at)；
+    /// 失败以 OperationIdentityConflict 硬停，零数据库接触。origin_seq 不参与身份。
+    /// </summary>
+    private static void ValidateSegmentBatchIdentities(ValidatedV2Segment segment)
+    {
+        foreach (var group in segment.Operations.GroupBy(op => op.BatchId, StringComparer.Ordinal))
+        {
+            var batchOps = group.ToArray();
+            var first = batchOps[0];
+            for (var index = 1; index < batchOps.Length; index++)
+            {
+                var op = batchOps[index];
+                if (!string.Equals(op.OriginDeviceId, first.OriginDeviceId, StringComparison.Ordinal)
+                    || op.LogicalVersion != first.LogicalVersion
+                    || !string.Equals(op.CreatedAt, first.CreatedAt, StringComparison.Ordinal))
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.OperationIdentityConflict,
+                        $"段内 batch 身份不一致：batch_id={group.Key}。");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// CR-034 阶段 D-1：数据库 batch identity guard。事务内、任何 InsertOperationAsync 之前执行。
+    /// 对 segment 每个 batch，查询 replication_ops 中该 batch_id 的全部既有 rows，并与传入 batch
+    /// 的身份三元组逐行比较；不一致即 OperationIdentityConflict，整段回滚。允许相同身份的
+    /// duplicate/relay/restart，不把 origin_seq 纳入身份。
+    /// </summary>
+    private static async Task ValidateDatabaseBatchIdentitiesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Segment segment,
+        CancellationToken ct)
+    {
+        foreach (var group in segment.Operations.GroupBy(op => op.BatchId, StringComparer.Ordinal))
+        {
+            var batchOps = group.ToArray();
+            var originDeviceId = batchOps[0].OriginDeviceId;
+            var logicalVersion = batchOps[0].LogicalVersion;
+            var createdAt = batchOps[0].CreatedAt;
+
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT origin_device_id, logical_version, created_at
+                FROM replication_ops WHERE batch_id=$batchId
+                """;
+            command.Parameters.AddWithValue("$batchId", group.Key);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (!string.Equals(reader.GetString(0), originDeviceId, StringComparison.Ordinal)
+                    || reader.GetInt64(1) != logicalVersion
+                    || !string.Equals(reader.GetString(2), createdAt, StringComparison.Ordinal))
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.OperationIdentityConflict,
+                        $"数据库既有 batch 身份不一致：batch_id={group.Key}。");
+                }
+            }
         }
     }
 
@@ -1106,4 +1330,277 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         string CreatedAt);
 
     private sealed record CursorRow(string EndpointGeneration, long RelayCursor, string ProtocolVersion);
+}
+
+/// <summary>
+/// CR-034 阶段 D-1：普通 progress_nodes operation 的代际归属解析与当前代际读取。
+/// 只读 replication_ops 原始表，绝不读业务 progress_nodes.plan_generation_id。
+/// 冻结算法（任务单 §5）：self-anchor → 同批 sibling 锚 → base_op_id 链回溯（首个锚即归属）；
+/// 空 base/缺失祖先 → unknown（null）；cycle/cross-register/多锚/非法锚/批身份不一致 → OperationIdentityConflict。
+/// </summary>
+internal static class SqliteReplicationV2GenerationResolver
+{
+    private static readonly Regex GenerationIdPattern = new(@"\A[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 解析单个非 marker operation 的归属代际。调用方须先确保该 operation 已落入 replication_ops
+    /// （或以相同身份存在于其 batch 内）；本方法不写任何行。
+    /// </summary>
+    public static async Task<string?> ResolveOperationGenerationAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedV2Operation operation,
+        CancellationToken ct)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var register = (operation.Table, operation.ItemId, operation.Field);
+        var currentId = operation.OpId;
+        var currentBatchId = operation.BatchId;
+        var currentTriple = (operation.OriginDeviceId, operation.LogicalVersion, operation.CreatedAt);
+        var currentBaseOpId = operation.BaseOpId;
+        var isSelfAnchor = IsGenerationAnchor(operation);
+
+        while (true)
+        {
+            if (!visited.Add(currentId))
+            {
+                throw Conflict($"祖先链成环，无法解析 operation_generation：{currentId}");
+            }
+
+            // 该 batch 的既有 ops 必须与被追溯 op 共享身份三元组。
+            var batchOps = await ReadBatchOpsAsync(connection, transaction, currentBatchId, ct);
+            foreach (var op in batchOps)
+            {
+                if (!string.Equals(op.OriginDeviceId, currentTriple.OriginDeviceId, StringComparison.Ordinal)
+                    || op.LogicalVersion != currentTriple.LogicalVersion
+                    || !string.Equals(op.CreatedAt, currentTriple.CreatedAt, StringComparison.Ordinal))
+                {
+                    throw Conflict($"batch 身份不一致，无法解析 operation_generation：batch_id={currentBatchId}。");
+                }
+            }
+
+            var anchors = batchOps.Where(op =>
+                    string.Equals(op.ItemId, register.ItemId, StringComparison.Ordinal)
+                    && string.Equals(op.Field, "plan_generation_id", StringComparison.Ordinal)
+                    && string.Equals(op.Kind, "set", StringComparison.Ordinal))
+                .ToArray();
+            if (anchors.Length > 1
+                || (isSelfAnchor && anchors.Length == 1 && !string.Equals(anchors[0].OpId, currentId, StringComparison.Ordinal)))
+            {
+                throw Conflict($"同 batch {currentBatchId} 内节点 {register.ItemId} 出现多个 generation 锚。");
+            }
+
+            if (isSelfAnchor)
+            {
+                return ParseGenerationValue(operation.Value, currentId);
+            }
+
+            if (anchors.Length == 1)
+            {
+                return ParseStoredGeneration(anchors[0]);
+            }
+
+            if (string.IsNullOrEmpty(currentBaseOpId))
+            {
+                return null;
+            }
+
+            var ancestor = await ReadOpAsync(connection, transaction, currentBaseOpId, ct);
+            if (ancestor is null)
+            {
+                return null; // 缺失祖先 → legacy/unknown。
+            }
+
+            if (!string.Equals(ancestor.Table, register.Table, StringComparison.Ordinal)
+                || !string.Equals(ancestor.ItemId, register.ItemId, StringComparison.Ordinal)
+                || !string.Equals(ancestor.Field, register.Field, StringComparison.Ordinal))
+            {
+                throw Conflict($"祖先链跨寄存器：{currentBaseOpId}");
+            }
+
+            currentId = ancestor.OpId;
+            currentBatchId = ancestor.BatchId;
+            currentTriple = (ancestor.OriginDeviceId, ancestor.LogicalVersion, ancestor.CreatedAt);
+            currentBaseOpId = ancestor.BaseOpId;
+            isSelfAnchor = false;
+        }
+    }
+
+    /// <summary>
+    /// 读取当前代际：只从 replication_field_versions('progress_nodes','$plan','$generation')
+    /// 指向的 marker 原始 op 读 value_json.plan_generation_id。无 FV → null；缺 op / 错误
+    /// tuple/kind / 非法 payload → OperationIdentityConflict。
+    /// </summary>
+    public static async Task<string?> ReadCurrentGenerationAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT fv.op_id, o.tbl, o.item_id, o.field, o.kind, o.value_json
+            FROM replication_field_versions fv
+            LEFT JOIN replication_ops o ON o.op_id = fv.op_id
+            WHERE fv.tbl='progress_nodes' AND fv.item_id='$plan' AND fv.field='$generation'
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        var opId = reader.GetString(0);
+        if (reader.IsDBNull(1))
+        {
+            throw Conflict($"当前代际 field version 指向缺失操作：{opId}");
+        }
+
+        if (!string.Equals(reader.GetString(1), "progress_nodes", StringComparison.Ordinal)
+            || !string.Equals(reader.GetString(2), "$plan", StringComparison.Ordinal)
+            || !string.Equals(reader.GetString(3), "$generation", StringComparison.Ordinal)
+            || !string.Equals(reader.GetString(4), "replace_generation", StringComparison.Ordinal))
+        {
+            throw Conflict($"当前代际 field version 指向非法操作：{opId}");
+        }
+
+        return ParseMarkerGeneration(reader.GetString(5), opId);
+    }
+
+    private static bool IsGenerationAnchor(ValidatedV2Operation operation) =>
+        string.Equals(operation.Field, "plan_generation_id", StringComparison.Ordinal)
+        && string.Equals(operation.Kind, "set", StringComparison.Ordinal);
+
+    private static string ParseGenerationValue(JsonElement value, string context)
+    {
+        if (value.ValueKind != JsonValueKind.String || !GenerationIdPattern.IsMatch(value.GetString()!))
+        {
+            throw Conflict($"generation 锚值非法：{context}");
+        }
+
+        return value.GetString()!;
+    }
+
+    private static string ParseStoredGeneration(StoredGenerationOp anchor)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(anchor.ValueJson);
+            return ParseGenerationValue(document.RootElement, anchor.OpId);
+        }
+        catch (JsonException)
+        {
+            throw Conflict($"generation 锚值非法：{anchor.OpId}");
+        }
+    }
+
+    /// <summary>
+    /// 解析当前代际 marker payload。复用 codec 的冻结 marker 校验（设计 38 §2.3：恰有
+    /// plan_generation_id 与 node_ids 两个大小写精确属性、generation 32 位小写 hex、
+    /// node_ids 字符串数组非空/非 $/UTF-8 ≤ 128/不重复），不另设更弱规则。
+    /// codec 校验抛 UnsupportedOperation → 本边界稳定映射为 OperationIdentityConflict。
+    /// </summary>
+    private static string ParseMarkerGeneration(string valueJson, string opId)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(valueJson);
+            ReplicationV2SegmentCodec.ValidateOperationTuple(
+                "progress_nodes", "$plan", "$generation", "replace_generation", document.RootElement);
+            return document.RootElement.GetProperty("plan_generation_id").GetString()!;
+        }
+        catch (ReplicationV2ApplyException)
+        {
+            throw Conflict($"当前代际 marker 载荷不合法：{opId}");
+        }
+        catch (JsonException)
+        {
+            throw Conflict($"当前代际 marker 载荷不合法：{opId}");
+        }
+    }
+
+    private static async Task<IReadOnlyList<StoredGenerationOp>> ReadBatchOpsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string batchId,
+        CancellationToken ct)
+    {
+        var result = new List<StoredGenerationOp>();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT op_id, origin_device_id, batch_id, logical_version, created_at,
+                   tbl, item_id, field, kind, base_op_id, value_json
+            FROM replication_ops WHERE batch_id=$batchId
+            """;
+        command.Parameters.AddWithValue("$batchId", batchId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            result.Add(new StoredGenerationOp(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                reader.GetString(8),
+                reader.GetString(9),
+                reader.GetString(10)));
+        }
+
+        return result;
+    }
+
+    private static async Task<StoredGenerationOp?> ReadOpAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string opId,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT op_id, origin_device_id, batch_id, logical_version, created_at,
+                   tbl, item_id, field, kind, base_op_id, value_json
+            FROM replication_ops WHERE op_id=$opId
+            """;
+        command.Parameters.AddWithValue("$opId", opId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return null;
+        }
+
+        return new StoredGenerationOp(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetInt64(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            reader.GetString(6),
+            reader.GetString(7),
+            reader.GetString(8),
+            reader.GetString(9),
+            reader.GetString(10));
+    }
+
+    private static ReplicationV2ApplyException Conflict(string message) =>
+        new(ReplicationV2ApplyErrorCode.OperationIdentityConflict, message);
+
+    private sealed record StoredGenerationOp(
+        string OpId,
+        string OriginDeviceId,
+        string BatchId,
+        long LogicalVersion,
+        string CreatedAt,
+        string Table,
+        string ItemId,
+        string Field,
+        string Kind,
+        string BaseOpId,
+        string ValueJson);
 }

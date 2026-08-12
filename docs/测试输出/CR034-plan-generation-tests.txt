@@ -1,0 +1,1289 @@
+﻿
+
+===============================================================================
+CMD START : 2026-08-11T22:16:32.8965854-07:00
+CMD       : dotnet build '.\SiteWindows.sln' -c Debug --artifacts-path '.\work\CR034\artifacts-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.App\debug_win-x64\SiteWindows.App.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.85
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:16:34.9428148-07:00
+DURATION  : 2.046 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:17:00.2844682-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-portability-red.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+F0_SOURCE=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db
+F0_HOLD=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db.f0-hold
+F0_HASH_BEFORE=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+  失败 TwoCopyProbe_RealRestoredDbConcurrentGenerations_ForwardAndReverseArrivalConvergeIdentically [9 ms]
+  错误消息:
+   Test method SiteWindows.Core.Tests.ReplicationV2GenerationTests.TwoCopyProbe_RealRestoredDbConcurrentGenerations_ForwardAndReverseArrivalConvergeIdentically threw exception:
+System.IO.FileNotFoundException: 缺少 Stage E 探针数据源 work\CR034\restored-e-copy.db（必须由实施会话从 CR-025 源 scratch 复制生成）。
+  堆栈跟踪:
+      at SiteWindows.Core.Tests.ReplicationV2GenerationTests.ProbeSourcePath() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3256
+   at SiteWindows.Core.Tests.ReplicationV2GenerationTests.ProbeWorkDirectory() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3266
+   at SiteWindows.Core.Tests.ReplicationV2GenerationTests.TwoCopyProbe_RealRestoredDbConcurrentGenerations_ForwardAndReverseArrivalConvergeIdentically() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3509
+
+  失败 TwoCopyProbe_LoserOfflineOldGenerationEdits_DoNotResurrect_WinnerEditViaThirdPartyRelayPreservesIdentity [3 ms]
+  错误消息:
+   Test method SiteWindows.Core.Tests.ReplicationV2GenerationTests.TwoCopyProbe_LoserOfflineOldGenerationEdits_DoNotResurrect_WinnerEditViaThirdPartyRelayPreservesIdentity threw exception:
+System.IO.FileNotFoundException: 缺少 Stage E 探针数据源 work\CR034\restored-e-copy.db（必须由实施会话从 CR-025 源 scratch 复制生成）。
+  堆栈跟踪:
+      at SiteWindows.Core.Tests.ReplicationV2GenerationTests.ProbeSourcePath() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3256
+   at SiteWindows.Core.Tests.ReplicationV2GenerationTests.ProbeWorkDirectory() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3266
+   at SiteWindows.Core.Tests.ReplicationV2GenerationTests.TwoCopyProbe_LoserOfflineOldGenerationEdits_DoNotResurrect_WinnerEditViaThirdPartyRelayPreservesIdentity() in D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.Core.Tests\ReplicationV2GenerationTests.cs:line 3604
+
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-red.trx
+
+失败!  - 失败:     2，通过:     1，已跳过:     0，总计:     3，持续时间: 384 ms - SiteWindows.Core.Tests.dll (net10.0)
+F0_TEST_EXIT=1
+F0_HASH_AFTER=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+F0_HOLD_EXISTS_AFTER=False
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 1
+CMD END   : 2026-08-11T22:17:03.3450872-07:00
+DURATION  : 3.061 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:20:31.4054485-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-restore --filter 'FullyQualifiedName~TwoCopyProbe' --logger 'trx;LogFileName=f-portability-self-contained-green.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-self-contained-green.trx
+
+已通过! - 失败:     0，通过:     3，已跳过:     0，总计:     3，持续时间: 955 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:20:35.4777671-07:00
+DURATION  : 4.072 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:20:53.7735742-07:00
+CMD       : $env:CR034_REAL_PROBE_SOURCE = '.\work\CR034\restored-e-copy.db'
+dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~TwoCopyProbe' --logger 'trx;LogFileName=f-portability-real-green.trx' --results-directory '.\work\CR034\results-f'
+exit $LASTEXITCODE
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-real-green.trx
+
+已通过! - 失败:     0，通过:     3，已跳过:     0，总计:     3，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:20:57.8417566-07:00
+DURATION  : 4.068 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:21:09.5689924-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-portability-red.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+F0_SOURCE=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db
+F0_HOLD=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db.f0-hold
+F0_HASH_BEFORE=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+警告: 正在覆盖结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-red.trx
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-red.trx
+
+已通过! - 失败:     0，通过:     3，已跳过:     0，总计:     3，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+F0_TEST_EXIT=0
+F0_HASH_AFTER=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+F0_HOLD_EXISTS_AFTER=False
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:21:12.6179907-07:00
+DURATION  : 3.049 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:22:40.7329122-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-annual-generation-last-write-characterization.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-annual-generation-last-write-characterization.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 172 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:22:43.7798568-07:00
+DURATION  : 3.047 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:23:38.5043296-07:00
+CMD       : $env:CR034_REAL_PROBE_SOURCE = '.\work\CR034\restored-e-copy.db'
+dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-restore --filter 'FullyQualifiedName~TwoCopyProbe' --logger 'trx;LogFileName=f-portability-real-hardened-green.trx' --results-directory '.\work\CR034\results-f'
+exit $LASTEXITCODE
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-portability-real-hardened-green.trx
+
+已通过! - 失败:     0，通过:     3，已跳过:     0，总计:     3，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:23:42.5690026-07:00
+DURATION  : 4.065 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:23:54.3623104-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-01.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-01.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 721 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:23:57.4203685-07:00
+DURATION  : 3.058 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:23:57.6617529-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-02.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-02.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 683 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:00.7115866-07:00
+DURATION  : 3.05 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:00.9135704-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-03.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-03.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 620 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:03.9708134-07:00
+DURATION  : 3.057 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:04.1735910-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-04.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-04.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 624 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:07.2304330-07:00
+DURATION  : 3.057 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:07.4335980-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-05.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-05.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 618 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:10.4785140-07:00
+DURATION  : 3.045 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:10.6837502-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-06.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-06.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 626 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:13.7369861-07:00
+DURATION  : 3.053 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:13.9402884-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-07.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-07.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 627 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:16.9962877-07:00
+DURATION  : 3.056 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:17.2022770-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-08.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-08.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 638 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:20.2544830-07:00
+DURATION  : 3.052 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:20.4576476-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-09.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-09.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 640 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:23.5103619-07:00
+DURATION  : 3.053 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:23.7087950-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_FinalCursorWrite_RollsBackAndRunsTenTimes' --logger 'trx;LogFileName=f-loop-cr032-cursor-10.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr032-cursor-10.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 638 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:26.7592497-07:00
+DURATION  : 3.05 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:41.8442089-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-01.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-01.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 240 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:43.8857420-07:00
+DURATION  : 2.042 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:44.1235795-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-02.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-02.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 241 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:46.1734099-07:00
+DURATION  : 2.05 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:46.3810882-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-03.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-03.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 242 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:48.4261263-07:00
+DURATION  : 2.045 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:48.6371422-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-04.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-04.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 248 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:50.6790316-07:00
+DURATION  : 2.042 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:50.8870554-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-05.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-05.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 235 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:52.9242038-07:00
+DURATION  : 2.037 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:53.1396086-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-06.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-06.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 243 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:55.1716271-07:00
+DURATION  : 2.032 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:55.3776390-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-07.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-07.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 252 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:57.4212332-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:57.6254388-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-08.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-08.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 341 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:24:59.6695530-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:24:59.8756322-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-09.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-09.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 236 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:01.9198393-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:02.1232049-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~Resolve_ReapplyWhenConflictStatusWriteFails_RollsBackEverySurface' --logger 'trx;LogFileName=f-loop-cr033-resolution-10.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr033-resolution-10.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 235 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:04.1728588-07:00
+DURATION  : 2.05 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:13.3045299-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-01.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-01.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 893 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:16.3436113-07:00
+DURATION  : 3.039 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:16.5961946-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-02.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-02.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 903 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:19.6515400-07:00
+DURATION  : 3.055 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:19.8550162-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-03.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-03.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 863 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:22.9094027-07:00
+DURATION  : 3.054 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:23.1145104-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-04.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-04.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:26.1683107-07:00
+DURATION  : 3.054 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:26.4277369-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-05.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-05.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 984 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:29.5497730-07:00
+DURATION  : 3.122 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:29.7576076-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-06.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-06.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:32.8181752-07:00
+DURATION  : 3.061 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:33.0246807-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-07.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-07.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:36.0679719-07:00
+DURATION  : 3.043 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:36.2723209-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-08.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-08.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:39.3215815-07:00
+DURATION  : 3.049 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:39.5262484-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-09.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-09.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 909 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:42.5859037-07:00
+DURATION  : 3.06 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:42.7895945-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~FaultInjection_GenerationCursorLastWrite_OuterIteration_I_FullRollbackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-generation-cursor-10.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-generation-cursor-10.trx
+
+已通过! - 失败:     0，通过:    10，已跳过:     0，总计:    10，持续时间: 878 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:45.8428299-07:00
+DURATION  : 3.053 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:55.6667832-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-01.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-01.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 181 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:25:57.7083915-07:00
+DURATION  : 2.042 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:25:57.9576356-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-02.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-02.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 179 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:00.0019707-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:00.2107815-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-03.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-03.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 176 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:02.2607573-07:00
+DURATION  : 2.05 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:02.4645707-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-04.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-04.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 175 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:04.5101321-07:00
+DURATION  : 2.046 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:04.7170961-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-05.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-05.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 186 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:06.7602002-07:00
+DURATION  : 2.043 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:06.9649443-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-06.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-06.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 177 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:09.0081421-07:00
+DURATION  : 2.043 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:09.2368256-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-07.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-07.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 278 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:11.2766499-07:00
+DURATION  : 2.04 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:11.4860371-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-08.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-08.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 208 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:13.5299816-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:13.7350340-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-09.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-09.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 179 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:15.7792263-07:00
+DURATION  : 2.044 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:15.9811184-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ImportYearlyPlanAsync_WhenGenerationFieldVersionLastWriteFails_RollsBackThenRetrySucceeds' --logger 'trx;LogFileName=f-loop-cr034-annual-generation-fv-10.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-loop-cr034-annual-generation-fv-10.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 238 ms - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:18.0339088-07:00
+DURATION  : 2.053 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:28.0483955-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ApplySegment_ConcurrentConvergence_PropertySeed20260811_TenRoundsAllMatchFrozenTupleOracle' --logger 'trx;LogFileName=f-property-seed-20260811.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-property-seed-20260811.trx
+
+已通过! - 失败:     0，通过:     1，已跳过:     0，总计:     1，持续时间: 1 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:32.1051806-07:00
+DURATION  : 4.057 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:42.1898179-07:00
+CMD       : dotnet build '.\SiteWindows.sln' -c Debug --artifacts-path '.\work\CR034\artifacts-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.App\debug_win-x64\SiteWindows.App.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.81
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:26:44.2310792-07:00
+DURATION  : 2.041 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:26:52.2786977-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --filter 'FullyQualifiedName~ReplicationV2Generation|FullyQualifiedName~ProgressImport|FullyQualifiedName~SchemaMigration' --logger 'trx;LogFileName=f-final-focused-generation-import-migration.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-final-focused-generation-import-migration.trx
+
+已通过! - 失败:     0，通过:   176，已跳过:     0，总计:   176，持续时间: 16 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:27:11.4988697-07:00
+DURATION  : 19.22 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:27:19.3703958-07:00
+CMD       : dotnet test '.\tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --logger 'trx;LogFileName=f-final-core-all.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-final-core-all.trx
+
+已通过! - 失败:     0，通过:   489，已跳过:     0，总计:   489，持续时间: 39 s - SiteWindows.Core.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:28:00.7819172-07:00
+DURATION  : 41.412 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:28:09.6422932-07:00
+CMD       : dotnet test '.\tests\SiteWindows.App.Tests\SiteWindows.App.Tests.csproj' -c Debug --artifacts-path '.\work\CR034\artifacts-f' --no-build --no-restore --logger 'trx;LogFileName=f-final-app-all.trx' --results-directory '.\work\CR034\results-f'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+结果文件: D:\CCSwitch\claude\site-windows-r2\work\CR034\results-f\f-final-app-all.trx
+
+已通过! - 失败:     0，通过:    58，已跳过:     0，总计:    58，持续时间: 4 s - SiteWindows.App.Tests.dll (net10.0)
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:28:16.7361343-07:00
+DURATION  : 7.094 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:28:23.5862052-07:00
+CMD       : dotnet build '.\src\SiteWindows.App\SiteWindows.App.csproj' -c Release --artifacts-path '.\work\CR034\artifacts-f-release'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+  正在确定要还原的项目…
+  已还原 D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\SiteWindows.Core.csproj (用时 168 毫秒)。
+  已还原 D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\SiteWindows.App.csproj (用时 168 毫秒)。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f-release\bin\SiteWindows.Core\release\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\CR034\artifacts-f-release\bin\SiteWindows.App\release_win-x64\SiteWindows.App.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:02.66
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:28:27.6436599-07:00
+DURATION  : 4.057 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:28:36.1068046-07:00
+CMD       : git diff --check
+$diffExit=$LASTEXITCODE
+git status --short
+$statusExit=$LASTEXITCODE
+Write-Output GIT_DIFF_CHECK_EXIT=$diffExit
+Write-Output GIT_STATUS_SHORT_EXIT=$statusExit
+if($diffExit -ne 0){exit $diffExit}
+exit $statusExit
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+ M src/SiteWindows.Core/Internal/ReplicationV2SegmentCodec.cs
+ M src/SiteWindows.Core/Internal/SqlitePeerMergeService.cs
+ M src/SiteWindows.Core/Internal/SqliteProgressImportService.cs
+ M src/SiteWindows.Core/Internal/SqliteProgressNodeWriter.cs
+ M src/SiteWindows.Core/Internal/SqliteQueryService.cs
+ M src/SiteWindows.Core/Internal/SqliteReplicationJournal.cs
+ M src/SiteWindows.Core/Internal/SqliteReplicationV2DomainWriter.cs
+ M src/SiteWindows.Core/Internal/SqliteReplicationV2MergeService.cs
+ M src/SiteWindows.Core/Internal/SqliteSchemaMigrator.cs
+ M src/SiteWindows.Core/Internal/SqliteSyncConflictService.cs
+ M src/SiteWindows.Core/Models/Records.cs
+ M tests/SiteWindows.Core.Tests/DataContractTests.cs
+ M tests/SiteWindows.Core.Tests/PeerReplicationServiceTests.cs
+ M tests/SiteWindows.Core.Tests/ProgressImportServiceTests.cs
+ M tests/SiteWindows.Core.Tests/ProgressNodeWriterTests.cs
+ M tests/SiteWindows.Core.Tests/ReplicationShadowWriterTests.cs
+ M tests/SiteWindows.Core.Tests/ReplicationV2MergeTests.cs
+ M tests/SiteWindows.Core.Tests/ReplicationV2SegmentValidationTests.cs
+ M tests/SiteWindows.Core.Tests/SchemaMigrationTests.cs
+ M tests/SiteWindows.Core.Tests/Support/ReplicationV2SegmentBuilder.cs
+ M tests/SiteWindows.Core.Tests/SyncConflictServiceTests.cs
+?? tests/SiteWindows.Core.Tests/ReplicationV2GenerationTests.cs
+GIT_DIFF_CHECK_EXIT=0
+GIT_STATUS_SHORT_EXIT=0
+
+------------------------------------------------- STDERR ----------------------
+warning: in the working copy of 'src/SiteWindows.Core/Internal/ReplicationV2SegmentCodec.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/SiteWindows.Core/Internal/SqlitePeerMergeService.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/SiteWindows.Core/Internal/SqliteProgressImportService.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/SiteWindows.Core/Internal/SqliteReplicationJournal.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/SiteWindows.Core/Internal/SqliteSyncConflictService.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/SiteWindows.Core.Tests/ProgressImportServiceTests.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/SiteWindows.Core.Tests/SchemaMigrationTests.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/SiteWindows.Core.Tests/Support/ReplicationV2SegmentBuilder.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/SiteWindows.Core.Tests/SyncConflictServiceTests.cs', LF will be replaced by CRLF the next time Git touches it
+#< CLIXML
+<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><TN RefId="0"><T>System.Management.Automation.PSCustomObject</T><T>System.Object</T></TN><MS><I64 N="SourceId">1</I64><PR N="Record"><AV>正在准备首次使用模块。</AV><AI>0</AI><Nil /><PI>-1</PI><PC>-1</PC><T>Completed</T><SR>-1</SR><SD> </SD></PR></MS></Obj></Objs>
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:28:37.1478128-07:00
+DURATION  : 1.041 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:32:23.7772942-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-safety-audit.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+SAFETY path=D:\CCSwitch\claude\site-console\data\console.db exists=True length=532480 mtimeUtc=2026-08-10T23:18:28.9977698Z sha256=5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+SAFETY path=D:\CCSwitch\claude\site-console\data\M5寮€璺戝墠搴曟。-2026-08-10.db exists=False
+SAFETY path=D:\CCSwitch\claude\restore-drill\2026-08-11\rerun-1871098\restored.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+SAFETY path=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+HEAD=4cbf0296a07673e00f1e7619670ac6f3d23b9a0a
+STAGED_COUNT=0
+ROOT_CORE_TESTRESULTS=False
+ROOT_APP_TESTRESULTS=False
+EPROBE_COUNT=0
+F0_HOLD_EXISTS=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner2.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner3.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner4.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\cr034-diff.txt exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\codec.diff exists=False
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:32:24.8106275-07:00
+DURATION  : 1.033 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:32:51.8633918-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-safety-audit.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+
+------------------------------------------------- STDERR ----------------------
+Expected one sealed baseline matching M5*2026-08-10.db, found 2.
+At D:\CCSwitch\claude\site-windows-r2\work\CR034\f-safety-audit.ps1:4 char:5
++     throw "Expected one sealed baseline matching M5*2026-08-10.db, fo ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Expected one se...10.db, found 2.:String) [], RuntimeException
+    + FullyQualifiedErrorId : Expected one sealed baseline matching M5*2026-08-10.db, found 2.
+
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 1
+CMD END   : 2026-08-11T22:32:52.9021405-07:00
+DURATION  : 1.039 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:33:31.6803504-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-safety-audit.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+SAFETY path=D:\CCSwitch\claude\site-console\data\console.db exists=True length=532480 mtimeUtc=2026-08-10T23:18:28.9977698Z sha256=5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+SAFETY path=D:\CCSwitch\claude\site-console\data\M5开跑前底档-2026-08-10.db exists=True length=446464 mtimeUtc=2026-08-10T00:47:30.5426820Z sha256=0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+SAFETY path=D:\CCSwitch\claude\restore-drill\2026-08-11\rerun-1871098\restored.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+SAFETY path=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+HEAD=4cbf0296a07673e00f1e7619670ac6f3d23b9a0a
+STAGED_COUNT=0
+ROOT_CORE_TESTRESULTS=False
+ROOT_APP_TESTRESULTS=False
+EPROBE_COUNT=0
+F0_HOLD_EXISTS=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner2.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner3.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner4.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\cr034-diff.txt exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\codec.diff exists=False
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:33:32.7205355-07:00
+DURATION  : 1.04 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:33:53.4038102-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-safety-audit.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+
+------------------------------------------------- STDERR ----------------------
+Get-Item : Cannot find path 'D:\CCSwitch\claude\site-console\data\M5开 跑 前 底 档-2026-08-10.db' because it does not exist.
+At D:\CCSwitch\claude\site-windows-r2\work\CR034\f-safety-audit.ps1:6 char:15
++ $sealedItem = Get-Item -LiteralPath $sealedPath
++               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (D:\CCSwitch\cla...档-2026-08-10.db:String) [Get-Item], ItemNotFoundExcep
+   tion
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand
+
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 1
+CMD END   : 2026-08-11T22:33:54.4454792-07:00
+DURATION  : 1.042 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:34:13.3213034-07:00
+CMD       : powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\work\CR034\f-safety-audit.ps1'
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+SAFETY path=D:\CCSwitch\claude\site-console\data\console.db exists=True length=532480 mtimeUtc=2026-08-10T23:18:28.9977698Z sha256=5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+SAFETY path=D:\CCSwitch\claude\site-console\data\M5开跑前底档-2026-08-10.db exists=True length=446464 mtimeUtc=2026-08-10T00:47:30.5426820Z sha256=0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+SAFETY path=D:\CCSwitch\claude\restore-drill\2026-08-11\rerun-1871098\restored.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+SAFETY path=D:\CCSwitch\claude\site-windows-r2\work\CR034\restored-e-copy.db exists=True length=540672 mtimeUtc=2026-08-11T09:02:49.5836636Z sha256=F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+HEAD=4cbf0296a07673e00f1e7619670ac6f3d23b9a0a
+STAGED_COUNT=0
+ROOT_CORE_TESTRESULTS=False
+ROOT_APP_TESTRESULTS=False
+EPROBE_COUNT=0
+F0_HOLD_EXISTS=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner2.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner3.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\test-runner4.ps1 exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\cr034-diff.txt exists=False
+TEMP_HELPER path=C:\Users\程环宇\AppData\Local\Temp\opencode\codec.diff exists=False
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:34:14.3577724-07:00
+DURATION  : 1.036 s
+===============================================================================
+
+===============================================================================
+RUNNER SELF-TEST (verbatim copy from work\CR034\f-runner-selftest-transcript.txt)
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:12:34.4679353-07:00
+CMD       : cmd /c exit 7
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 7
+CMD END   : 2026-08-11T22:12:35.4988976-07:00
+DURATION  : 1.031 s
+===============================================================================
+
+===============================================================================
+CMD START : 2026-08-11T22:12:35.7096201-07:00
+CMD       : cmd /c exit 0
+CMD WORKDIR: D:\CCSwitch\claude\site-windows-r2
+------------------------------------------------- STDOUT ----------------------
+
+------------------------------------------------- STDERR ----------------------
+
+------------------------------------------------- RESULT ----------------------
+EXIT CODE : 0
+CMD END   : 2026-08-11T22:12:36.7400603-07:00
+DURATION  : 1.03 s
+===============================================================================

@@ -81,6 +81,8 @@ public sealed record ProgressNode
     [JsonPropertyName("locked")] public int Locked { get; init; }
     [JsonPropertyName("locked_at")] public string LockedAt { get; init; } = "";
     [JsonPropertyName("locked_by")] public string LockedBy { get; init; } = "";
+    /// <summary>CR-034：计划代际 ID（内部读写，不进入 v1 JSON）。</summary>
+    [JsonIgnore] public string PlanGenerationId { get; init; } = "";
 }
 
 public sealed record Recurrence
@@ -333,7 +335,8 @@ public sealed record MigrationResult(
     bool ReplicationFieldVersionsTableCreated,
     bool ReplicationPeerCursorsTableCreated,
     bool TimelineEventIdAdded,
-    bool SyncConflictsTableCreated);
+    bool SyncConflictsTableCreated,
+    bool ProgressNodesPlanGenerationAdded);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

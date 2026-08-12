@@ -52,7 +52,7 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
         var columns = await database.GetColumnsAsync("items");
 
-        Assert.AreEqual(13, first.AppliedChangeCount);
+        Assert.AreEqual(14, first.AppliedChangeCount);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.AreEqual(1, columns.Count(column => column == "sj_last_status"));
     }
@@ -104,7 +104,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -113,7 +113,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
-        Assert.AreEqual(13, result.AppliedChangeCount);
+        Assert.AreEqual(14, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -130,7 +130,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -138,7 +138,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(10, result.AppliedChangeCount);
+        Assert.AreEqual(11, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -157,12 +157,12 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.7", first.SchemaVersion);
+        Assert.AreEqual("1.8", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
-        Assert.AreEqual(9, first.AppliedChangeCount);
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(10, first.AppliedChangeCount);
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
         Assert.IsFalse(second.TombstonesTableCreated);
@@ -179,8 +179,8 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(13, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(14, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
@@ -298,7 +298,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
-        Assert.AreEqual(13, result.AppliedChangeCount);
+        Assert.AreEqual(14, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -398,16 +398,16 @@ public sealed class SchemaMigrationTests
 
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
         Assert.IsTrue(second.SchemaVersionUpdated);
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
     }
 
-    // ─────────────────────── 阶段 A 红灯：schema 1.6 -> 1.7 sync_conflicts ───────────────────────
+    // ─────────────────────── 阶段 A 红灯：schema 1.6 -> 1.8 sync_conflicts ───────────────────────
 
-    /// <summary>构造精确 1.6 状态：先完整迁移到目标版本，再摘除 sync_conflicts 并回写版本号。</summary>
+    /// <summary>构造精确 1.6 状态：先完整迁移到目标版本，再摘除 1.7/1.8 产物并回写版本号。</summary>
     private static async Task<TemporaryV11Database> CreateV16BaselineAsync()
     {
         var database = await TemporaryV11Database.CreateAsync();
@@ -416,6 +416,12 @@ public sealed class SchemaMigrationTests
         await database.ExecuteAsync("DROP TABLE IF EXISTS sync_conflicts");
         await database.ExecuteAsync("DROP INDEX IF EXISTS idx_sync_conflicts_status_time");
         await database.ExecuteAsync("DROP INDEX IF EXISTS idx_sync_conflicts_entity");
+        await database.ExecuteAsync("DROP INDEX IF EXISTS idx_progress_nodes_generation");
+        if ((await database.GetColumnsAsync("progress_nodes")).Contains("plan_generation_id", StringComparer.Ordinal))
+        {
+            await database.ExecuteAsync("ALTER TABLE progress_nodes DROP COLUMN plan_generation_id");
+        }
+
         await database.ExecuteAsync("UPDATE meta SET v='1.6' WHERE k='schema_version'");
         return database;
     }
@@ -428,10 +434,10 @@ public sealed class SchemaMigrationTests
 
         var result = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.7", result.SchemaVersion);
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
-        Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.7 必须创建 sync_conflicts。");
-        Assert.AreEqual(1, result.AppliedChangeCount, "真实 1.6 副本迁移只新增 sync_conflicts 一步。");
+        Assert.AreEqual("1.8", result.SchemaVersion);
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.8 必须创建 sync_conflicts。");
+        Assert.AreEqual(2, result.AppliedChangeCount, "真实 1.6 副本迁移新增 sync_conflicts 与 plan_generation_id 两步。");
 
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
@@ -564,7 +570,7 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.SyncConflictsTableCreated);
         Assert.IsFalse(second.SchemaVersionUpdated);
@@ -580,7 +586,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_inject_v17_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='1.7'
+            WHEN NEW.k='schema_version' AND NEW.v='1.8'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -598,6 +604,389 @@ public sealed class SchemaMigrationTests
             WHERE name IN ('sync_conflicts', 'idx_sync_conflicts_status_time', 'idx_sync_conflicts_entity')
             """;
         Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "表与索引必须回滚到迁移前。");
+    }
+
+    // ─────────────────────── 阶段 A 红灯：schema 1.7 -> 1.8 plan_generation_id ───────────────────────
+
+    /// <summary>构造精确 1.7 状态：先完整迁移到目标版本，再摘除代际列与索引并回写版本号。</summary>
+    private static async Task<TemporaryV11Database> CreateV17BaselineAsync()
+    {
+        var database = await TemporaryV11Database.CreateAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+        await migrator.MigrateAsync();
+        await database.ExecuteAsync("DROP INDEX IF EXISTS idx_progress_nodes_generation");
+        if ((await database.GetColumnsAsync("progress_nodes")).Contains("plan_generation_id", StringComparer.Ordinal))
+        {
+            await database.ExecuteAsync("ALTER TABLE progress_nodes DROP COLUMN plan_generation_id");
+        }
+
+        await database.ExecuteAsync("UPDATE meta SET v='1.7' WHERE k='schema_version'");
+        return database;
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_AddsPlanGenerationColumnAndIndexWithExactDdl()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var result = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.8", result.SchemaVersion);
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(result.ProgressNodesPlanGenerationAdded, "1.7 -> 1.8 必须新增代际列。");
+        Assert.AreEqual(1, result.AppliedChangeCount, "真实 1.7 副本迁移只新增 plan_generation_id 与索引一步。");
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('progress_nodes') WHERE name='plan_generation_id'";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.IsTrue(await reader.ReadAsync(), "迁移后 progress_nodes 必须包含 plan_generation_id。");
+            Assert.AreEqual("plan_generation_id", reader.GetString(0));
+            Assert.AreEqual("TEXT", reader.GetString(1));
+            Assert.AreEqual(1L, reader.GetInt64(2));
+            Assert.AreEqual("''", reader.GetString(3));
+            Assert.IsFalse(await reader.ReadAsync(), "plan_generation_id 只能有一列。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA index_info(idx_progress_nodes_generation)";
+            await using var reader = await command.ExecuteReaderAsync();
+            var columns = new List<string>();
+            while (await reader.ReadAsync())
+            {
+                columns.Add(reader.GetString(2));
+            }
+
+            CollectionAssert.AreEqual(new[] { "plan_generation_id", "id" }, columns.ToArray(), "索引列序必须为 (plan_generation_id, id)。");
+        }
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17Baseline_RerunIsIdempotent_AppliedChangeCountZero()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.IsTrue(first.ProgressNodesPlanGenerationAdded);
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.IsFalse(second.ProgressNodesPlanGenerationAdded);
+        Assert.IsFalse(second.SchemaVersionUpdated);
+        Assert.AreEqual(1L, await database.GetCountAsync("items"), "重跑不得改动业务行。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_KeepsExistingRowsEmptyAndProducesNoOperations()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO progress_nodes(id, sequence, title, updated_at, locked, locked_at, locked_by)
+            VALUES
+              ('n1', '1', '节点一', '2026-08-11T08:00:00+08:00', 0, '', ''),
+              ('n2', '2', '节点二', '2026-08-11T09:00:00+08:00', 1, '2026-08-11T09:00:00+08:00', 'pc')
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var result = await migrator.MigrateAsync();
+
+        Assert.IsTrue(result.ProgressNodesPlanGenerationAdded);
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM progress_nodes WHERE plan_generation_id=''";
+            Assert.AreEqual(2L, Convert.ToInt64(await command.ExecuteScalarAsync()), "既有行必须保留空代际。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM replication_ops";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "迁移不得产生复制 operation。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM replication_field_versions";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "迁移不得产生 field version。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM edit_log";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "迁移不得产生审计。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM tombstones";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "迁移不得产生墓碑。");
+        }
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_WhenFinalSchemaVersionWriteFails_RollsBackPlanGenerationColumnAndIndex()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER trg_inject_v18_fail
+            BEFORE UPDATE OF v ON meta
+            WHEN NEW.k='schema_version' AND NEW.v='1.8'
+            BEGIN
+              SELECT RAISE(ABORT, 'injected');
+            END
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "版本写失败必须整体回滚。");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name='idx_progress_nodes_generation'";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "索引必须回滚到迁移前。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('progress_nodes') WHERE name='plan_generation_id'";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "列必须回滚到迁移前。");
+        }
+    }
+
+    // ─────────────────── 阶段 A P1 纠正红灯：同名畸形结构必须显式失败，禁止静默写成 1.8 ───────────────────
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenPlanGenerationColumnMalformed_ThrowsAndKeepsV17()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT 'x'");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "畸形同名列必须中止迁移并保持 1.7。");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT dflt_value FROM pragma_table_info('progress_nodes') WHERE name='plan_generation_id'";
+        Assert.AreEqual("'x'", Convert.ToString(await command.ExecuteScalarAsync()), "迁移不得猜测/重建已有列。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenGenerationIndexColumnOrderWrong_ThrowsAndKeepsV17()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync(
+            "CREATE INDEX idx_progress_nodes_generation ON progress_nodes(id)");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "列序错误的同名索引必须中止迁移并保持 1.7。");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM pragma_index_info('idx_progress_nodes_generation')";
+        var indexColumns = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                indexColumns.Add(reader.GetString(0));
+            }
+        }
+
+        CollectionAssert.AreEqual(new[] { "id" }, indexColumns.ToArray(), "迁移不得猜测/重建已有索引。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenOnlyIndexMissing_AddsIndexCountsOne_ThenRerunZero()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(first.ProgressNodesPlanGenerationAdded, "只缺索引时补齐索引也必须计入代际 feature。");
+        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.IsFalse(second.ProgressNodesPlanGenerationAdded);
+        Assert.AreEqual(0, second.AppliedChangeCount);
+
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM pragma_index_info('idx_progress_nodes_generation')";
+        var indexColumns = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                indexColumns.Add(reader.GetString(0));
+            }
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { "plan_generation_id", "id" },
+            indexColumns.ToArray(),
+            "补齐的索引列序必须为 (plan_generation_id, id)。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenColumnNocaseCollationAndIndexMissing_ThrowsRollsBackAndKeepsV17()
+    {
+        // 列声明 COLLATE NOCASE 时，本轮新建索引会继承非 BINARY collation。
+        // 写 schema 1.8 前必须二次 exact 自省：失败则整体回滚本轮新建索引，schema 保持 1.7。
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT COLLATE NOCASE NOT NULL DEFAULT ''");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "NOCASE 列新建索引必须回滚并保持 1.7。");
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name='idx_progress_nodes_generation'";
+            Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "本轮新建索引必须随事务回滚。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('progress_nodes') WHERE name='plan_generation_id'";
+            Assert.AreEqual(1L, Convert.ToInt64(await command.ExecuteScalarAsync()), "既有列必须保留，不得猜测/重建。");
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='progress_nodes'";
+            var sql = Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+            Assert.IsTrue(sql.Contains("COLLATE NOCASE", StringComparison.OrdinalIgnoreCase), "既有列 collation 必须原样保留。");
+        }
+
+        Assert.AreEqual(1L, await database.GetCountAsync("items"), "其他快照不变。");
+        Assert.AreEqual(0L, await database.GetCountAsync("replication_ops"), "迁移失败不得产生复制操作。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenGenerationIndexUsesNocaseCollation_ThrowsAndKeepsV17()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync(
+            "CREATE INDEX idx_progress_nodes_generation ON progress_nodes(plan_generation_id COLLATE NOCASE, id)");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "COLLATE NOCASE 索引必须中止迁移并保持 1.7。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenGenerationIndexUsesDesc_ThrowsAndKeepsV17()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync(
+            "CREATE INDEX idx_progress_nodes_generation ON progress_nodes(plan_generation_id DESC, id)");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "DESC 索引必须中止迁移并保持 1.7。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenGenerationIndexHasExtraKeyColumn_ThrowsAndKeepsV17()
+    {
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''");
+        await database.ExecuteAsync(
+            "CREATE INDEX idx_progress_nodes_generation ON progress_nodes(plan_generation_id, id, sequence)");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "第三个 key 列必须中止迁移并保持 1.7。");
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV17_WhenPlanGenerationColumnIsPrimaryKey_ThrowsAndKeepsV17()
+    {
+        // SQLite 不允许 ALTER TABLE ADD COLUMN 增加 PRIMARY KEY 列：要构造 pk=1 的同名列必须先整表重建。
+        // 即便现实路径极难出现，产品检查仍必须拒绝 pk≠0，禁止任何“同名即可”的猜测。
+        await using var database = await CreateV17BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            ALTER TABLE progress_nodes RENAME TO progress_nodes_cr034;
+            CREATE TABLE progress_nodes (
+              id TEXT NOT NULL,
+              sequence TEXT NOT NULL DEFAULT '',
+              title TEXT NOT NULL DEFAULT '',
+              level1 TEXT NOT NULL DEFAULT '',
+              unit TEXT NOT NULL DEFAULT '',
+              workface TEXT NOT NULL DEFAULT '',
+              hierarchy TEXT NOT NULL DEFAULT '',
+              is_summary INTEGER NOT NULL DEFAULT 0,
+              is_leaf INTEGER NOT NULL DEFAULT 0,
+              status TEXT NOT NULL DEFAULT '',
+              planned_start TEXT NOT NULL DEFAULT '',
+              target_finish TEXT NOT NULL DEFAULT '',
+              latest_progress TEXT NOT NULL DEFAULT '',
+              actual_finish_date TEXT NOT NULL DEFAULT '',
+              updated_at TEXT NOT NULL DEFAULT '',
+              delay_reason TEXT NOT NULL DEFAULT '',
+              impact_assessment TEXT NOT NULL DEFAULT '',
+              recovery_action TEXT NOT NULL DEFAULT '',
+              delay_note TEXT NOT NULL DEFAULT '',
+              needs_report INTEGER NOT NULL DEFAULT 0,
+              gantt TEXT NOT NULL DEFAULT '{}',
+              source TEXT NOT NULL DEFAULT '{}',
+              locked INTEGER NOT NULL DEFAULT 0,
+              locked_at TEXT NOT NULL DEFAULT '',
+              locked_by TEXT NOT NULL DEFAULT '',
+              plan_generation_id TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY (id, plan_generation_id)
+            );
+            INSERT INTO progress_nodes(
+              id, sequence, title, level1, unit, workface, hierarchy, is_summary, is_leaf, status,
+              planned_start, target_finish, latest_progress, actual_finish_date, updated_at,
+              delay_reason, impact_assessment, recovery_action, delay_note, needs_report,
+              gantt, source, locked, locked_at, locked_by, plan_generation_id)
+            SELECT id, sequence, title, level1, unit, workface, hierarchy, is_summary, is_leaf, status,
+              planned_start, target_finish, latest_progress, actual_finish_date, updated_at,
+              delay_reason, impact_assessment, recovery_action, delay_note, needs_report,
+              gantt, source, locked, locked_at, locked_by, ''
+            FROM progress_nodes_cr034;
+            DROP TABLE progress_nodes_cr034;
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "pk≠0 的列必须中止迁移并保持 1.7。");
     }
 
     private static async Task<List<(string Id, string Table, string DeletedAt, string ByDevice)>> ReadTombstonesAsync(string path)

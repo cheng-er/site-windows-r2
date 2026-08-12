@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
@@ -92,6 +93,27 @@ public sealed class DataContractTests
         AssertJsonFields<SyncOutboxEntry>("id", "at", "event", "item_id", "payload", "delivered");
         AssertJsonFields<DailyLog>("date", "front", "sections", "src_mtime", "imported_at");
         AssertJsonFields<MetaEntry>("k", "v");
+    }
+
+    [TestMethod]
+    public void ProgressNodePlanGenerationId_IsJsonIgnoredAndKeepsV1FieldSet()
+    {
+        // CR-034 阶段 A：Core 内部可读写 PlanGenerationId，但 v1 JSON 字段集合必须与 CR-033 完全相同。
+        var property = typeof(ProgressNode).GetProperty("PlanGenerationId");
+        Assert.IsNotNull(property, "ProgressNode 必须提供 PlanGenerationId 供 Core 内部读写。");
+        Assert.AreEqual(typeof(string), property!.PropertyType);
+        Assert.IsNotNull(
+            property.GetCustomAttribute<JsonIgnoreAttribute>(),
+            "PlanGenerationId 必须标注 [JsonIgnore]，不得进入 v1 JSON。");
+
+        var json = JsonSerializer.Serialize(new ProgressNode
+        {
+            Id = "n1",
+            PlanGenerationId = "0123456789abcdef0123456789abcdef",
+        });
+        Assert.IsFalse(
+            json.Contains("plan_generation_id", StringComparison.Ordinal),
+            $"v1 JSON 不得出现 plan_generation_id，实际：{json}");
     }
 
     private static void AssertJsonFields<T>(params string[] expected)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
@@ -8,13 +9,14 @@ namespace SiteWindows.Core.Internal;
 
 internal sealed class SqliteProgressImportService(SqliteConnectionFactory connections) : IProgressImportService
 {
+    /// <summary>CR-034 C：年度导入显式写 plan_generation_id；绝不显式读写 locked*/sj_last_status。</summary>
     private static readonly string[] ImportColumns =
     {
         "id", "sequence", "title", "level1", "unit", "workface", "hierarchy",
         "is_summary", "is_leaf", "status", "planned_start", "target_finish",
         "latest_progress", "actual_finish_date", "updated_at", "delay_reason",
         "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
+        "gantt", "source", "plan_generation_id",
     };
 
     public Task<ProgressImportResult> ImportYearlyPlanAsync(string jsonPath, CancellationToken ct = default)
@@ -62,6 +64,8 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
                 throw new InvalidDataException($"年度计划第 {index + 1} 个节点缺少有效 id，未执行清空。");
             }
 
+            ValidateNodeId(id, $"年度计划第 {index + 1} 个");
+
             if (firstIndexById.TryGetValue(id, out var firstIndex))
             {
                 throw new InvalidDataException(
@@ -74,15 +78,66 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
 
         return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
-            var oldNodes = await ReadNodeStatesAsync(connection, transaction, token);
-            var oldIds = oldNodes.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            var oldIds = await ReadNodeIdsAsync(connection, transaction, token);
+
+            // CR-034 C 验收：历史物理行可能遗留 $ 前缀/超长 ID。若它是 removed，本代代码会发出
+            // 接收 helper 必拒的 undeclared $entity/delete，形成不可 relay 的本地完整 batch。
+            // 因此在构造 marker/任何 domain write 前对全部旧 ID 做同一 wire key 校验（事务内、clear 前）。
+            foreach (var oldId in oldIds)
+            {
+                ValidateNodeId(oldId, "历史物理节点");
+            }
+
             var newIds = incomingIds.ToHashSet(StringComparer.Ordinal);
             var removedIds = oldIds.Where(id => !newIds.Contains(id)).ToArray();
-            var cleared = oldIds.Length;
+            var cleared = oldIds.Count;
 
-            // CR-031：先记语义差（移除 → $entity/delete），再执行 SQL 清空重插。
-            // SQL 的 clear/reinsert 不是业务 delete/create，不逐条记操作。
+            // CR-034：年度导入是完整 replace，不是 diff。先对每个节点一次性规范化
+            // （一次解析），领域 INSERT 与 journal value 都从同一份 NodeState 取数。
+            var states = new NodeState[incomingNodes.Length];
+            for (var index = 0; index < incomingNodes.Length; index++)
+            {
+                states[index] = ReadNodeState(incomingNodes[index]);
+            }
+
+            // 完整 generation batch 构造（clear 前完成全部输入校验与限制预检）：
+            // 1 marker + 每 incoming 节点 ($entity + 20 冻结字段 + plan_generation_id) + 每 removed 节点 $entity/delete。
+            // 全部 forcePersist=true：相同内容重复导入仍产生完整 batch；marker 由窄 API 生成。
             var at = Now();
+            var generation = Guid.NewGuid().ToString("N");
+            collector.AddPlanGenerationReplacement(generation, incomingIds, at);
+            for (var index = 0; index < incomingIds.Length; index++)
+            {
+                var id = incomingIds[index];
+                collector.AddRegister(
+                    "progress_nodes",
+                    id,
+                    "$entity",
+                    "set",
+                    JsonSerializer.SerializeToElement(new { state = "active" }),
+                    at,
+                    forcePersist: true);
+                collector.AddRegister(
+                    "progress_nodes",
+                    id,
+                    "plan_generation_id",
+                    "set",
+                    JsonSerializer.SerializeToElement(generation),
+                    at,
+                    forcePersist: true);
+                foreach (var field in ReplicatedImportFields)
+                {
+                    collector.AddRegister(
+                        "progress_nodes",
+                        id,
+                        field,
+                        "set",
+                        states[index].Values[field],
+                        at,
+                        forcePersist: true);
+                }
+            }
+
             foreach (var removedId in removedIds)
             {
                 collector.AddRegister(
@@ -91,20 +146,19 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
                     "$entity",
                     "delete",
                     JsonSerializer.SerializeToElement((object?)null),
-                    at);
+                    at,
+                    forcePersist: true);
             }
+
+            // CR-034 2.3：限制预检必须在 clear 前；超限整体回滚，不落任何 device/meta/ops/FV/audit/tombstone。
+            ReplicationV2Limits.PreflightBatch(collector.Mutations);
 
             await ClearNodesAsync(connection, transaction, token);
 
-            for (var index = 0; index < incomingNodes.Length; index++)
+            for (var index = 0; index < incomingIds.Length; index++)
             {
-                await InsertFromJsonAsync(connection, transaction, incomingNodes[index], at, token);
-                RecordNodeSemanticDiff(
-                    collector,
-                    incomingIds[index],
-                    oldNodes.GetValueOrDefault(incomingIds[index]),
-                    ReadNodeState(incomingNodes[index]),
-                    at);
+                await InsertFromStateAsync(
+                    connection, transaction, incomingIds[index], states[index], at, generation, token);
                 await DeleteProgressTombstoneAsync(connection, transaction, incomingIds[index], token);
             }
 
@@ -127,39 +181,41 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }, ct);
     }
 
-    private static async Task<IReadOnlyDictionary<string, NodeState>> ReadNodeStatesAsync(
+    /// <summary>CR-034：wire key 校验的唯一入口——incoming 与历史旧 ID 共用（非空、非 $ 前缀、UTF-8 ≤ 128）。</summary>
+    private static void ValidateNodeId(string id, string context)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new InvalidDataException($"{context} 节点 id 为空，未执行清空。");
+        }
+
+        if (id.StartsWith('$'))
+        {
+            throw new InvalidDataException($"{context} 节点 id 不得以 $ 开头，未执行清空。");
+        }
+
+        if (Encoding.UTF8.GetByteCount(id) > 128)
+        {
+            throw new InvalidDataException($"{context} 节点 id UTF-8 超过 128 字节，未执行清空。");
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> ReadNodeIdsAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT id, sequence, title, level1, unit, workface, hierarchy, is_summary, is_leaf,
-                   status, planned_start, target_finish, latest_progress, actual_finish_date,
-                   delay_reason, impact_assessment, recovery_action, delay_note, needs_report,
-                   gantt, source
-            FROM progress_nodes
-            ORDER BY id
-            """;
+        command.CommandText = "SELECT id FROM progress_nodes ORDER BY id";
         await using var reader = await command.ExecuteReaderAsync(ct);
-        var rows = new Dictionary<string, NodeState>(StringComparer.Ordinal);
+        var ids = new List<string>();
         while (await reader.ReadAsync(ct))
         {
-            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            for (var index = 0; index < ReplicatedImportFields.Length; index++)
-            {
-                var field = ReplicatedImportFields[index];
-                object value = IntegerImportFields.Contains(field)
-                    ? reader.GetInt32(index + 1)
-                    : reader.GetString(index + 1);
-                values[field] = ReplicationSurface.ValueElement("progress_nodes", field, value);
-            }
-
-            rows.Add(reader.GetString(0), new NodeState(values));
+            ids.Add(reader.GetString(0));
         }
 
-        return rows;
+        return ids;
     }
 
     private static async Task ClearNodesAsync(
@@ -212,38 +268,26 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
     }
 
-    private static async Task InsertFromJsonAsync(
+    /// <summary>CR-034 C：领域 INSERT 与 journal value 同源（同一份 NodeState），一次规范化。</summary>
+    private static async Task InsertFromStateAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        JsonElement element,
+        string id,
+        NodeState state,
         string at,
+        string generation,
         CancellationToken ct)
     {
         var values = new Dictionary<string, object>(StringComparer.Ordinal)
         {
-            ["id"] = ReadString(element, "id"),
-            ["sequence"] = ReadString(element, "sequence"),
-            ["title"] = ReadString(element, "title"),
-            ["level1"] = ReadString(element, "level1"),
-            ["unit"] = ReadString(element, "unit"),
-            ["workface"] = ReadString(element, "workface"),
-            ["hierarchy"] = ReadString(element, "hierarchy"),
-            ["is_summary"] = ReadInt(element, "is_summary"),
-            ["is_leaf"] = ReadInt(element, "is_leaf"),
-            ["status"] = ReadString(element, "status"),
-            ["planned_start"] = ReadString(element, "planned_start"),
-            ["target_finish"] = ReadString(element, "target_finish"),
-            ["latest_progress"] = ReadString(element, "latest_progress"),
-            ["actual_finish_date"] = ReadString(element, "actual_finish_date"),
+            ["id"] = id,
             ["updated_at"] = at,
-            ["delay_reason"] = ReadString(element, "delay_reason"),
-            ["impact_assessment"] = ReadString(element, "impact_assessment"),
-            ["recovery_action"] = ReadString(element, "recovery_action"),
-            ["delay_note"] = ReadString(element, "delay_note"),
-            ["needs_report"] = ReadInt(element, "needs_report"),
-            ["gantt"] = ReadString(element, "gantt", "{}"),
-            ["source"] = ReadString(element, "source", "{}"),
+            ["plan_generation_id"] = generation,
         };
+        foreach (var field in ReplicatedImportFields)
+        {
+            values[field] = ToSqlValue(field, state.Values[field]);
+        }
 
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -255,6 +299,22 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
 
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static object ToSqlValue(string field, JsonElement value)
+    {
+        if (IntegerImportFields.Contains(field))
+        {
+            return value.TryGetInt64(out var n) ? n : 0L;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return value.GetString() ?? "";
+        }
+
+        // gantt/source 等 JSON 文本列：以解析后 JSON 的紧凑文本落库。
+        return value.GetRawText();
     }
 
     private static async Task InsertImportAuditAsync(
@@ -344,44 +404,8 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
     }
 
-    /// <summary>CR-031：年度导入只记录按稳定 ID 计算出的最终语义差，不记录 clear/reinsert SQL churn。</summary>
-    private static void RecordNodeSemanticDiff(
-        ReplicationCollector collector,
-        string id,
-        NodeState? oldState,
-        NodeState newState,
-        string at)
-    {
-        if (oldState is null)
-        {
-            collector.AddRegister(
-                "progress_nodes",
-                id,
-                "$entity",
-                "set",
-                JsonSerializer.SerializeToElement(new { state = "active" }),
-                at);
-        }
-
-        foreach (var field in ReplicatedImportFields)
-        {
-            var newValue = newState.Values[field];
-            if (oldState is not null
-                && JsonElement.DeepEquals(oldState.Values[field], newValue))
-            {
-                continue;
-            }
-
-            collector.AddRegister(
-                "progress_nodes",
-                id,
-                field,
-                "set",
-                newValue,
-                at);
-        }
-    }
-
+    /// <summary>CR-034 C：完整 generation batch 的节点规范化。一次解析出冻结 20 字段；
+    /// plan_generation_id 绝不从输入 JSON 接受或比较，始终由本次新 generation 注入。</summary>
     private static NodeState ReadNodeState(JsonElement element)
     {
         var values = ReplicatedImportFields.ToDictionary(

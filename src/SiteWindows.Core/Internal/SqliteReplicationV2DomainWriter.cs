@@ -40,6 +40,11 @@ internal static class SqliteReplicationV2DomainWriter
         "gantt", "source",
     };
 
+    /// <summary>CR-034 D-3b：设计 31 §5.3 原 20 字段 + plan_generation_id（仅 current 存在时使用；
+    /// legacy 路径仍用 20 字段，绝不把 generation 强制加入所有 create 的必填/可写集合）。</summary>
+    private static readonly string[] ProgressNodeFrozenFieldsWithGeneration =
+        ProgressNodeFrozenFields.Append("plan_generation_id").ToArray();
+
     private static readonly string[] DailyLogFrozenFields =
     {
         "front", "sections", "src_mtime", "imported_at",
@@ -48,6 +53,8 @@ internal static class SqliteReplicationV2DomainWriter
     /// <summary>
     /// 物化一个完整 batch：先解实体寄存器，再按结局应用普通字段、时间线、墓碑与闭环组。
     /// entityDeleted 由调用方按「本批 $entity 结局或当前有效实体寄存器」解析。
+    /// currentGeneration：CR-034 D-3b 传当前代际（仅由 marker FV 决定），用于 progress_nodes
+    /// create/restore 的 20/21 条件完整性与锚写物理列；null 表示 legacy（不要求/不写 generation）。
     /// </summary>
     public static async Task<BatchDomainResult> ApplyBatchAsync(
         SqliteConnection connection,
@@ -56,7 +63,8 @@ internal static class SqliteReplicationV2DomainWriter
         IReadOnlyDictionary<string, V2OpOutcome> outcomes,
         bool entityDeleted,
         string applyTime,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? currentGeneration = null)
     {
         var entityTable = batchOps[0].Table;
         var entityItemId = batchOps[0].ItemId;
@@ -88,7 +96,7 @@ internal static class SqliteReplicationV2DomainWriter
 
         if (entitySetApplied)
         {
-            await EnsureCompleteCreationBatchAsync(connection, transaction, entityTable, entityItemId, batchOps, ct);
+            await EnsureCompleteCreationBatchAsync(connection, transaction, entityTable, entityItemId, batchOps, outcomes, currentGeneration, ct);
             var restored = await EnsureRowAsync(connection, transaction, entityTable, entityItemId, applyTime, ct);
             if (restored)
             {
@@ -132,10 +140,170 @@ internal static class SqliteReplicationV2DomainWriter
                 entityItemId,
                 fieldsToApply,
                 applyTime,
-                ct);
+                ct,
+                currentGeneration);
         }
 
         return new BatchDomainResult(created, appliedFields, timelineAdded);
+    }
+
+    /// <summary>
+    /// CR-034 阶段 D-2：winner generation batch 的原子整代 replace（progress_nodes）。
+    /// 在同一事务内：删除当前不在 node_ids 的现有行（receiver-only 也删）、对声明集合外的显式
+    /// $entity/delete 与全部被删行用 marker 的 created_at/origin_device_id 写/更新 tombstone、
+    /// 声明节点按 21 字段完整 upsert（现有行保留 locked*，新行取 schema 默认）、清对应 tombstone、
+    /// marker 与每个声明节点的 $entity/21 字段 FV 精确指向本 batch 各自 op。
+    /// 绝不调用普通 EnsureCompleteCreationBatchAsync 的 per-node delete logical-version 检查——
+    /// generation winner 必须能覆盖旧代 tombstone/LWW。返回写入的 FV 行数。
+    /// </summary>
+    public static async Task<int> ReplaceProgressNodesGenerationAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ValidatedGenerationBatch validated,
+        ValidatedV2Operation marker,
+        IReadOnlyList<ValidatedV2Operation> batchOps,
+        string applyTime,
+        CancellationToken ct)
+    {
+        var declared = new HashSet<string>(validated.NodeIds, StringComparer.Ordinal);
+
+        // 1) 删除不在 node_ids 的现有行（receiver-only 也删），并先写 marker 身份 tombstone。
+        var currentIds = await ReadCurrentNodeIdsAsync(connection, transaction, ct);
+        var removed = currentIds.Where(id => !declared.Contains(id)).ToArray();
+        var explicitDeletes = batchOps
+            .Where(op => string.Equals(op.Field, "$entity", StringComparison.Ordinal)
+                && string.Equals(op.Kind, "delete", StringComparison.Ordinal))
+            .Select(op => op.ItemId)
+            .Where(id => !declared.Contains(id))
+            .ToArray();
+        foreach (var id in removed.Concat(explicitDeletes).Distinct(StringComparer.Ordinal))
+        {
+            await UpsertTombstoneAsync(connection, transaction, "progress_nodes", id, marker.CreatedAt, marker.OriginDeviceId, ct);
+        }
+
+        if (removed.Length > 0)
+        {
+            var placeholders = removed.Select((_, index) => "$d" + index).ToArray();
+            await ExecuteAsync(
+                connection,
+                transaction,
+                $"DELETE FROM progress_nodes WHERE id IN ({string.Join(", ", placeholders)})",
+                ct,
+                removed.Select((id, index) => ("$d" + index, (object)id)).ToArray());
+        }
+
+        // 2) 声明节点：21 字段完整 upsert（现有行保留 locked*），清对应 tombstone。
+        foreach (var nodeId in validated.NodeIds)
+        {
+            var fields = batchOps
+                .Where(op => string.Equals(op.ItemId, nodeId, StringComparison.Ordinal)
+                    && !string.Equals(op.Field, "$entity", StringComparison.Ordinal))
+                .Select(op => (Field: op.Field, Value: ScalarValue(op.Field, op.Value)))
+                .ToArray();
+            await UpsertNodeRowAsync(connection, transaction, nodeId, fields, applyTime, ct);
+            await ClearTombstoneAsync(connection, transaction, "progress_nodes", nodeId, ct);
+        }
+
+        // 3) FV：marker + 每个声明节点的 $entity 与 21 字段，精确指向各自 op。
+        var written = 0;
+        await UpsertFvAsync(connection, transaction, marker.Table, marker.ItemId, marker.Field, marker, ct);
+        written++;
+        foreach (var nodeId in validated.NodeIds)
+        {
+            foreach (var op in batchOps.Where(op => string.Equals(op.ItemId, nodeId, StringComparison.Ordinal)))
+            {
+                await UpsertFvAsync(connection, transaction, op.Table, op.ItemId, op.Field, op, ct);
+                written++;
+            }
+        }
+
+        return written;
+    }
+
+    private static async Task<IReadOnlyList<string>> ReadCurrentNodeIdsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken ct)
+    {
+        var ids = new List<string>();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT id FROM progress_nodes";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
+    }
+
+    private static async Task UpsertNodeRowAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string nodeId,
+        IReadOnlyList<(string Field, object Value)> fields,
+        string applyTime,
+        CancellationToken ct)
+    {
+        var setClause = string.Join(", ", fields.Select(field => field.Field + "=$" + field.Field));
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = $"UPDATE progress_nodes SET {setClause}, updated_at=$updatedAt WHERE id=$id";
+        update.Parameters.AddWithValue("$id", nodeId);
+        update.Parameters.AddWithValue("$updatedAt", applyTime);
+        foreach (var (field, value) in fields)
+        {
+            update.Parameters.AddWithValue("$" + field, value);
+        }
+
+        if (await update.ExecuteNonQueryAsync(ct) > 0)
+        {
+            return;
+        }
+
+        var columnList = string.Join(", ", fields.Select(field => field.Field));
+        var placeholderList = string.Join(", ", fields.Select(field => "$" + field.Field));
+        await using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = $"INSERT INTO progress_nodes(id, {columnList}, updated_at) VALUES($id, {placeholderList}, $updatedAt)";
+        insert.Parameters.AddWithValue("$id", nodeId);
+        insert.Parameters.AddWithValue("$updatedAt", applyTime);
+        foreach (var (field, value) in fields)
+        {
+            insert.Parameters.AddWithValue("$" + field, value);
+        }
+
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>CR-034 D-2：与 MergeService.UpsertFieldVersionAsync 同构的 FV upsert（同事务）。</summary>
+    private static async Task UpsertFvAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string table,
+        string itemId,
+        string field,
+        ValidatedV2Operation op,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO replication_field_versions(tbl, item_id, field, logical_version, origin_device_id, op_id)
+            VALUES($table, $itemId, $field, $logicalVersion, $originDeviceId, $opId)
+            ON CONFLICT(tbl, item_id, field) DO UPDATE SET
+              logical_version=excluded.logical_version,
+              origin_device_id=excluded.origin_device_id,
+              op_id=excluded.op_id
+            """;
+        command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$itemId", itemId);
+        command.Parameters.AddWithValue("$field", field);
+        command.Parameters.AddWithValue("$logicalVersion", op.LogicalVersion);
+        command.Parameters.AddWithValue("$originDeviceId", op.OriginDeviceId);
+        command.Parameters.AddWithValue("$opId", op.OpId);
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task<int> ApplyOrdinaryFieldsAsync(
@@ -145,7 +313,8 @@ internal static class SqliteReplicationV2DomainWriter
         string itemId,
         IReadOnlyList<ValidatedV2Operation> fields,
         string applyTime,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? currentGeneration = null)
     {
         if (string.Equals(table, "items", StringComparison.Ordinal))
         {
@@ -194,7 +363,8 @@ internal static class SqliteReplicationV2DomainWriter
         var tableColumns = table switch
         {
             "recurrences" => RecurrenceFrozenFields,
-            "progress_nodes" => ProgressNodeFrozenFields,
+            // D-3b：current 存在时允许合法锚写物理 plan_generation_id；current-null legacy 不写。
+            "progress_nodes" => currentGeneration is null ? ProgressNodeFrozenFields : ProgressNodeFrozenFieldsWithGeneration,
             _ => throw new InvalidOperationException($"不支持的物化表 {table}"),
         };
 
@@ -371,19 +541,30 @@ internal static class SqliteReplicationV2DomainWriter
         return true;
     }
 
+    /// <summary>
+    /// 获胜 $entity/set 的创建/恢复完整性：只允许在 $entity 与全部必填字段 op 均实际获胜时创建/恢复。
+    /// progress_nodes：current 存在 → 必须 $entity + 21 字段（plan_generation_id 锚精确等于 current，
+    /// 每个必填 op 的 barrier/LWW 结局必须 Applied/ConflictWinner）；current 为 null → 保留 CR-032
+    /// legacy $entity + 20 字段（不要求/不写 generation）。任何必填 op 缺失、无结局或 retained/loser/
+    /// blocked 一律 DomainInvariantViolation，在任何 EnsureRowAsync/清 tombstone/域更新之前抛出，
+    /// 由调用方整段回滚——严禁空占位、默认值成功、部分物化或伪造 op。本方法只读，不修改 outcome。
+    /// </summary>
     private static async Task EnsureCompleteCreationBatchAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string table,
         string itemId,
         IReadOnlyList<ValidatedV2Operation> batchOps,
+        IReadOnlyDictionary<string, V2OpOutcome> outcomes,
+        string? currentGeneration,
         CancellationToken ct)
     {
+        var isProgressNode = string.Equals(table, "progress_nodes", StringComparison.Ordinal);
         var required = table switch
         {
             "items" => ItemFrozenFields,
             "recurrences" => RecurrenceFrozenFields,
-            "progress_nodes" => ProgressNodeFrozenFields,
+            "progress_nodes" => currentGeneration is null ? ProgressNodeFrozenFields : ProgressNodeFrozenFieldsWithGeneration,
             "daily_logs" => DailyLogFrozenFields,
             _ => throw new InvalidOperationException($"不支持的物化表 {table}"),
         };
@@ -397,6 +578,33 @@ internal static class SqliteReplicationV2DomainWriter
             throw new ReplicationV2ApplyException(
                 ReplicationV2ApplyErrorCode.DomainInvariantViolation,
                 $"创建/恢复批缺少必填字段：{string.Join(",", missing)}");
+        }
+
+        // D-3b：required op 的实际 eligibility/outcome 校验（不把 retained/loser 强制改 applied）。
+        if (isProgressNode)
+        {
+            foreach (var field in required)
+            {
+                if (!outcomes.TryGetValue(byField[field].OpId, out var outcome)
+                    || outcome is not (V2OpOutcome.Applied or V2OpOutcome.ConflictWinner))
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                        $"创建/恢复批必填字段未获胜：{itemId}.{field}");
+                }
+            }
+
+            if (currentGeneration is not null)
+            {
+                var anchor = byField["plan_generation_id"];
+                if (anchor.Value.ValueKind != JsonValueKind.String
+                    || !string.Equals(anchor.Value.GetString(), currentGeneration, StringComparison.Ordinal))
+                {
+                    throw new ReplicationV2ApplyException(
+                        ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                        $"创建/恢复批 generation 锚与当前代际不一致：{itemId}");
+                }
+            }
         }
 
         // 恢复语义：实体已删除（墓碑在册）时，必填字段的每个操作都必须严格新于删除态；

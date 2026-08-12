@@ -471,9 +471,9 @@ public sealed class ReplicationV2MergeTests
         Assert.AreEqual(ReplicationV2ApplyErrorCode.GenerationMismatch, mismatch.Code);
         Assert.AreEqual("7", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='peer_cursor:pc-abcdefgh'"), "v1 游标不得被改动。");
         Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM meta WHERE k IN ('replication_endpoint_generation','replication_baseline_id','replication_authority_device_id')"));
-        Assert.AreEqual("1.7", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
+        Assert.AreEqual("1.8", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
         Assert.AreEqual("shadow", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='replication_v2_mode'"));
-        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"), "schema 1.7 必须由迁移创建 sync_conflicts 表。");
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"), "schema 1.8 必须由迁移创建 sync_conflicts 表。");
         Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"), "成功 apply 段中的真实并发必须先落冲突行。");
         var conflictBefore = await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts");
         var rejected = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
@@ -598,7 +598,8 @@ public sealed class ReplicationV2MergeTests
         var batchId = BatchId(520);
         var itemOps = BuildItemCreate("multi-item", 1, originSeqBase: 800);
         var itemOpsWithBatch = itemOps.Ops.Select(op => op with { BatchId = batchId }).ToArray();
-        var recOp = ReplicationV2SegmentBuilder.SetOp(OpId(521), "recurrences", "r-update", "enabled", "0", logicalVersion: 2, baseOpId: createdRec.EnabledOpId, originSeq: 850, batchId: batchId);
+        // CR-034 D-1：同 batch 所有 op 必须共享 logical_version（一 domain transaction 一版本）。
+        var recOp = ReplicationV2SegmentBuilder.SetOp(OpId(521), "recurrences", "r-update", "enabled", "0", logicalVersion: 1, baseOpId: createdRec.EnabledOpId, originSeq: 850, batchId: batchId);
         var timelineOp = ReplicationV2SegmentBuilder.TimelineAppendOp("multi-item", OpId(522), "同批事件", originSeq: 851);
         var timelineOpWithBatch = timelineOp with { BatchId = batchId };
         var ops = itemOpsWithBatch.Append(recOp).Append(timelineOpWithBatch).ToArray();
@@ -625,7 +626,7 @@ public sealed class ReplicationV2MergeTests
     }
 
     [TestMethod]
-    public async Task RestoreBatch_WithNonWinningRequiredField_IsDomainInvariantViolation()
+    public async Task RestoreBatch_MixedLogicalVersion_IsOperationIdentityConflictWithZeroWrites()
     {
         await using var database = await CreateDatabaseAsync();
         var created = BuildItemCreate("rw-item", 1, originSeqBase: 100);
@@ -635,7 +636,10 @@ public sealed class ReplicationV2MergeTests
             ReplicationV2SegmentBuilder.SetOp(OpId(60), "items", "rw-item", "$entity", "null", kind: "delete", logicalVersion: 2, baseOpId: created.EntityOpId, batchId: BatchId(60), originSeq: 200),
         ], fromRelaySeq: CreateOpCount + 1));
 
-        // restore 批字段齐全，但 text 的 op 不是 winning（base 指向旧 text，版本低于删除态）。
+        // CR-034 D-1：同 batch 必须共享 logical_version。restore 批若把 text 降到 lv1 而其余保持 lv3，
+        // 属于混版本 batch，由 batch identity guard 以 OperationIdentityConflict 整体拒绝（零写入）。
+        // 旧 CR-032 的「恢复批必填字段版本不高于删除态」DVI 场景在有身份规则的合法 batch 下不可达：
+        // 字段 lv ≤ delete lv ⟺ $entity 也败给删除态，恢复实体不获胜就不会进入该检查。
         var restoreBatch = BuildItemCreate("rw-item", 3, originSeqBase: 2000);
         var ops = restoreBatch.Ops
             .Select(op => op.Field == "text"
@@ -645,8 +649,8 @@ public sealed class ReplicationV2MergeTests
 
         var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
             ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: CreateOpCount + 2)));
-        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
-        Assert.AreEqual(1, await CountAsync(database.Path, "tombstones"), "非 winning 必需字段的恢复必须整体回滚。");
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.OperationIdentityConflict, exception.Code);
+        Assert.AreEqual(1, await CountAsync(database.Path, "tombstones"), "混版本恢复批必须整体回滚。");
     }
 
     // ─────────────────────────── 纠偏 E 组：计数耗尽 ───────────────────────────

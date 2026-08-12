@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.7";
+    private const string TargetSchemaVersion = "1.8";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -96,10 +96,10 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
                 if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not "1.5" and not "1.6" and not TargetSchemaVersion)
+                    and not "1.5" and not "1.6" and not "1.7" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -486,6 +486,66 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         cancellationToken);
                 }
 
+                // ── CR-034：schema 1.8 —— 计划代际列与索引 ──
+                // P1：不只看名字存在性。同名结构必须精确自省：列 TEXT NOT NULL DEFAULT '' 且 pk=0；
+                // 索引非 unique、非 partial、key 列恰为 (plan_generation_id, id)、BINARY 排序、均 ASC。
+                // 畸形结构一律显式失败，禁止猜测/重建/静默写成 1.8。
+                var progressNodesPlanGenerationAdded = false;
+                var planGenerationColumn = await GetPlanGenerationColumnInfoAsync(
+                    connection, transaction, cancellationToken);
+                if (planGenerationColumn is null)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    progressNodesPlanGenerationAdded = true;
+                }
+                else if (planGenerationColumn is not { Type: "TEXT", NotNull: true, DefaultValue: "''", PrimaryKey: false })
+                {
+                    throw new InvalidOperationException(
+                        "schema 1.8 迁移中止：progress_nodes.plan_generation_id 已存在但结构不精确"
+                        + $"（type={planGenerationColumn.Type}, notnull={planGenerationColumn.NotNull},"
+                        + $" dflt_value={planGenerationColumn.DefaultValue ?? "(null)"}, pk={planGenerationColumn.PrimaryKey}）。"
+                        + "迁移器不允许猜测或重建已有列；请人工修正后重试。");
+                }
+
+                var generationIndex = await GetGenerationIndexInfoAsync(
+                    connection, transaction, cancellationToken);
+                if (generationIndex is null)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "CREATE INDEX idx_progress_nodes_generation ON progress_nodes(plan_generation_id, id)",
+                        cancellationToken);
+                    progressNodesPlanGenerationAdded = true;
+                }
+                else if (!generationIndex.Exact)
+                {
+                    throw new InvalidOperationException(
+                        "schema 1.8 迁移中止：索引 idx_progress_nodes_generation 已存在但结构不精确"
+                        + $"（unique={generationIndex.Unique}, partial={generationIndex.Partial},"
+                        + $" columns={string.Join(",", generationIndex.Columns)}）。"
+                        + "迁移器不允许猜测或重建已有索引；请人工修正后重试。");
+                }
+
+                // CR-034 P1-3：无论索引是既有还是本轮新建（新建索引会继承列的 COLLATE 声明），
+                // 写 schema 1.8 前必须二次 exact 自省：nonunique、nonpartial、恰两个 key、
+                // 顺序 (plan_generation_id, id)、均 BINARY、均 ASC。失败整体回滚（含本轮新建索引），
+                // schema 保持 1.7，不猜测/重建已有列。
+                var verifiedIndex = await GetGenerationIndexInfoAsync(
+                    connection, transaction, cancellationToken);
+                if (verifiedIndex is null || !verifiedIndex.Exact)
+                {
+                    throw new InvalidOperationException(
+                        "schema 1.8 迁移中止：idx_progress_nodes_generation 写版本前自省不精确"
+                        + $"（unique={verifiedIndex?.Unique}, partial={verifiedIndex?.Partial},"
+                        + $" key={string.Join(",", verifiedIndex?.Columns.Select(column => $"{column.Name}:{(column.Descending ? "DESC" : "ASC")}:{column.Collation}") ?? [])}）。"
+                        + "迁移器不允许猜测或重建已有列/索引；请人工修正后重试。");
+                }
+
                 // CR-031：固定本地激活态 meta。CR-035 之前只允许 shadow。
                 await ExecuteNonQueryAsync(
                     connection,
@@ -525,7 +585,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(replicationFieldVersionsTableCreated)
                     + Convert.ToInt32(replicationPeerCursorsTableCreated)
                     + Convert.ToInt32(timelineEventIdAdded)
-                    + Convert.ToInt32(syncConflictsTableCreated);
+                    + Convert.ToInt32(syncConflictsTableCreated)
+                    + Convert.ToInt32(progressNodesPlanGenerationAdded);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -542,7 +603,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     replicationFieldVersionsTableCreated,
                     replicationPeerCursorsTableCreated,
                     timelineEventIdAdded,
-                    syncConflictsTableCreated);
+                    syncConflictsTableCreated,
+                    progressNodesPlanGenerationAdded);
             }
             catch
             {
@@ -625,6 +687,93 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         }
 
         return columns;
+    }
+
+    /// <summary>CR-034 P1：精确读取 progress_nodes.plan_generation_id 列定义；不存在返回 null。</summary>
+    /// <remarks>PRAGMA table_info 列序：cid, name, type, notnull, dflt_value, pk。</remarks>
+    private static async Task<PlanGenerationColumnInfo?> GetPlanGenerationColumnInfoAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(progress_nodes)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (!string.Equals(reader.GetString(1), "plan_generation_id", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return new PlanGenerationColumnInfo(
+                reader.GetString(2),
+                reader.GetInt64(3) != 0,
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetInt64(5) != 0);
+        }
+
+        return null;
+    }
+
+    /// <summary>CR-034 P1：精确读取 idx_progress_nodes_generation 索引定义；不存在返回 null。</summary>
+    /// <remarks>PRAGMA index_list 列序：seq, name, unique, origin, partial；
+    /// PRAGMA index_xinfo 列序：seqno, cid, name, desc, coll, key——key=1 才是真正参与排序的列，
+    /// rowid 辅助项（key=0）不算第三个 key。</remarks>
+    private static async Task<GenerationIndexInfo?> GetGenerationIndexInfoAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var unique = false;
+        var partial = false;
+        var found = false;
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA index_list('progress_nodes')";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!string.Equals(reader.GetString(1), "idx_progress_nodes_generation", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                found = true;
+                unique = reader.GetInt64(2) != 0;
+                partial = reader.GetInt64(4) != 0;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            return null;
+        }
+
+        var keyColumns = new List<IndexKeyColumn>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA index_xinfo('idx_progress_nodes_generation')";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (reader.GetInt64(5) == 0)
+                {
+                    continue;
+                }
+
+                keyColumns.Add(new IndexKeyColumn(
+                    reader.GetString(2),
+                    reader.GetInt64(3) != 0,
+                    reader.GetString(4)));
+            }
+        }
+
+        return new GenerationIndexInfo(unique, partial, keyColumns);
     }
 
     private static async Task<bool> ObjectExistsAsync(
@@ -800,5 +949,22 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         }
 
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>CR-034 P1：plan_generation_id 列的精确定义快照。</summary>
+    private sealed record PlanGenerationColumnInfo(string Type, bool NotNull, string? DefaultValue, bool PrimaryKey);
+
+    /// <summary>CR-034 P1：索引 key 列的精确排序/排序规则快照。</summary>
+    private sealed record IndexKeyColumn(string Name, bool Descending, string Collation);
+
+    /// <summary>CR-034 P1：idx_progress_nodes_generation 索引的精确定义快照。</summary>
+    private sealed record GenerationIndexInfo(bool Unique, bool Partial, IReadOnlyList<IndexKeyColumn> Columns)
+    {
+        public bool Exact =>
+            !Unique
+            && !Partial
+            && Columns.Count == 2
+            && Columns[0] is { Name: "plan_generation_id", Descending: false, Collation: "BINARY" }
+            && Columns[1] is { Name: "id", Descending: false, Collation: "BINARY" };
     }
 }

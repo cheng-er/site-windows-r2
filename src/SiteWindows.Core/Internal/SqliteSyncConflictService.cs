@@ -148,6 +148,17 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         string resolvedAt,
         CancellationToken ct)
     {
+        // CR-034 D4a：精确 progress_nodes/$plan/$generation 寄存器禁止单字段恢复。
+        // 只按事务内刚读取的 sync_conflicts 行 tuple 判定；恢复旧计划必须走新的年度导入 generation。
+        if (string.Equals(conflict.Table, "progress_nodes", StringComparison.Ordinal)
+            && string.Equals(conflict.ItemId, "$plan", StringComparison.Ordinal)
+            && string.Equals(conflict.Field, "$generation", StringComparison.Ordinal))
+        {
+            throw new ReplicationV2ApplyException(
+                ReplicationV2ApplyErrorCode.DomainInvariantViolation,
+                "$generation 冲突只允许 keep_winner/dismiss；恢复旧计划必须通过新的年度导入 generation。");
+        }
+
         if (string.Equals(conflict.Field, "$entity", StringComparison.Ordinal))
         {
             throw new ReplicationV2ApplyException(

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SiteWindows.Core.Internal;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.Core.Tests.Support;
@@ -189,6 +190,141 @@ internal static class ReplicationV2SegmentBuilder
 
     public static BuildOp EntityDeleteOp(string table, string itemId, long logicalVersion = 1, string baseOpId = "") =>
         new(NewOpId(), DeviceId, 0, NewBatchId(), table, itemId, "$entity", "delete", "null", logicalVersion, baseOpId, "2026-08-11T12:34:56.789+08:00");
+
+    /// <summary>CR-034：构造代际 marker 操作（progress_nodes/$plan/$generation/replace_generation）。</summary>
+    public static BuildOp MarkerOp(
+        string generation,
+        IReadOnlyList<string> nodeIds,
+        string? opId = null,
+        long logicalVersion = 1,
+        string baseOpId = "",
+        string? batchId = null,
+        string createdAt = "2026-08-11T12:34:56.789+08:00",
+        string? deviceId = null) =>
+        new(
+            opId ?? NewOpId(),
+            deviceId ?? DeviceId,
+            0,
+            batchId ?? NewBatchId(),
+            "progress_nodes",
+            "$plan",
+            "$generation",
+            "replace_generation",
+            $$"""{"plan_generation_id":"{{generation}}","node_ids":{{JsonSerializer.Serialize(nodeIds)}}}""",
+            logicalVersion,
+            baseOpId,
+            createdAt);
+
+    /// <summary>CR-034：普通代际锚 progress_nodes/&lt;非$ id&gt;/plan_generation_id/set。</summary>
+    public static BuildOp GenerationAnchorOp(
+        string nodeId,
+        string generation,
+        string? opId = null,
+        long logicalVersion = 1,
+        string baseOpId = "",
+        string? batchId = null,
+        string createdAt = "2026-08-11T12:34:56.789+08:00") =>
+        SetOp(
+            opId ?? NewOpId(),
+            "progress_nodes",
+            nodeId,
+            "plan_generation_id",
+            JsonSerializer.Serialize(generation),
+            logicalVersion,
+            baseOpId,
+            batchId: batchId ?? NewBatchId(),
+            createdAt: createdAt);
+
+    /// <summary>CR-034：设计 31 §5.3 原 20 个进度节点物理复制字段。</summary>
+    public static readonly string[] AllNodeFields =
+    {
+        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
+        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
+        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
+        "gantt", "source",
+    };
+
+    /// <summary>CR-034：设计 31 §5.3 原 20 字段 + plan_generation_id，共 21 个。</summary>
+    public static readonly string[] AllNodeFieldsWithGeneration =
+        AllNodeFields.Append("plan_generation_id").ToArray();
+
+    public static string NodeFieldValue(string field) => field switch
+    {
+        "is_summary" or "is_leaf" or "needs_report" => "0",
+        "gantt" or "source" => "{}",
+        _ => "\"\"",
+    };
+
+    /// <summary>CR-034 D-2：每个字段可区分的样本值（证明 21 字段按各自 op 落库，不靠空串糊弄）。
+    /// suffix 用于区分同字段的不同代际样本（二代覆盖一代）。</summary>
+    public static string NodeFieldSampleValue(string field, string suffix = "") => field switch
+    {
+        "is_summary" or "is_leaf" or "needs_report" => suffix.Length == 0 ? "1" : "2",
+        "gantt" or "source" => $$"""{"sample":"{{field}}{{suffix}}"}""",
+        _ => JsonSerializer.Serialize(field + "-值" + suffix),
+    };
+
+    /// <summary>CR-034：构造完整合法 replacement batch 的 BuildOp 列表：1 marker + N*(1 $entity + 21 字段)。
+    /// markerBaseOpId 只赋给 marker（二代后继的 base 链）；nodeFieldValue 覆盖 20 普通字段的样本值。</summary>
+    public static IReadOnlyList<BuildOp> ReplacementBatchOps(
+        string generation,
+        IReadOnlyList<string> nodeIds,
+        string? batchId = null,
+        long logicalVersion = 1,
+        string createdAt = "2026-08-11T12:34:56.789+08:00",
+        string? deviceId = null,
+        IReadOnlyList<string>? extraDeleteNodes = null,
+        string markerBaseOpId = "",
+        Func<string, string>? nodeFieldValue = null)
+    {
+        var batch = batchId ?? NewBatchId();
+        var origin = deviceId ?? DeviceId;
+        var valueFor = nodeFieldValue ?? NodeFieldValue;
+        var ops = new List<BuildOp>
+        {
+            MarkerOp(generation, nodeIds, batchId: batch, logicalVersion: logicalVersion, createdAt: createdAt, deviceId: origin, baseOpId: markerBaseOpId),
+        };
+        foreach (var nodeId in nodeIds)
+        {
+            ops.Add(new BuildOp(
+                NewOpId(), origin, 0, batch, "progress_nodes", nodeId, "$entity", "set",
+                """{"state":"active"}""", logicalVersion, "", createdAt));
+            ops.Add(new BuildOp(
+                NewOpId(), origin, 0, batch, "progress_nodes", nodeId, "plan_generation_id", "set",
+                JsonSerializer.Serialize(generation), logicalVersion, "", createdAt));
+            foreach (var field in AllNodeFields)
+            {
+                ops.Add(new BuildOp(
+                    NewOpId(), origin, 0, batch, "progress_nodes", nodeId, field, "set",
+                    valueFor(field), logicalVersion, "", createdAt));
+            }
+        }
+
+        foreach (var nodeId in extraDeleteNodes ?? [])
+        {
+            ops.Add(new BuildOp(
+                NewOpId(), origin, 0, batch, "progress_nodes", nodeId, "$entity", "delete",
+                "null", logicalVersion, "", createdAt));
+        }
+
+        return ops;
+    }
+
+    /// <summary>CR-034：把 BuildOp 转成 product 侧 ValidatedV2Operation（供 batch helper 测试）。</summary>
+    public static ValidatedV2Operation Validated(BuildOp op, long relaySeq) => new(
+        relaySeq,
+        op.OpId,
+        op.OriginDeviceId,
+        op.OriginSeq,
+        op.BatchId,
+        op.Table,
+        op.ItemId,
+        op.Field,
+        op.Kind,
+        JsonDocument.Parse(op.ValueJson).RootElement.Clone(),
+        op.LogicalVersion,
+        op.BaseOpId,
+        op.CreatedAt);
 
     public static BuildOp TimelineAppendOp(string itemId, string opId, string content = "事件", long originSeq = 0) =>
         new(

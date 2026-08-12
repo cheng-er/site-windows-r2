@@ -91,7 +91,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
                    is_leaf, status, planned_start, target_finish, latest_progress,
                    actual_finish_date, updated_at, delay_reason, impact_assessment,
                    recovery_action, delay_note, needs_report, gantt, source,
-                   locked, locked_at, locked_by
+                   locked, locked_at, locked_by, plan_generation_id
             FROM progress_nodes
             ORDER BY sequence ASC, id ASC
             """;
@@ -280,6 +280,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         Locked = GetInt32(reader, 22),
         LockedAt = GetString(reader, 23),
         LockedBy = GetString(reader, 24),
+        PlanGenerationId = GetString(reader, 25),
     };
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>

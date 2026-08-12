@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -15,6 +16,9 @@ public sealed class SyncConflictServiceTests
     private const int CreateOpCount = 32;
     private const string PeerB = "pc-ijklmnop";
     private const string GenerationB = "d0000000000000000000000000000004";
+
+    // ── D4a：并发代际对。winner 先应用（device 靠后 → 高 tuple）；loser 迟到真并发 → 单条 $generation 冲突。
+    private const string GenWinnerDevice = "pc-zzzzzzzz";
 
     private static string OpId(int n) => $"0000000000000000000000000000{n:D4}";
 
@@ -519,6 +523,143 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual("open", (await ReadConflictAsync(database.Path, conflictId)).Status);
     }
 
+    // ─────────────────────────── 阶段 D4a：$generation 冲突解析动作限制 ───────────────────────────
+
+    [TestMethod]
+    public async Task Resolve_GenerationConflict_ReapplyLoser_IsRejectedByRegisterWithZeroWrites()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (conflictId, winnerOpId, _) = await CreateGenerationConflictAsync(database);
+        var before = await SnapshotAllTablesAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
+                new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.ReapplyLoser, "", "恢复败方", DateTimeOffset.Parse("2026-08-11T16:00:00+08:00"))));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code, "$generation reapply 必须是 DVI。");
+        StringAssert.Contains(exception.Message, "只允许 keep_winner/dismiss", "必须在 Writer 前按 register 拒绝，而非走到 materialization 才失败。");
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path), "$generation reapply_loser 必须整事务零写入（12 表逐行不变）。");
+        var row = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("open", row.Status, "冲突必须保持 open。");
+        Assert.AreEqual("", row.Resolution);
+        Assert.AreEqual("", row.ResolutionOpId, "不得伪造 resolution_op_id。");
+        Assert.AreEqual(winnerOpId, await ScalarTextAsync(database.Path, "SELECT op_id FROM replication_field_versions WHERE tbl='progress_nodes' AND item_id='$plan' AND field='$generation'"), "marker FV 不得改变。");
+        Assert.AreEqual(1, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "冲突仍在 open 收件箱。");
+    }
+
+    [TestMethod]
+    public async Task Resolve_GenerationConflict_Custom_ValidJson_IsRejectedByRegisterBeforeMaterialization()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (conflictId, _, _) = await CreateGenerationConflictAsync(database);
+        var before = await SnapshotAllTablesAsync(database.Path);
+
+        // 合法 JSON：若未按 register 拦截，会继续走 custom JSON 校验/物化路径。
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
+                new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.Custom, """{"plan_generation_id":"11111111111111111111111111111111","node_ids":[]}""", "", DateTimeOffset.Parse("2026-08-11T17:00:00+08:00"))));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
+        StringAssert.Contains(exception.Message, "只允许 keep_winner/dismiss", "合法 JSON 也必须在 custom JSON/materialization 之前按 register 拒绝。");
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path), "合法 custom JSON 也必须是整事务零写入。");
+        var row = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("open", row.Status);
+        Assert.AreEqual("", row.ResolutionOpId);
+    }
+
+    [TestMethod]
+    public async Task Resolve_GenerationConflict_Custom_InvalidJson_IsRejectedByRegisterBeforeJsonParsing()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (conflictId, _, _) = await CreateGenerationConflictAsync(database);
+        var before = await SnapshotAllTablesAsync(database.Path);
+
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
+                new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.Custom, "不是 JSON", "", DateTimeOffset.Parse("2026-08-11T17:00:00+08:00"))));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
+        StringAssert.Contains(exception.Message, "只允许 keep_winner/dismiss", "非法 JSON 也必须按 register 先于 JSON 解析拒绝（不得退化为 generic JSON 错误）。");
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path), "非法 custom JSON 也必须是整事务零写入。");
+        var row = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("open", row.Status);
+        Assert.AreEqual("", row.ResolutionOpId);
+    }
+
+    [TestMethod]
+    public async Task Resolve_GenerationConflict_KeepWinner_MarksResolvedWithOnlyConflictRowChanged()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (conflictId, winnerOpId, _) = await CreateGenerationConflictAsync(database);
+        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]);
+
+        var result = await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
+            new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.KeepWinner, "", "保留胜方", DateTimeOffset.Parse("2026-08-11T14:00:00+08:00")));
+
+        Assert.AreEqual("resolved", result.Status);
+        Assert.AreEqual("keep_winner", result.Resolution);
+        Assert.AreEqual("", result.ResolutionOperationId);
+        var row = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("resolved", row.Status);
+        Assert.AreEqual("keep_winner", row.Resolution);
+        Assert.AreEqual("", row.ResolutionOpId);
+        Assert.AreEqual("保留胜方", row.ResolutionNote);
+        Assert.AreEqual("2026-08-11T14:00:00.000+08:00", row.ResolvedAt);
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]), "keep_winner 只许改冲突行状态/解析元数据，ops/domain/tombstone/FV/edit_log/cursor 逐行不变。");
+        Assert.AreEqual(winnerOpId, await ScalarTextAsync(database.Path, "SELECT op_id FROM replication_field_versions WHERE tbl='progress_nodes' AND item_id='$plan' AND field='$generation'"), "marker FV 仍指向 winner op。");
+        Assert.AreEqual(0, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "ListOpen 不再返回该冲突。");
+    }
+
+    [TestMethod]
+    public async Task Resolve_GenerationConflict_Dismiss_MarksDismissedWithOnlyConflictRowChanged()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (conflictId, _, _) = await CreateGenerationConflictAsync(database);
+        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]);
+
+        var result = await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
+            new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.Dismiss, "", "忽略", DateTimeOffset.Parse("2026-08-11T15:00:00+08:00")));
+
+        Assert.AreEqual("dismissed", result.Status);
+        Assert.AreEqual("", result.Resolution);
+        Assert.AreEqual("", result.ResolutionOperationId);
+        var row = await ReadConflictAsync(database.Path, conflictId);
+        Assert.AreEqual("dismissed", row.Status);
+        Assert.AreEqual("", row.Resolution);
+        Assert.AreEqual("", row.ResolutionOpId);
+        Assert.AreEqual("忽略", row.ResolutionNote);
+        Assert.AreEqual("2026-08-11T15:00:00.000+08:00", row.ResolvedAt);
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]), "dismiss 只许改冲突行，ops/domain/tombstone/FV/edit_log/cursor 逐行不变。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"), "dismissed 记录绝不删除。");
+        Assert.AreEqual(0, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "dismissed 只从 open 收件箱隐藏。");
+    }
+
+    [TestMethod]
+    public async Task Resolve_GenerationRestriction_DoesNotLeakToOrdinaryItemsReapply()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var (ownerConflictId, _, loserOpId) = await CreateOwnerConflictAsync(database, "regression-item");
+        var (generationConflictId, _, _) = await CreateGenerationConflictAsync(database);
+        var service = new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path);
+
+        var generationReject = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            service.ResolveAsync(new SyncConflictResolutionRequest(generationConflictId, SyncConflictResolutionKind.ReapplyLoser, "", "", DateTimeOffset.Parse("2026-08-11T18:00:00+08:00"))));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, generationReject.Code);
+        Assert.AreEqual("open", (await ReadConflictAsync(database.Path, generationConflictId)).Status);
+
+        var ownerResult = await service.ResolveAsync(new SyncConflictResolutionRequest(ownerConflictId, SyncConflictResolutionKind.ReapplyLoser, "", "恢复败方", DateTimeOffset.Parse("2026-08-11T18:00:00+08:00")));
+        Assert.AreEqual("resolved", ownerResult.Status, "普通 items 字段 reapply 不受 $generation 限制影响。");
+        Assert.AreEqual("reapply_loser", ownerResult.Resolution);
+        Assert.AreEqual(32, ownerResult.ResolutionOperationId.Length, "普通字段必须正常产生 resolution op。");
+        var storedLoser = await ScalarTextAsync(database.Path, "SELECT value_json FROM replication_ops WHERE op_id='" + loserOpId + "'");
+        using (var document = JsonDocument.Parse(storedLoser))
+        {
+            Assert.AreEqual(document.RootElement.GetString(), await ScalarTextAsync(database.Path, "SELECT owner FROM items WHERE id='regression-item'"), "普通字段 reapply 必须照常应用败方值。");
+        }
+
+        Assert.AreEqual(1, (await service.ListOpenAsync()).Count, "仅 $generation 冲突保持 open。");
+    }
+
     // ─────────────────────────── 阶段 E：两库对拍 ───────────────────────────
 
     [TestMethod]
@@ -832,5 +973,69 @@ public sealed class SyncConflictServiceTests
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    // ─────────────────────────── D4a helpers ───────────────────────────
+
+    private static readonly string[] AllSnapshotTables =
+    {
+        "items", "recurrences", "progress_nodes", "daily_logs", "timeline", "edit_log",
+        "replication_ops", "replication_field_versions", "replication_peer_cursors",
+        "tombstones", "sync_conflicts", "meta",
+    };
+
+    /// <summary>12 表全行逐值快照（行内容含更新检测，不只计数）；excluded 表不参与比较。</summary>
+    private static async Task<List<string>> SnapshotAllTablesAsync(string path, params string[] excluded)
+    {
+        var rows = new List<string>();
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        foreach (var table in AllSnapshotTables)
+        {
+            if (excluded.Contains(table, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT * FROM {table} ORDER BY 1";
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var values = new string[reader.FieldCount];
+                for (var index = 0; index < reader.FieldCount; index++)
+                {
+                    values[index] = reader.IsDBNull(index)
+                        ? "<null>"
+                        : Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture) ?? "";
+                }
+
+                rows.Add(table + "|" + string.Join("|", values));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>真实 v2 merge 路径生成一条并发 $plan/$generation 冲突：
+    /// winner 代（device 靠后，高 tuple）先应用，loser 代（空 base 真并发）迟到 → conflict_loser，
+    /// 不伪造任何 sync_conflicts 行。返回 (conflict_id, winner marker op id, loser marker op id)。</summary>
+    private static async Task<(string ConflictId, string WinnerOpId, string LoserOpId)> CreateGenerationConflictAsync(TemporaryV11Database database)
+    {
+        var winnerOps = ReplicationV2SegmentBuilder.ReplacementBatchOps(Generation, ["gen-n1"], deviceId: GenWinnerDevice);
+        await ApplyGenerationBatchAsync(database, winnerOps);
+        var winnerOpId = winnerOps.First(op => string.Equals(op.Field, "$generation", StringComparison.Ordinal)).OpId;
+
+        var loserOps = ReplicationV2SegmentBuilder.ReplacementBatchOps(GenerationB, ["gen-n2"], deviceId: PeerB);
+        await ApplyGenerationBatchAsync(database, loserOps);
+        var loserOpId = loserOps.First(op => string.Equals(op.Field, "$generation", StringComparison.Ordinal)).OpId;
+
+        return (ComputeConflictId("progress_nodes", "$plan", "$generation", winnerOpId, loserOpId), winnerOpId, loserOpId);
+    }
+
+    private static async Task ApplyGenerationBatchAsync(TemporaryV11Database database, IReadOnlyList<ReplicationV2SegmentBuilder.BuildOp> ops)
+    {
+        var count = await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM replication_ops");
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(ops, fromRelaySeq: count + 1));
     }
 }

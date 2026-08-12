@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.Core.Internal;
 using SiteWindows.Core.Models;
 using SiteWindows.Core.Tests.Support;
 
@@ -513,6 +514,243 @@ public sealed class ReplicationV2SegmentValidationTests
         var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
             Open(database.Path).ApplySegmentAsync(ReplicationV2SegmentBuilder.Request(segment)));
         Assert.AreEqual(ReplicationV2ApplyErrorCode.LimitExceeded, exception.Code);
+    }
+
+    // ─────────────────── 阶段 B 红灯：CR-034 codec —— marker 与普通代际锚 ───────────────────
+
+    private const string MarkerGen = "e0000000000000000000000000000005";
+
+    private static void AssertCodecAccepts(byte[] segment)
+    {
+        ReplicationV2SegmentCodec.Validate(
+            segment,
+            ReplicationV2SegmentBuilder.DeviceId,
+            ReplicationV2SegmentBuilder.Generation,
+            ReplicationV2SegmentBuilder.BuildSegmentFileName(segment),
+            1);
+    }
+
+    private static ReplicationV2ApplyException AssertCodecRejects(byte[] segment)
+    {
+        var exception = Assert.ThrowsException<ReplicationV2ApplyException>(() => AssertCodecAccepts(segment));
+        return exception;
+    }
+
+    private static byte[] MarkerSegment(string valueJson) =>
+        ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            new ReplicationV2SegmentBuilder.BuildOp(
+                "c0000000000000000000000000000003",
+                ReplicationV2SegmentBuilder.DeviceId,
+                1,
+                "c0000000000000000000000000000003",
+                "progress_nodes",
+                "$plan",
+                "$generation",
+                "replace_generation",
+                valueJson,
+                1,
+                "",
+                "2026-08-11T12:34:56.789+08:00"),
+        ]);
+
+    [TestMethod]
+    public void MarkerTuple_UnsortedNodeIds_IsAcceptedByCodec()
+    {
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.MarkerOp(MarkerGen, ["n2", "n1", "n3"]),
+        ]);
+
+        AssertCodecAccepts(segment);
+    }
+
+    [TestMethod]
+    public void MarkerTuple_EmptyNodeIds_IsAcceptedByCodec()
+    {
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.MarkerOp(MarkerGen, []),
+        ]);
+
+        AssertCodecAccepts(segment);
+    }
+
+    [TestMethod]
+    public void OrdinaryGenerationAnchor_ValidValue_IsAcceptedByCodec()
+    {
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            ReplicationV2SegmentBuilder.GenerationAnchorOp("n1", MarkerGen),
+        ]);
+
+        AssertCodecAccepts(segment);
+    }
+
+    [TestMethod]
+    public void MarkerValue_UnknownMissingDuplicateProperties_AreRejected()
+    {
+        var unknown = MarkerSegment($$"""{"plan_generation_id":"{{MarkerGen}}","node_ids":[],"extra":1}""");
+        var missing = MarkerSegment($$"""{"plan_generation_id":"{{MarkerGen}}"}""");
+        var duplicate = MarkerSegment($$"""{"plan_generation_id":"{{MarkerGen}}","plan_generation_id":"{{MarkerGen}}","node_ids":[]}""");
+
+        foreach (var (segment, label) in new[] { (unknown, "unknown"), (missing, "missing"), (duplicate, "duplicate") })
+        {
+            Assert.AreEqual(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                AssertCodecRejects(segment).Code,
+                label);
+        }
+    }
+
+    [TestMethod]
+    public void MarkerValue_GenerationUppercaseShortEmptyNumberNull_AreRejected()
+    {
+        var invalidGenerations = new (string Value, string Label)[]
+        {
+            ("\"E0000000000000000000000000000005\"", "uppercase"),
+            ("\"abc\"", "short"),
+            ("\"\"", "empty"),
+            ("5", "number"),
+            ("null", "null"),
+        };
+        foreach (var (value, label) in invalidGenerations)
+        {
+            var segment = MarkerSegment($$"""{"plan_generation_id":{{value}},"node_ids":[]}""");
+            Assert.AreEqual(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                AssertCodecRejects(segment).Code,
+                label);
+        }
+    }
+
+    [TestMethod]
+    public void MarkerValue_NodeIdsNonArrayNonStringDuplicatePrefixEmptyOversize_AreRejected()
+    {
+        var invalidNodeIds = new (string Value, string Label)[]
+        {
+            ("\"n1\"", "non-array"),
+            ("""["n1", 2]""", "non-string"),
+            ("""["n1", "n1"]""", "duplicate"),
+            ("""["$n1"]""", "prefix"),
+            ("""[""]""", "empty"),
+            ($$"""["{{new string('中', 50)}}"]""", "utf8-oversize"),
+        };
+        foreach (var (value, label) in invalidNodeIds)
+        {
+            var segment = MarkerSegment($$"""{"plan_generation_id":"{{MarkerGen}}","node_ids":{{value}}}""");
+            Assert.AreEqual(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                AssertCodecRejects(segment).Code,
+                label);
+        }
+    }
+
+    [TestMethod]
+    public void MarkerTuple_EachElementVariant_IsRejected()
+    {
+        var variants = new (string Table, string ItemId, string Field, string Kind)[]
+        {
+            ("items", "$plan", "$generation", "replace_generation"),
+            ("progress_nodes", "$other", "$generation", "replace_generation"),
+            ("progress_nodes", "n1", "$generation", "replace_generation"),
+            ("progress_nodes", "$plan", "$other", "replace_generation"),
+            ("progress_nodes", "$plan", "$generation", "set"),
+            ("progress_nodes", "$plan", "title", "set"),
+        };
+        foreach (var (table, itemId, field, kind) in variants)
+        {
+            var segment = ReplicationV2SegmentBuilder.BuildSegment(
+            [
+                new ReplicationV2SegmentBuilder.BuildOp(
+                    "c0000000000000000000000000000003",
+                    ReplicationV2SegmentBuilder.DeviceId,
+                    1,
+                    "c0000000000000000000000000000003",
+                    table,
+                    itemId,
+                    field,
+                    kind,
+                    $$"""{"plan_generation_id":"{{MarkerGen}}","node_ids":[]}""",
+                    1,
+                    "",
+                    "2026-08-11T12:34:56.789+08:00"),
+            ]);
+            Assert.AreEqual(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                AssertCodecRejects(segment).Code,
+                $"{table}/{itemId}/{field}/{kind}");
+        }
+    }
+
+    private static byte[] AnchorSegment(string table, string itemId, string kind, string valueJson) =>
+        ReplicationV2SegmentBuilder.BuildSegment(
+        [
+            new ReplicationV2SegmentBuilder.BuildOp(
+                "c0000000000000000000000000000003",
+                ReplicationV2SegmentBuilder.DeviceId,
+                1,
+                "c0000000000000000000000000000003",
+                table,
+                itemId,
+                "plan_generation_id",
+                kind,
+                valueJson,
+                1,
+                "",
+                "2026-08-11T12:34:56.789+08:00"),
+        ]);
+
+    [TestMethod]
+    public async Task OrdinaryGenerationAnchor_IllegalTableItemKindValue_AreRejectedWithZeroWrites()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var service = Open(database.Path);
+
+        var genValue = "\"" + MarkerGen + "\"";
+        await AssertRejectedAsync(service, database, AnchorSegment("items", "i", "set", genValue), ReplicationV2ApplyErrorCode.UnsupportedOperation);
+        await AssertRejectedAsync(service, database, AnchorSegment("progress_nodes", "$plan", "set", genValue), ReplicationV2ApplyErrorCode.UnsupportedOperation);
+        await AssertRejectedAsync(service, database, AnchorSegment("progress_nodes", "n1", "delete", "null"), ReplicationV2ApplyErrorCode.UnsupportedOperation);
+        await AssertRejectedAsync(service, database, AnchorSegment("progress_nodes", "n1", "replace_generation", genValue), ReplicationV2ApplyErrorCode.UnsupportedOperation);
+
+        foreach (var invalidValue in new[] { "\"\"", "\"ABC\"", "\"abc\"", "5", "null" })
+        {
+            await AssertRejectedAsync(service, database, AnchorSegment("progress_nodes", "n1", "set", invalidValue), ReplicationV2ApplyErrorCode.UnsupportedOperation);
+        }
+    }
+
+    [TestMethod]
+    public void MarkerValue_GenerationTrailingNewlineOrControlChars_AreRejected()
+    {
+        // .NET regex 的 $ 会匹配结尾换行之前；generation 必须 \A[0-9a-f]{32}\z 全串匹配。
+        var invalidValues = new (string Value, string Label)[]
+        {
+            ("\"e0000000000000000000000000000005\\n\"", "trailing LF"),
+            ("\"e0000000000000000000000000000005\\r\\n\"", "trailing CRLF"),
+            ("\"e0000000000000000000000000000005\\t\"", "trailing TAB"),
+        };
+        foreach (var (value, label) in invalidValues)
+        {
+            var segment = MarkerSegment($$"""{"plan_generation_id":{{value}},"node_ids":[]}""");
+            Assert.AreEqual(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                AssertCodecRejects(segment).Code,
+                label);
+        }
+    }
+
+    [TestMethod]
+    public void OrdinaryGenerationAnchor_TrailingNewlineValue_IsRejected()
+    {
+        var segment = AnchorSegment(
+            "progress_nodes",
+            "n1",
+            "set",
+            "\"e0000000000000000000000000000005\\n\"");
+
+        Assert.AreEqual(
+            ReplicationV2ApplyErrorCode.UnsupportedOperation,
+            AssertCodecRejects(segment).Code);
     }
 
     private static byte[] ReorderValueJsonFirst(byte[] segment)

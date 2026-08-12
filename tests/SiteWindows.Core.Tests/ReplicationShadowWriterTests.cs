@@ -22,7 +22,7 @@ public sealed class ReplicationShadowWriterTests
         await using var database = await CreateLegacyDatabaseAsync();
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
-        Assert.AreEqual("1.7", result.SchemaVersion);
+        Assert.AreEqual("1.8", result.SchemaVersion);
         Assert.IsTrue(result.ReplicationOpsTableCreated);
         Assert.IsTrue(result.ReplicationFieldVersionsTableCreated);
         Assert.IsTrue(result.ReplicationPeerCursorsTableCreated);
@@ -105,7 +105,7 @@ public sealed class ReplicationShadowWriterTests
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
         Assert.AreEqual("pc-fixed00", await database.GetMetaAsync("device_id"));
-        Assert.AreEqual("1.7", result.SchemaVersion);
+        Assert.AreEqual("1.8", result.SchemaVersion);
         var eventIds = await ReadTimelineEventIdsAsync(database.Path);
         Assert.IsTrue(eventIds.All(id => id.StartsWith("legacy:pc-fixed00:", StringComparison.Ordinal)));
     }
@@ -156,7 +156,7 @@ public sealed class ReplicationShadowWriterTests
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
         CollectionAssert.AreEqual(eventIdsAfterFirst, await ReadTimelineEventIdsAsync(database.Path));
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class ReplicationShadowWriterTests
 
         Assert.AreEqual(1, results.Count(result => result.ReplicationOpsTableCreated));
         Assert.AreEqual(1, results.Count(result => result.SchemaVersionUpdated));
-        Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -230,7 +230,7 @@ public sealed class ReplicationShadowWriterTests
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
-        Assert.AreEqual("1.7", result.SchemaVersion);
+        Assert.AreEqual("1.8", result.SchemaVersion);
         await using var connection = await OpenReadOnlyAsync(database.Path);
         Assert.AreEqual(
             0L,
@@ -977,7 +977,7 @@ public sealed class ReplicationShadowWriterTests
     }
 
     [TestMethod]
-    public async Task ProgressImport_JournalsFinalSemanticDiffWithoutReplaceGeneration()
+    public async Task ProgressImport_JournalsCompleteGenerationBatchWithMarker()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenProgressWriter(database);
@@ -994,14 +994,16 @@ public sealed class ReplicationShadowWriterTests
         Assert.AreEqual(1, result.Loaded);
         var ops = await ReadOpsAsync(database.Path);
         var importOps = ops.Skip(opsAfterNode.Count).ToList();
-        Assert.AreEqual(0, importOps.Count(op => op.Kind == "replace_generation"), "CR-031 不得发 replace_generation。");
+        Assert.AreEqual(1, importOps.Count(op => op.Kind == "replace_generation"), "CR-034 年度导入必须发 1 个 replace_generation marker。");
         Assert.AreEqual(1, importOps.Count(op => op.ItemId == "new-1" && op.Field == "$entity"));
+        Assert.AreEqual(21, importOps.Count(op => op.ItemId == "new-1" && op.Field != "$entity"), "每个 incoming 节点必须恰好 21 个 set 字段。");
         Assert.AreEqual(1, importOps.Count(op => op.ItemId == "old-1" && op.Field == "$entity" && op.Kind == "delete"));
+        Assert.AreEqual(1 + 22 + 1, importOps.Count, "完整 batch = 1 marker + N*22 + removedDeletes。");
         Assert.AreEqual(1, importOps.Select(op => op.BatchId).Distinct().Count(), "年度导入必须是单批。");
     }
 
     [TestMethod]
-    public async Task ProgressImport_UnchangedLegacySurvivorEmitsNoOperations()
+    public async Task ProgressImport_UnchangedLegacySurvivorStillEmitsCompleteBatch()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var node = await OpenProgressWriter(database).AddLocalNodeAsync(new ProgressNodeDraft
@@ -1020,12 +1022,15 @@ public sealed class ReplicationShadowWriterTests
         await OpenImport(database).ImportYearlyPlanAsync(
             await WritePlanAsync(JsonSerializer.Serialize(new[] { node })));
 
-        Assert.AreEqual(0, (await ReadOpsAsync(database.Path)).Count,
-            "迁移后的 legacy 保留节点若冻结值未变，不得把 clear/reinsert 记成伪编辑。");
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(1 + 22, ops.Count,
+            "CR-034：重复导入相同内容仍必须发出完整 batch（1 marker + 22 ops），不得被 no-op 过滤。");
+        Assert.AreEqual(1, ops.Count(op => op.Kind == "replace_generation"));
+        Assert.AreEqual(22, ops.Count(op => op.ItemId == "legacy-survivor"), "保留节点必须 $entity + 21 set 全量发出。");
     }
 
     [TestMethod]
-    public async Task ProgressImport_SurvivingLegacyNodeEmitsOnlyChangedFrozenFields()
+    public async Task ProgressImport_SurvivingLegacyNodeEmitsCompleteBatchWithNewValues()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var node = await OpenProgressWriter(database).AddLocalNodeAsync(new ProgressNodeDraft
@@ -1044,10 +1049,9 @@ public sealed class ReplicationShadowWriterTests
             await WritePlanAsync(JsonSerializer.Serialize(new[] { node with { Title = "新标题" } })));
 
         var ops = await ReadOpsAsync(database.Path);
-        Assert.AreEqual(1, ops.Count);
-        Assert.AreEqual("title", ops[0].Field);
-        Assert.AreEqual("legacy-changed", ops[0].ItemId);
-        Assert.AreEqual("新标题", ParseString(ops[0].ValueJson));
+        Assert.AreEqual(1 + 22, ops.Count, "CR-034：年度导入是完整 replace，必须发完整 batch。");
+        var titleOp = ops.Single(op => op.ItemId == "legacy-changed" && op.Field == "title");
+        Assert.AreEqual("新标题", ParseString(titleOp.ValueJson));
     }
 
     // ─────────────────────────── v1 对端合并（§2.3） ───────────────────────────
@@ -1314,6 +1318,378 @@ public sealed class ReplicationShadowWriterTests
         }
 
         Assert.AreEqual("1.0", document.RootElement.GetProperty("schema_version").GetString());
+    }
+
+    // ─────────────────────────── CR-034 阶段 B 红灯：marker 收集与 journal 落盘 ───────────────────────────
+
+    private const string FirstGeneration = "e0000000000000000000000000000005";
+
+    [TestMethod]
+    public async Task Journal_PlanGenerationMarker_SharesTransactionIdentityAndWritesFieldVersion()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var deviceId = await database.GetMetaAsync("device_id");
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddPlanGenerationReplacement(FirstGeneration, ["n2", "n1"], at);
+            collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("节点一"), at);
+            collector.AddRegister("progress_nodes", "n2", "title", "set", JsonSerializer.SerializeToElement("节点二"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(3, ops.Count);
+        var marker = ops.Single(op => op.Kind == "replace_generation");
+        Assert.AreEqual("progress_nodes", marker.Tbl);
+        Assert.AreEqual("$plan", marker.ItemId);
+        Assert.AreEqual("$generation", marker.Field);
+        Assert.AreEqual(deviceId, marker.OriginDeviceId);
+        Assert.AreEqual("", marker.BaseOpId, "首代 marker base_op_id 必须为空。");
+
+        using (var doc = JsonDocument.Parse(marker.ValueJson))
+        {
+            Assert.AreEqual(FirstGeneration, doc.RootElement.GetProperty("plan_generation_id").GetString());
+            CollectionAssert.AreEqual(
+                new[] { "n1", "n2" },
+                doc.RootElement.GetProperty("node_ids").EnumerateArray().Select(id => id.GetString()!).ToArray(),
+                "node_ids 必须按 ordinal 排序后发出，保证确定性 JSON。");
+        }
+
+        Assert.AreEqual(1, ops.Select(op => op.BatchId).Distinct().Count(), "marker 与节点 ops 必须共用 batch_id。");
+        Assert.AreEqual(1, ops.Select(op => op.LogicalVersion).Distinct().Count(), "marker 与节点 ops 必须共用 logical_version。");
+        Assert.AreEqual(1, ops.Select(op => op.CreatedAt).Distinct().Count(), "marker 与节点 ops 必须共用 created_at。");
+        Assert.AreEqual(1L, ops[0].OriginSeq, "marker 按 ordinal 排序后必须第一个分配 origin_seq。");
+        CollectionAssert.AreEqual(
+            Enumerable.Range(1, 3).Select(value => (long)value).ToList(),
+            ops.Select(op => op.OriginSeq).ToList(),
+            "marker 与节点 ops 的 origin/relay seq 必须连续且 ordinal。");
+
+        var versions = await ReadFieldVersionsAsync(database.Path);
+        var markerVersion = versions.Single(v => v.Field == "$generation");
+        Assert.AreEqual("progress_nodes", markerVersion.Tbl);
+        Assert.AreEqual("$plan", markerVersion.ItemId);
+        Assert.AreEqual(marker.OpId, markerVersion.OpId, "field_versions(progress_nodes,$plan,$generation) 必须指向 marker。");
+        Assert.AreEqual(2, versions.Count(v => v.Field == "title"));
+    }
+
+    [TestMethod]
+    public async Task Journal_SecondGenerationMarker_BaseChainsToFirstMarker()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at));
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddPlanGenerationReplacement("f0000000000000000000000000000006", ["n2"], at));
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(2, ops.Count);
+        Assert.AreEqual("", ops[0].BaseOpId, "首代 marker base 必须为空。");
+        Assert.AreEqual(ops[0].OpId, ops[1].BaseOpId, "第二代 marker base 必须指向 flush 前有效上一 marker。");
+    }
+
+    [TestMethod]
+    public async Task Journal_EmptyPlanMarker_IsLegal()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddPlanGenerationReplacement(FirstGeneration, [], at));
+
+        var ops = await ReadOpsAsync(database.Path);
+        var marker = ops.Single();
+        using var doc = JsonDocument.Parse(marker.ValueJson);
+        Assert.AreEqual(0, doc.RootElement.GetProperty("node_ids").GetArrayLength(), "空计划 marker 必须 node_ids=[]。");
+    }
+
+    [TestMethod]
+    public void Collector_AddPlanGenerationReplacement_RejectsDuplicateOrIllegalInput()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration, ["n1", "n1"], at), "重复 node id");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement("E0000000000000000000000000000005", [], at), "大写 generation");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement("abc", [], at), "短 generation");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement("", [], at), "空 generation");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration, ["$n1"], at), "$ 前缀 node id");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration, [""], at), "空 node id");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration, [new string('中', 50)], at), "UTF-8 超 128 字节 node id");
+
+        var collector = new ReplicationCollector();
+        collector.AddPlanGenerationReplacement(FirstGeneration, [], at);
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddPlanGenerationReplacement("f0000000000000000000000000000006", [], at), "双 marker");
+    }
+
+    [TestMethod]
+    public void Collector_AddPlanGenerationReplacement_RejectsTrailingNewlineGeneration()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration + "\n", [], at), "尾随 LF");
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplicationCollector().AddPlanGenerationReplacement(FirstGeneration + "\r\n", [], at), "尾随 CRLF");
+    }
+
+    [TestMethod]
+    public void Collector_AddRegister_RejectsPlanItemIdInAnyTable()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+        var collector = new ReplicationCollector();
+
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddRegister("progress_nodes", "$plan", "title", "set", JsonSerializer.SerializeToElement("x"), at), "$plan 普通字段");
+        Assert.AreEqual(0, collector.Mutations.Count, "被拒的 AddRegister 不得留下 mutation。");
+
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddRegister("items", "$plan", "text", "set", JsonSerializer.SerializeToElement("x"), at), "其他表 $plan item");
+        Assert.AreEqual(0, collector.Mutations.Count, "被拒的 AddRegister 不得留下 mutation。");
+    }
+
+    [TestMethod]
+    public void Collector_AfterMarker_RejectsNonProgressNodesRegistersAndTimeline()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+        var collector = new ReplicationCollector();
+        collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+        var before = collector.Mutations.ToList();
+
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddRegister("items", "i", "text", "set", JsonSerializer.SerializeToElement("x"), at), "marker 后 items register");
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddTimelineAppend("i", at, "pc", "note", "x", at), "marker 后 timeline append");
+        CollectionAssert.AreEqual(before, collector.Mutations.ToList(), "失败调用前后 mutations 必须逐项相等。");
+
+        collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("节点"), at);
+        Assert.AreEqual(2, collector.Mutations.Count, "marker + 普通 progress_nodes 节点寄存器必须允许（阶段 C 使用该组合）。");
+    }
+
+    [TestMethod]
+    public void Collector_AddPlanGenerationReplacement_RejectsMixedExistingMutations()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        // 顺序 1：items 先，marker 后——拒绝且不留 marker。
+        var itemsFirst = new ReplicationCollector();
+        itemsFirst.AddRegister("items", "i", "text", "set", JsonSerializer.SerializeToElement("x"), at);
+        var beforeItems = itemsFirst.Mutations.ToList();
+        Assert.ThrowsException<ArgumentException>(() =>
+            itemsFirst.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at), "items 先 marker 后");
+        CollectionAssert.AreEqual(beforeItems, itemsFirst.Mutations.ToList(), "失败调用前后 mutations 必须逐项相等。");
+        Assert.AreEqual(0, itemsFirst.Mutations.Count(m => m.Kind == "replace_generation"), "不得留下 marker。");
+
+        // 顺序 1：timeline 先，marker 后——拒绝。
+        var timelineFirst = new ReplicationCollector();
+        timelineFirst.AddTimelineAppend("i", at, "pc", "note", "x", at);
+        Assert.ThrowsException<ArgumentException>(() =>
+            timelineFirst.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at), "timeline 先 marker 后");
+
+        // 普通 progress_nodes 节点寄存器先，marker 后——允许组成完整 batch。
+        var nodeFirst = new ReplicationCollector();
+        nodeFirst.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("节点"), at);
+        nodeFirst.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+        Assert.AreEqual(2, nodeFirst.Mutations.Count, "marker + 普通 progress_nodes 节点寄存器必须允许。");
+        Assert.AreEqual(1, nodeFirst.Mutations.Count(m => m.Kind == "replace_generation"));
+    }
+
+    [TestMethod]
+    public void Collector_AddRegister_RejectsGenerationRegisterInAnyOrder()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        // 先通用调用再 marker：通用调用必须立即抛，不留下任何 mutation。
+        var genericFirst = new ReplicationCollector();
+        Assert.ThrowsException<ArgumentException>(() =>
+            genericFirst.AddRegister("progress_nodes", "$plan", "$generation", "set", JsonSerializer.SerializeToElement(FirstGeneration), at));
+        Assert.AreEqual(0, genericFirst.Mutations.Count, "被拒的 AddRegister 不得留下半条 mutation。");
+        genericFirst.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+        Assert.AreEqual(1, genericFirst.Mutations.Count);
+        Assert.AreEqual("replace_generation", genericFirst.Mutations[0].Kind, "只允许 marker 生成 $generation 寄存器。");
+
+        // 先 marker 再通用 $generation/set：通用调用抛，marker 保留，不得生成同寄存器污染。
+        var markerFirst = new ReplicationCollector();
+        markerFirst.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+        Assert.ThrowsException<ArgumentException>(() =>
+            markerFirst.AddRegister("progress_nodes", "$plan", "$generation", "set", JsonSerializer.SerializeToElement(FirstGeneration), at));
+        Assert.AreEqual(1, markerFirst.Mutations.Count);
+        Assert.AreEqual(0, markerFirst.Mutations.Count(m => m.Kind == "set"), "$generation 不得出现普通 set。");
+    }
+
+    [TestMethod]
+    public async Task Journal_ForcePersist_OverridesSameValueNoOpFilter()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at));
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at, forcePersist: true));
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(2, ops.Count, "forcePersist=true 必须覆盖同值 no-op 过滤。");
+        Assert.AreEqual(1L, ops[0].LogicalVersion);
+        Assert.AreEqual(2L, ops[1].LogicalVersion);
+        Assert.AreEqual(ops[0].OpId, ops[1].BaseOpId, "强制落盘 op 仍沿既有 base 链。");
+    }
+
+    [TestMethod]
+    public async Task Journal_ForcePersist_CoalesceKeepsLogicalOr()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at));
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            // 先 forcePersist=true 再普通 false：合并后必须保持 true（逻辑 OR）。
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at, forcePersist: true);
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement("甲"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(2, ops.Count, "同寄存器合并后 ForcePersist 必须逻辑 OR，不能被后一次 false 清除。");
+        using var doc = JsonDocument.Parse(ops[1].ValueJson);
+        Assert.AreEqual("甲", doc.RootElement.GetString());
+    }
+
+    [TestMethod]
+    public void Collector_AfterMarker_RejectsDollarOrOversizeNodeItem()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+        var collector = new ReplicationCollector();
+        collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+        var before = collector.Mutations.ToList();
+
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddRegister("progress_nodes", "$ghost", "title", "set", JsonSerializer.SerializeToElement("x"), at), "marker 后 $ 前缀 item");
+        Assert.ThrowsException<ArgumentException>(() =>
+            collector.AddRegister("progress_nodes", new string('n', 129), "title", "set", JsonSerializer.SerializeToElement("x"), at), "marker 后超长 item");
+        CollectionAssert.AreEqual(before, collector.Mutations.ToList(), "失败调用不得留下 mutation。");
+    }
+
+    [TestMethod]
+    public void Collector_AddPlanGenerationReplacement_RejectsExistingDollarOrOversizeNodeMutations()
+    {
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        var dollar = new ReplicationCollector();
+        dollar.AddRegister("progress_nodes", "$ghost", "title", "set", JsonSerializer.SerializeToElement("x"), at);
+        var beforeDollar = dollar.Mutations.ToList();
+        Assert.ThrowsException<ArgumentException>(() =>
+            dollar.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at), "已有 $ 前缀 mutation 时 marker 拒绝");
+        CollectionAssert.AreEqual(beforeDollar, dollar.Mutations.ToList(), "失败调用不得留下 marker。");
+        Assert.AreEqual(0, dollar.Mutations.Count(m => m.Kind == "replace_generation"));
+
+        var oversize = new ReplicationCollector();
+        oversize.AddRegister("progress_nodes", new string('n', 129), "title", "set", JsonSerializer.SerializeToElement("x"), at);
+        Assert.ThrowsException<ArgumentException>(() =>
+            oversize.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at), "已有超长 mutation 时 marker 拒绝");
+        Assert.AreEqual(0, oversize.Mutations.Count(m => m.Kind == "replace_generation"));
+    }
+
+    [TestMethod]
+    public async Task Journal_NoOpFilteredOversizeMutation_NotCountedInDefensiveLimits()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        // 预置历史同值但单 value >1MiB 的 op/FV：collector 同值 no-op + 一个小变化。
+        // 若按原始 mutations 预检会因 1MiB 误拒；按实际 persisted 只落小变化并成功。
+        var big = new string('a', 1_200_000);
+        var bigValueJson = JsonSerializer.Serialize(big);
+        await database.ExecuteAsync(
+            """
+            INSERT INTO replication_ops(op_id, origin_device_id, origin_seq, batch_id, tbl, item_id, field, kind, value_json, logical_version, base_op_id, created_at)
+            VALUES('00000000000000000000000000000001', 'pc-remote', 1, '00000000000000000000000000000002', 'items', 'a', 'text', 'set', $bigValue, 1, '', '2026-08-11T10:00:00.000+08:00');
+            INSERT INTO replication_field_versions(tbl, item_id, field, logical_version, origin_device_id, op_id)
+            VALUES('items', 'a', 'text', 1, 'pc-remote', '00000000000000000000000000000001')
+            """,
+            ("$bigValue", bigValueJson));
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddRegister("items", "a", "text", "set", JsonSerializer.SerializeToElement(big), at);
+            collector.AddRegister("items", "b", "text", "set", JsonSerializer.SerializeToElement("小变化"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(2, ops.Count, "被过滤的超大值不得计入实际 batch 限制。");
+        Assert.AreEqual("b", ops[1].ItemId, "只新增小变化 op。");
+        Assert.AreEqual("a", ops[0].ItemId, "历史超大 op 不得重发（同值 no-op 过滤）。");
+    }
+
+    [TestMethod]
+    public async Task Journal_MarkerBatchCreatedAtMismatch_ThrowsAndRollsBack()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var opsBefore = await ReadOpsAsync(database.Path);
+        var versionsBefore = await ReadFieldVersionsAsync(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], "2026-08-11T10:00:00.000+08:00");
+            collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("节点一"), "2026-08-11T10:01:00.000+08:00");
+        }));
+
+        CollectionAssert.AreEqual(opsBefore, await ReadOpsAsync(database.Path), "marker batch 时间不一致必须零写入。");
+        CollectionAssert.AreEqual(versionsBefore, await ReadFieldVersionsAsync(database.Path), "marker batch 时间不一致必须零 FV 写入。");
+    }
+
+    [TestMethod]
+    public async Task Journal_NoOpFilteringUnchanged_WhenMarkerPresent()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var at = "2026-08-11T10:00:00.000+08:00";
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+            collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("甲"), at);
+        });
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddPlanGenerationReplacement("f0000000000000000000000000000006", ["n1"], at);
+            collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("甲"), at);
+        });
+
+        var ops = await ReadOpsAsync(database.Path);
+        Assert.AreEqual(3, ops.Count, "同值 title set 必须继续被 no-op 过滤，marker 恒落盘。");
+        Assert.AreEqual(1, ops.Count(op => op.Field == "title"), "普通 set/delete no-op 过滤保持不变。");
+        Assert.AreEqual(2, ops.Count(op => op.Kind == "replace_generation"));
+        CollectionAssert.AreEqual(
+            Enumerable.Range(1, 3).Select(value => (long)value).ToList(),
+            ops.Select(op => op.OriginSeq).ToList(),
+            "no-op 过滤不得消耗本地 origin_seq。");
+    }
+
+    [TestMethod]
+    public async Task Journal_MarkerFlushFailure_RollsBackWholeTransaction()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER trg_block_marker
+            BEFORE INSERT ON replication_ops
+            WHEN NEW.kind='replace_generation'
+            BEGIN
+              SELECT RAISE(ABORT, 'blocked');
+            END
+            """);
+        var at = "2026-08-11T10:00:00.000+08:00";
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            collector.AddPlanGenerationReplacement(FirstGeneration, ["n1"], at);
+            collector.AddRegister("progress_nodes", "n1", "title", "set", JsonSerializer.SerializeToElement("甲"), at);
+        }));
+
+        Assert.AreEqual(0, (await ReadOpsAsync(database.Path)).Count, "marker 落盘失败必须整体回滚。");
+        Assert.AreEqual(0, (await ReadFieldVersionsAsync(database.Path)).Count, "marker 落盘失败必须整体回滚 FV。");
     }
 
     // ─────────────────────────── 助手 ───────────────────────────
