@@ -39,7 +39,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Row" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -50,10 +50,10 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="{StaticResource AccentBrush}" CornerRadius="2"/>
+                                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="2"/>
                                     <StackPanel Grid.Column="1" Margin="11,0,10,0">
                                         <TextBlock Text="{Binding KindText}" FontSize="{StaticResource FontTiny}"
-                                                   Foreground="{StaticResource Ink3Brush}"/>
+                                                   Foreground="{DynamicResource Ink3Brush}"/>
                                         <TextBlock Text="{Binding Summary}" Margin="0,3,0,0"
                                                    TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
@@ -69,10 +69,10 @@
             <Border Grid.Row="1" Margin="18,12" Padding="0,20"
                     Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="今天没有待提醒或到期事项" HorizontalAlignment="Center"
-                           Foreground="{StaticResource Ink3Brush}"/>
+                           Foreground="{DynamicResource Ink3Brush}"/>
             </Border>
 
-            <Border Grid.Row="2" BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
                     Padding="18,10">
                 <TextBlock Text="工程管理在后台持续提醒" Style="{StaticResource MetaText}"/>
             </Border>

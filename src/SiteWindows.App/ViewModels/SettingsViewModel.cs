@@ -35,6 +35,7 @@ public sealed class SettingsViewModel : ViewModelBase
         _peerSync = peerSync;
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
+        _isDarkTheme = ThemeService.IsDark(settings.ThemeMode);
         _peerRemark = settings.PeerRemark;
         _peerRole = settings.PeerRole;
         _multiEndpointEnabled = settings.MultiEndpointEnabled;
@@ -141,6 +142,34 @@ public sealed class SettingsViewModel : ViewModelBase
             catch (Exception ex)
             {
                 SystemMessage = $"关窗行为保存失败：{ex.Message}";
+                Raise();
+            }
+        }
+    }
+
+    private bool _isDarkTheme;
+    public bool IsDarkTheme
+    {
+        get => _isDarkTheme;
+        set
+        {
+            if (_isDarkTheme == value) return;
+            var previousTheme = _isDarkTheme;
+            var previousMode = previousTheme ? ThemeService.Dark : ThemeService.Light;
+            try
+            {
+                var nextMode = value ? ThemeService.Dark : ThemeService.Light;
+                _settings.ThemeMode = nextMode;
+                ThemeService.Apply(nextMode);
+                _isDarkTheme = value;
+                Raise();
+            }
+            catch (Exception ex)
+            {
+                try { _settings.ThemeMode = previousMode; }
+                catch { /* Preserve the previous in-memory visual state if persistence is unavailable. */ }
+                _isDarkTheme = previousTheme;
+                SystemMessage = $"主题设置保存失败：{ex.Message}";
                 Raise();
             }
         }

@@ -5,6 +5,8 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- R5: semantic palette stays ahead of token-consuming control styles. -->
+                <ResourceDictionary Source="Themes/ThemePalette.Light.xaml"/>
                 <!-- C2 视觉 token 全局唯一来源 -->
                 <ResourceDictionary Source="Themes/C2Theme.xaml"/>
             </ResourceDictionary.MergedDictionaries>

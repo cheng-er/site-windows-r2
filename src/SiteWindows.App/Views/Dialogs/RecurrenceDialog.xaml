@@ -11,7 +11,7 @@
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
@@ -35,9 +35,9 @@
             <TextBox Style="{StaticResource InputBox}" Width="100" HorizontalAlignment="Left"
                      Text="{Binding LeadDaysText, UpdateSourceTrigger=PropertyChanged}"/>
 
-            <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
-                <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource CritBrush}" TextWrapping="Wrap"/>
             </Border>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
                 <Button Style="{StaticResource Btn}" Content="取消" Click="OnClose"/>

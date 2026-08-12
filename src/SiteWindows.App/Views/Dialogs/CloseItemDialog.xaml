@@ -11,7 +11,7 @@
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
@@ -24,10 +24,10 @@
             <TextBlock Text="{Binding ResultHint}" Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
 
             <!-- 错误条：写失败原样显示，不关弹窗 -->
-            <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
-                           FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+                           FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
             </Border>
 
             <!-- 常态：提交（进二次确认态） -->
@@ -38,11 +38,11 @@
             </StackPanel>
 
             <!-- 二次确认态：闭环不可逆 -->
-            <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="12,10" Margin="0,16,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="12,10" Margin="0,16,0,0"
                     Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel>
                     <TextBlock Text="{Binding ConfirmationText}" FontSize="{StaticResource FontSmall}"
-                               Foreground="{StaticResource CritBrush}"/>
+                               Foreground="{DynamicResource CritBrush}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
                         <Button Content="返回" Style="{StaticResource Btn}" Command="{Binding BackCommand}"/>
                         <Button Content="{Binding ConfirmButtonText}" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"

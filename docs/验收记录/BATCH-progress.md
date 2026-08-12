@@ -4,3 +4,5 @@
 5062280ef482388973f428b89ad9f5a507d82938 / 站 1 证明 + v2.3 出包 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 489/0/0；App 58/0/0 / 无停点（九项迁移证明全 PASS；一次性 probe 编译装配问题已如实记证）
 
 fffa479c9cf15733bf2b37dec4a3a45cc3339e8a / B1 · R3 时间语义 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 514/0/0；App 67/0/0 / 无停点（实施会话只读进度文件元数据的过程偏差已记录；提交依据为 root 独立门禁）
+
+dd3866f7639d905586724fb35fd5c45a24ab9ec5 / B2 · R4 审计与关联 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 537/0/0；App 73/0/0 / 无停点（1.8→1.9 前置/后置真字节证明全 PASS；CR-034 F1-F7 已吸收）

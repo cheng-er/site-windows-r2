@@ -1,0 +1,79 @@
+B3 / R5 visual-theme verification evidence
+========================================
+
+Scope
+-----
+- Repository: D:\CCSwitch\claude\site-windows-r2
+- Baseline HEAD required by batch: dd3866f7639d905586724fb35fd5c45a24ab9ec5
+- Product scope: SiteWindows.App visual/theme resources and SiteWindows.App.Tests only.
+- No Core, schema, protocol, Phase C, copy/activation, csproj, or solution changes.
+
+TDD red-to-green evidence
+-------------------------
+- Initial visual contract run (focused3): 78 total, 75 passed, 3 failed.
+  Red causes: palette value remained in C2Theme; SettingsPage had no IsDarkTheme
+  binding; the first dark smoke tried to create a second WPF Application instance.
+- Follow-up focused4/5/6/7/8 runs isolated WPF resource lifecycle behavior.
+  The live-resource contract remained locked: a SetResourceReference target must
+  resolve #FBFBFA in light and #181B21 after dark activation.
+- Final focused12 green: 77 total, 77 passed, 0 failed, 0 skipped (8 s).
+  The focused10b green preceded the expanded SettingsPage live-surface
+  assertion; focused12 is the final authoritative run after the global
+  non-palette XAML hex-literal contract was enabled.
+  TRX: D:\CCSwitch\claude\site-windows-r2\work\BATCH\b3\focused12\results\focused12-app.trx
+  Log: D:\CCSwitch\claude\site-windows-r2\work\BATCH\b3\focused12\focused12-app.stdout.log
+
+Focused visual contracts covered by the final green run
+------------------------------------------------------
+- App.xaml merges ThemePalette.Light before C2Theme.
+- Light and dark dictionaries expose the same semantic key contract.
+- Every App XAML consumer uses DynamicResource for the semantic brush key set;
+  no palette values remain in C2Theme and the final static-resource scan is 0.
+- Every non-palette App XAML file is free of hex color literals (final scan: 0);
+  GoodBgColor/GoodBgBrush is part of both palette contracts.
+- SettingsPage binds the persisted IsDarkTheme switch.
+- A live, attached SetResourceReference canvas and an already-created
+  SettingsPage surface change #FBFBFA -> #181B21 -> #FBFBFA when ThemeService
+  changes the active palette.
+- One shared STA WPF Application renders pages and dialogs in both light and
+  dark palettes, with binding-error capture enabled.
+
+Fresh Debug gate
+----------------
+1. dotnet restore SiteWindows.sln --artifacts-path work\BATCH\b3\debug-gate\artifacts
+   Result: succeeded.
+2. dotnet build SiteWindows.sln --no-restore --configuration Debug
+   --artifacts-path work\BATCH\b3\debug-gate\artifacts
+   Result: 0 warnings, 0 errors (2.55 s).
+   Log: D:\CCSwitch\claude\site-windows-r2\work\BATCH\b3\debug-gate-final\build-debug.stdout.log
+3. dotnet test tests\SiteWindows.Core.Tests\SiteWindows.Core.Tests.csproj
+   --no-build --configuration Debug --artifacts-path work\BATCH\b3\debug-gate\artifacts
+   --results-directory work\BATCH\b3\debug-gate-final\results
+   Result: 537 total, 537 passed, 0 failed, 0 skipped (31 s).
+   TRX: D:\CCSwitch\claude\site-windows-r2\work\BATCH\b3\debug-gate-final\results\debug-gate-final-core.trx
+
+Release / App final gate
+------------------------
+- Fresh Release solution build: 0 warnings, 0 errors.
+- Release App test: 77 total, 77 passed, 0 failed.
+  TRX directory: D:\CCSwitch\claude\site-windows-r2\work\BATCH\b3\release-final2\results
+
+Static gates
+------------
+- git diff --check: passed (exit 0).
+- Resource/XAML parsing: exercised by fresh App test compilation and both-palette
+  WPF render smoke (77/77).
+
+Protected-file final witness
+----------------------------
+- D:\CCSwitch\claude\site-console\data\console.db
+  532480 | 2026-08-10T23:18:28.9977698Z |
+  5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+- D:\CCSwitch\claude\site-console\data\M5开跑前底档-2026-08-10.db
+  446464 | 2026-08-10T00:47:30.5426820Z |
+  0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+- D:\CCSwitch\claude\restore-drill\2026-08-11\rerun-1871098\restored.db
+  540672 | 2026-08-11T09:02:49.5836636Z |
+  F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+
+All final witness values match the supplied baseline exactly.

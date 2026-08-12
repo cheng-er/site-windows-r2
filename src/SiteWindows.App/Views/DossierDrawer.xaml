@@ -12,19 +12,19 @@
         </Grid.RowDefinitions>
 
         <!-- 顶条：类型 tag + 状态点 + 来源端；右侧编辑 + 关闭 -->
-        <Border Grid.Row="0" BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,0,1"
+        <Border Grid.Row="0" BorderBrush="{DynamicResource HairBrush}" BorderThickness="0,0,0,1"
                 Padding="20,14">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Style="{StaticResource KindChip}">
                         <TextBlock Text="{Binding Item.TypeLabel}" FontSize="{StaticResource FontTiny}"
-                                   Foreground="{StaticResource Ink4Brush}"/>
+                                   Foreground="{DynamicResource Ink4Brush}"/>
                     </Border>
                     <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding Item.StatusText, Converter={StaticResource EmptyToCollapsed}}">
                         <Ellipse Width="5" Height="5" Fill="{Binding Item.StatusDot}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Item.StatusText}" Margin="6,0,0,0"
-                                   FontSize="{StaticResource FontCaption}" Foreground="{StaticResource Ink2Brush}"
+                                   FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Ink2Brush}"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock Text="{Binding Item.SourceText}" Margin="12,0,0,0"
@@ -37,7 +37,7 @@
                     <Button x:Name="CloseButton" Style="{StaticResource BtnIcon}"
                             Width="32" Height="32" Click="OnClose">
                         <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                              Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                              Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -49,17 +49,17 @@
                 <TextBlock Text="{Binding TitleText}" FontSize="{StaticResource FontTopbar}"
                            FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21"/>
 
-                <Border Background="{StaticResource CritBgBrush}" CornerRadius="8"
-                        BorderBrush="#21C0392F" BorderThickness="1" Padding="14,10" Margin="0,12,0,0"
+                <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8"
+                        BorderBrush="{DynamicResource CritBorderBrush}" BorderThickness="1" Padding="14,10" Margin="0,12,0,0"
                         Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
-                    <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
+                    <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource CritBrush}"
                                FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
                 </Border>
 
                 <!-- 原文（完整、可选中，永不改写） -->
                 <TextBlock Text="{Binding Item.Text}" Margin="0,14,0,0"
                            HorizontalAlignment="Left"
-                           FontSize="15" Foreground="{StaticResource Ink2Brush}"
+                           FontSize="15" Foreground="{DynamicResource Ink2Brush}"
                            TextWrapping="Wrap" LineHeight="27" TextTrimming="None"
                            MaxWidth="{StaticResource TextMaxWidth}"/>
 
@@ -72,7 +72,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border Height="220" Margin="0,0,0,10"
-                                    Background="{StaticResource TrackBrush}"
+                                    Background="{DynamicResource TrackBrush}"
                                     CornerRadius="8" Cursor="Hand"
                                     MouseLeftButtonUp="OnPhotoClick">
                                 <Grid>
@@ -83,7 +83,7 @@
                                         </Rectangle.Fill>
                                     </Rectangle>
                                     <TextBlock Text="照片缺失" FontSize="{StaticResource FontCaption}"
-                                               Foreground="{StaticResource Ink4Brush}"
+                                               Foreground="{DynamicResource Ink4Brush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Visibility="{Binding Exists, Converter={StaticResource BoolToVisibilityInvert}}"/>
                                 </Grid>
@@ -93,7 +93,7 @@
                 </ItemsControl>
 
                 <!-- CR-009 分条清单：卷宗中完整展示，可逐条勾选；已闭环时保留只读轨迹。 -->
-                <Border Margin="0,14,0,0" Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,10"
+                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,10"
                         Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <Grid>
@@ -116,20 +116,20 @@
                                             <ToggleButton.Template>
                                                 <ControlTemplate TargetType="ToggleButton">
                                                     <Border x:Name="Ring" Width="18" Height="18" CornerRadius="9"
-                                                            Background="Transparent" BorderBrush="#CBCED2" BorderThickness="1.5"
+                                                            Background="Transparent" BorderBrush="{DynamicResource ChoiceBorderBrush}" BorderThickness="1.5"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <Path x:Name="Check" Data="{StaticResource IconCheck}" Width="11" Height="11"
-                                                              Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6"
+                                                              Stretch="Uniform" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
                                                               Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsChecked" Value="True">
-                                                            <Setter TargetName="Ring" Property="Background" Value="{StaticResource GoodBrush}"/>
-                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                            <Setter TargetName="Ring" Property="Background" Value="{DynamicResource GoodBrush}"/>
+                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource GoodBrush}"/>
                                                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                                                         </Trigger>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource GoodBrush}"/>
+                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource GoodBrush}"/>
                                                         </Trigger>
                                                         <Trigger Property="IsEnabled" Value="False">
                                                             <Setter TargetName="Ring" Property="Opacity" Value="0.58"/>
@@ -140,12 +140,12 @@
                                         </ToggleButton>
                                         <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
                                                    MaxWidth="{StaticResource TextMaxWidth}" VerticalAlignment="Center"
-                                                   FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink2Brush}">
+                                                   FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink2Brush}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
                                                             <Setter Property="TextDecorations" Value="Strikethrough"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -160,7 +160,7 @@
                 </Border>
 
                 <!-- 信息区：纯文字 kv -->
-                <Border Margin="0,14,0,0" Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,10">
+                <Border Margin="0,14,0,0" Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -177,7 +177,7 @@
                                         <TextBlock Text="{Binding Key}" Style="{StaticResource MetaText}"/>
                                         <TextBlock Grid.Column="1" Text="{Binding Value}"
                                                    FontSize="{StaticResource FontSmall}"
-                                                   Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
+                                                   Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -185,7 +185,7 @@
                     </Grid>
                 </Border>
 
-                <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,16"/>
+                <Border Background="{DynamicResource Hair2Brush}" Height="1" Margin="0,16"/>
 
                 <!-- 按天分节时间线（只读） -->
                 <TextBlock Text="时间线" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
@@ -196,7 +196,7 @@
                         <DataTemplate>
                             <StackPanel Margin="0,10,0,0">
                                 <TextBlock Text="{Binding Header}" FontSize="{StaticResource FontCaption}"
-                                           FontWeight="SemiBold" Foreground="{StaticResource Ink3Brush}"/>
+                                           FontWeight="SemiBold" Foreground="{DynamicResource Ink3Brush}"/>
                                 <ItemsControl ItemsSource="{Binding Entries}" Margin="0,4,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -207,14 +207,14 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding TimeText}"
                                                            FontSize="{StaticResource FontLabel}"
-                                                           Foreground="{StaticResource Ink4Brush}"
+                                                           Foreground="{DynamicResource Ink4Brush}"
                                                            Typography.NumeralAlignment="Tabular"/>
                                                 <StackPanel Grid.Column="1">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Style="{StaticResource KindChip}">
                                                             <TextBlock Text="{Binding ActionLabel}"
                                                                        FontSize="{StaticResource FontMini}"
-                                                                       Foreground="{StaticResource Ink3Brush}"/>
+                                                                       Foreground="{DynamicResource Ink3Brush}"/>
                                                         </Border>
                                                         <TextBlock Text="{Binding ByText}" Margin="8,0,0,0"
                                                                    Style="{StaticResource MetaText}"
@@ -223,7 +223,7 @@
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding Content}" Margin="0,4,0,0"
                                                                FontSize="{StaticResource FontSmall}"
-                                                               Foreground="{StaticResource Ink2Brush}"
+                                                               Foreground="{DynamicResource Ink2Brush}"
                                                                TextWrapping="Wrap" LineHeight="20"
                                                                Visibility="{Binding Content, Converter={StaticResource EmptyToCollapsed}}"/>
                                                 </StackPanel>
@@ -237,13 +237,13 @@
                 </ItemsControl>
 
                 <!-- 底部操作 -->
-                <Border Background="{StaticResource Hair2Brush}" Height="1" Margin="0,20,0,14"/>
+                <Border Background="{DynamicResource Hair2Brush}" Height="1" Margin="0,20,0,14"/>
                 <Grid Visibility="{Binding CanClose, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource BtnPrimary}" Content="完成闭环"
                                 Command="{Binding CloseCommand}" MinWidth="104"/>
                         <Button Style="{StaticResource Btn}" Content="终止闭环"
-                                Foreground="{StaticResource CritBrush}"
+                                Foreground="{DynamicResource CritBrush}"
                                 Command="{Binding TerminateCommand}" Margin="10,0,0,0"/>
                     </StackPanel>
                     <TextBlock Text="{Binding IncompleteStepText}" HorizontalAlignment="Right"

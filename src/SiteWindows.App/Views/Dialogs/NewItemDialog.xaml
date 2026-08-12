@@ -10,24 +10,24 @@
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="14,0"/>
             <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
-            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="{StaticResource PanelBrush}"
-                                BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
+                        <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
                                 CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -46,7 +46,7 @@
                                VerticalAlignment="Center"/>
                     <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                         <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                              Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                              Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                     </Button>
                 </Grid>
 
@@ -161,10 +161,10 @@
                            Visibility="{Binding IsTask, Converter={StaticResource BoolToVisibility}}"/>
 
                 <!-- 截止留空提示（待补全队列口径，02§五） -->
-                <Border Background="{StaticResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,8,0,0"
+                <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,8,0,0"
                         Visibility="{Binding ShowDueHint, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="截止留空：将进入待补全队列，可在工作台补全" TextWrapping="Wrap"
-                               FontSize="{StaticResource FontCaption}" Foreground="{StaticResource WarnBrush}"/>
+                               FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource WarnBrush}"/>
                 </Border>
 
                 <!-- 提醒（问题/任务） -->
@@ -180,14 +180,14 @@
                 </Grid>
 
                 <!-- W4 嗅探建议：只在点击采纳后填字段，绝不自动落库 -->
-                <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+                <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource HairBrush}"
                         BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
                         Visibility="{Binding HasSniffSuggestion, Converter={StaticResource BoolToVisibility}}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="{Binding SniffSourceLabel}" Style="{StaticResource MetaText}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding SniffText}" Margin="0,3,8,0" Foreground="{StaticResource Ink2Brush}"
+                            <TextBlock Text="{Binding SniffText}" Margin="0,3,8,0" Foreground="{DynamicResource Ink2Brush}"
                                        TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1" Style="{StaticResource BtnSmall}" Content="采纳" MinHeight="40"
@@ -196,10 +196,10 @@
                 </Border>
 
                 <!-- 错误条：写失败原样显示，不关弹窗 -->
-                <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+                <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
                         Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
                     <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
-                               FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+                               FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
                 </Border>
 
                 <!-- 底部按钮 -->

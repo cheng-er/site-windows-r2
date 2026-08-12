@@ -10,29 +10,29 @@
                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
-            <Border Background="#142B8A3E" CornerRadius="8" Padding="12,10" Margin="0,16,0,0">
+            <Border Background="{DynamicResource GoodBgBrush}" CornerRadius="8" Padding="12,10" Margin="0,16,0,0">
                 <StackPanel Orientation="Horizontal">
                     <Path Data="{StaticResource IconCheck}" Width="14" Height="14" Stretch="Uniform"
-                          Stroke="{StaticResource GoodBrush}" StrokeThickness="1.8" VerticalAlignment="Center"/>
+                          Stroke="{DynamicResource GoodBrush}" StrokeThickness="1.8" VerticalAlignment="Center"/>
                     <TextBlock Text="工程进度.json 已清空重建完成" Margin="8,0,0,0"
-                               FontSize="{StaticResource FontSmall}" Foreground="{StaticResource GoodBrush}"
+                               FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource GoodBrush}"
                                FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
 
             <UniformGrid Columns="2" Margin="0,16,0,0">
-                <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,6,6">
+                <Border Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,6,6">
                     <StackPanel>
                         <TextBlock Text="{Binding Cleared}" FontSize="20" FontWeight="SemiBold"
                                    Typography.NumeralAlignment="Tabular"/>
                         <TextBlock Text="清空旧节点" Margin="0,4,0,0" Style="{StaticResource MetaText}"/>
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="6,0,0,6">
+                <Border Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="14,12" Margin="6,0,0,6">
                     <StackPanel>
                         <TextBlock Text="{Binding Loaded}" FontSize="20" FontWeight="SemiBold"
                                    Typography.NumeralAlignment="Tabular"/>

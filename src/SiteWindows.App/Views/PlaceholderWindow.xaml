@@ -3,13 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="400" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource CanvasBrush}"
+        Background="{DynamicResource CanvasBrush}"
         FontFamily="Segoe UI, Microsoft YaHei UI">
     <Border Margin="14" Style="{StaticResource CardPanel}">
         <StackPanel Margin="22,20">
             <TextBlock x:Name="TitleText" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"/>
             <TextBlock x:Name="MessageText" Margin="0,10,0,0" FontSize="{StaticResource FontSmall}"
-                       Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap" MaxWidth="340"/>
+                       Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" MaxWidth="340"/>
             <Button x:Name="OkButton" Content="知道了" Style="{StaticResource BtnPrimary}"
                     HorizontalAlignment="Right" Margin="0,18,0,0" Click="OnOk"/>
         </StackPanel>

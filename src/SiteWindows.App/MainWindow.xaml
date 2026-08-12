@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:SiteWindows.App.ViewModels"
         xmlns:views="clr-namespace:SiteWindows.App.Views"
         Title="工程管理" Width="1440" Height="900" MinWidth="1200" MinHeight="720"
-        Background="{StaticResource PageBgBrush}"
+        Background="{DynamicResource PageBgBrush}"
         FontFamily="Segoe UI, Microsoft YaHei UI">
     <Window.Resources>
         <!-- VM → 页 映射 -->
@@ -46,8 +46,8 @@
         </Grid.ColumnDefinitions>
 
         <!-- ══ 左侧导航（C2 aside，236px） ══ -->
-        <Border Grid.Column="0" Background="{StaticResource SideBrush}"
-                BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource SideBrush}"
+                BorderBrush="{DynamicResource HairBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -60,15 +60,15 @@
                     <Border Width="23" Height="23" CornerRadius="6">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#28292F" Offset="0"/>
-                                <GradientStop Color="#121315" Offset="1"/>
+                                <GradientStop Color="{DynamicResource BrandStartColor}" Offset="0"/>
+                                <GradientStop Color="{DynamicResource BrandEndColor}" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
                         <Grid>
                             <TextBlock Text="E" FontFamily="Georgia" FontWeight="Bold" FontStyle="Italic"
-                                       FontSize="12.5" Foreground="#FFFFFF" Margin="-1,0,0,0"
+                                       FontSize="12.5" Foreground="{DynamicResource OnAccentBrush}" Margin="-1,0,0,0"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Ellipse Width="4" Height="4" Fill="#2E9BF0"
+                            <Ellipse Width="4" Height="4" Fill="{DynamicResource BrandMarkAccentBrush}"
                                      HorizontalAlignment="Right" VerticalAlignment="Top"
                                      Margin="0,3.8,3.4,0"/>
                         </Grid>
@@ -115,13 +115,13 @@
                 </ScrollViewer>
 
                 <!-- 栏底同步状态点 -->
-                <Border Grid.Row="2" BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
+                <Border Grid.Row="2" BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
                         Padding="16,14,16,14">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="6" Height="6" Fill="{Binding SyncDot}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SyncStatusText}" Margin="8,0,0,0"
                                    FontSize="{StaticResource FontLabel}"
-                                   Foreground="{StaticResource Ink3Brush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -138,8 +138,8 @@
             </Grid.RowDefinitions>
 
             <!-- 顶栏：页名 + 日期 + 立即同步 + 新建 -->
-            <Border Grid.Row="0" Background="{StaticResource TopbarBrush}"
-                    BorderBrush="{StaticResource HairBrush}" BorderThickness="0,0,0,1"
+            <Border Grid.Row="0" Background="{DynamicResource TopbarBrush}"
+                    BorderBrush="{DynamicResource HairBrush}" BorderThickness="0,0,0,1"
                     Padding="32,13">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -147,7 +147,7 @@
                                    FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding TodayText}" Margin="11,0,0,0"
                                    FontSize="{StaticResource FontCaption}"
-                                   Foreground="{StaticResource Ink3Brush}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"
                                    Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -155,7 +155,7 @@
                                 IsEnabled="{Binding CanSyncNow}" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconSync}" Width="13" Height="13" Stretch="Uniform"
-                                      Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
+                                      Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.5"
                                       VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding SyncButtonText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -163,7 +163,7 @@
                         <Button Style="{StaticResource BtnPrimary}" Command="{Binding NewItemCommand}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconPlus}" Width="13" Height="13" Stretch="Uniform"
-                                      Stroke="#FFFFFF" StrokeThickness="1.6"
+                                       Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
                                       VerticalAlignment="Center"/>
                                 <TextBlock Text="新建事项" Margin="6,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -173,26 +173,26 @@
             </Border>
 
             <!-- W3-F 断流 >1 天红条压顶 -->
-            <Border Grid.Row="1" Background="{StaticResource CritBgBrush}"
-                    BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="32,10"
+            <Border Grid.Row="1" Background="{DynamicResource CritBgBrush}"
+                    BorderBrush="{DynamicResource CritBorderBrush}" BorderThickness="0,0,0,1" Padding="32,10"
                     Visibility="{Binding SyncOutageWarning, Converter={StaticResource EmptyToCollapsed}}">
-                <TextBlock Text="{Binding SyncOutageWarning}" Foreground="{StaticResource CritBrush}"
+                <TextBlock Text="{Binding SyncOutageWarning}" Foreground="{DynamicResource CritBrush}"
                            FontSize="{StaticResource FontSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </Border>
 
             <!-- 库异常横幅 -->
-            <Border Grid.Row="2" Background="{StaticResource CritBgBrush}"
-                    BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="32,10"
+            <Border Grid.Row="2" Background="{DynamicResource CritBgBrush}"
+                    BorderBrush="{DynamicResource CritBorderBrush}" BorderThickness="0,0,0,1" Padding="32,10"
                     Visibility="{Binding DatabaseError, Converter={StaticResource EmptyToCollapsed}}">
-                <TextBlock Text="{Binding DatabaseError}" Foreground="{StaticResource CritBrush}"
+                <TextBlock Text="{Binding DatabaseError}" Foreground="{DynamicResource CritBrush}"
                            FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
             </Border>
 
             <!-- F3 双轨防撞黄条：旧版平台在跑时提示勿两边同时写入 -->
-            <Border Grid.Row="3" Background="{StaticResource WarnBgBrush}"
-                    BorderBrush="#29B57D15" BorderThickness="0,0,0,1" Padding="32,10"
+            <Border Grid.Row="3" Background="{DynamicResource WarnBgBrush}"
+                    BorderBrush="{DynamicResource WarnBorderBrush}" BorderThickness="0,0,0,1" Padding="32,10"
                     Visibility="{Binding LegacyWarning, Converter={StaticResource EmptyToCollapsed}}">
-                <TextBlock Text="{Binding LegacyWarning}" Foreground="{StaticResource WarnBrush}"
+                <TextBlock Text="{Binding LegacyWarning}" Foreground="{DynamicResource WarnBrush}"
                            FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
             </Border>
 
@@ -202,9 +202,9 @@
 
                 <!-- 抽屉遮罩 + 面板 -->
                 <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">
-                    <Border Background="#38000000" MouseLeftButtonDown="OnDrawerMaskClick"/>
-                    <Border HorizontalAlignment="Right" Width="480" Background="{StaticResource PanelBrush}"
-                            BorderBrush="{StaticResource HairBrush}" BorderThickness="1,0,0,0"
+                    <Border Background="{DynamicResource DrawerScrimBrush}" MouseLeftButtonDown="OnDrawerMaskClick"/>
+                    <Border HorizontalAlignment="Right" Width="480" Background="{DynamicResource PanelBrush}"
+                            BorderBrush="{DynamicResource HairBrush}" BorderThickness="1,0,0,0"
                             Effect="{StaticResource CardShadow}">
                         <views:DossierDrawer DataContext="{Binding Dossier}"/>
                     </Border>
@@ -212,16 +212,16 @@
 
                 <!-- 写成功轻提示回执（01 U10；右下角，2.8s 自动消隐） -->
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20"
-                        Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource HairBrush}"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HairBrush}"
                         BorderThickness="1" CornerRadius="8" Padding="14,9"
                         Effect="{StaticResource CardShadow}"
                         Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="{StaticResource IconCheck}" Width="12" Height="12" Stretch="Uniform"
-                              Stroke="{StaticResource GoodBrush}" StrokeThickness="1.8"
+                              Stroke="{DynamicResource GoodBrush}" StrokeThickness="1.8"
                               VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding ToastText}" Margin="8,0,0,0"
-                                   FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink2Brush}"
+                                   FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink2Brush}"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>

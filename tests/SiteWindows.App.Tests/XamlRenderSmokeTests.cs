@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.ViewModels;
+using SiteWindows.App.Services;
 using SiteWindows.App.Views;
 using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
@@ -18,42 +19,71 @@ namespace SiteWindows.App.Tests;
 public sealed class XamlRenderSmokeTests
 {
     [TestMethod]
-    public void AllPagesAndDialogs_RenderWithoutBindingErrors()
+    public void AllPagesAndDialogs_RenderWithoutBindingErrors_InLightAndDarkPalettes()
     {
-        RunOnSta(() =>
+        WpfTestHost.Run(() =>
         {
-            var application = CreateApplication();
+            var application = CreateOrConfigureApplication();
             using var bindingErrors = new BindingErrorScope();
             try
             {
-                foreach (var (name, factory) in PageFactories())
-                {
-                    RenderPage(factory());
-                    bindingErrors.AssertNone(name);
-                }
-
-                foreach (var (name, factory) in WindowFactories())
-                {
-                    RenderWindow(factory());
-                    bindingErrors.AssertNone(name);
-                }
+                RenderAllSurfaces(bindingErrors, "light");
+                ThemeService.Apply(ThemeService.Dark);
+                RenderAllSurfaces(bindingErrors, "dark");
             }
             finally
             {
-                application.Shutdown();
+                ClearThemeResources(application);
             }
         });
     }
 
-    private static Application CreateApplication()
+    private static void RenderAllSurfaces(BindingErrorScope bindingErrors, string theme)
     {
-        var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        foreach (var (name, factory) in PageFactories())
+        {
+            RenderPage(factory());
+            bindingErrors.AssertNone($"{theme}/{name}");
+        }
+
+        foreach (var (name, factory) in WindowFactories())
+        {
+            RenderWindow(factory());
+            bindingErrors.AssertNone($"{theme}/{name}");
+        }
+    }
+
+    private static Application CreateOrConfigureApplication()
+    {
+        var application = Application.Current;
+        if (application is null) throw new InvalidOperationException("The shared WPF test host must create Application.Current.");
+        ClearThemeResources(application);
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/ThemePalette.Light.xaml"),
+        });
         application.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/C2Theme.xaml"),
         });
         return application;
     }
+
+    private static void ClearThemeResources(Application application)
+    {
+        for (var index = application.Resources.MergedDictionaries.Count - 1; index >= 0; index--)
+        {
+            if (application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("ThemePalette.", StringComparison.OrdinalIgnoreCase) == true ||
+                application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("C2Theme.xaml", StringComparison.OrdinalIgnoreCase) == true)
+                application.Resources.MergedDictionaries.RemoveAt(index);
+        }
+    }
+
+    /*
+     * A WPF AppDomain permits one Application instance.  Light and dark render
+     * coverage deliberately run through the same instance so palette switching
+     * also exercises live DynamicResource replacement.
+     */
 
     private static IEnumerable<(string Name, Func<FrameworkElement> Factory)> PageFactories()
     {
@@ -162,27 +192,6 @@ public sealed class XamlRenderSmokeTests
         return null;
     }
 
-    private static void RunOnSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(60)), "WPF render smoke timed out.");
-        if (failure is not null)
-            Assert.Fail(failure.ToString());
-    }
-
     private sealed class BindingErrorScope : IDisposable
     {
         private readonly TraceSource _source = PresentationTraceSources.DataBindingSource;
@@ -255,6 +264,7 @@ public sealed class XamlRenderSmokeTests
         public bool IsAutoStartEnabled { get; set; }
         public string AutoStartStateText => "未启用";
         public bool ExitOnClose { get; set; }
+        public bool IsDarkTheme { get; set; }
         public string BackupStateText => "最近 2026-08-10 12:00:00";
         public object? BackupNowCommand => null;
         public object? OpenAuditLogCommand => null;

@@ -11,17 +11,17 @@
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MetaText}" Margin="0,6,0,0"/>
 
             <!-- 错误条：写失败原样显示，不关弹窗 -->
-            <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,12,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,12,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
                 <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
-                           FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+                           FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
             </Border>
 
             <!-- 三档整行大按钮（现场墙钟 +08:00 计算） -->

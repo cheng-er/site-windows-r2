@@ -22,6 +22,22 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        try
+        {
+            ThemeService.Apply(new AppSettingsService().ThemeMode);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                ThemeService.Apply(ThemeService.Light);
+            }
+            catch (Exception fallbackException)
+            {
+                DiagnosticLog.Default.Write("theme", $"主题浅色回退失败：{fallbackException.Message}");
+            }
+            DiagnosticLog.Default.Write("theme", $"主题初始化失败，已回退浅色：{ex.Message}");
+        }
         WindowsNotificationService.Initialize();
 
         _singleInstance = new SingleInstanceService();

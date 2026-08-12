@@ -13,13 +13,13 @@
                 <TextBlock Text="同步冲突" FontSize="22" FontWeight="SemiBold"/>
                 <TextBlock Text="{Binding OpenCountText}" Margin="12,2,0,0"
                            FontSize="{StaticResource FontLabel}"
-                           Foreground="{StaticResource Ink3Brush}" VerticalAlignment="Center"/>
+                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding StatusText}" Margin="14,2,0,0"
                            FontSize="{StaticResource FontLabel}"
-                           Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center"/>
+                           Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"/>
                 <TextBlock Text="处理中…" Margin="14,2,0,0"
                            FontSize="{StaticResource FontLabel}"
-                           Foreground="{StaticResource WarnBrush}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center"
                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -28,10 +28,10 @@
             </StackPanel>
         </Grid>
 
-        <Border Grid.Row="1" Background="{StaticResource CritBgBrush}"
-                BorderBrush="#21C0392F" BorderThickness="0,0,0,1" Padding="14,8" Margin="0,8,0,0"
+        <Border Grid.Row="1" Background="{DynamicResource CritBgBrush}"
+                BorderBrush="{DynamicResource CritBorderBrush}" BorderThickness="0,0,0,1" Padding="14,8" Margin="0,8,0,0"
                 Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
-            <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}"
+            <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource CritBrush}"
                        FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"/>
         </Border>
 
@@ -52,12 +52,12 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                     VerticalAlignment="Center">
-                                            <Border Background="#22E0A030" CornerRadius="4" Padding="8,3">
-                                                <TextBlock Text="胜方" Foreground="{StaticResource WarnBrush}"
+                                            <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="4" Padding="8,3">
+                                                <TextBlock Text="胜方" Foreground="{DynamicResource WarnBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>
-                                            <Border Background="#222E9BF0" CornerRadius="4" Padding="8,3" Margin="6,0,0,0">
-                                                <TextBlock Text="败方" Foreground="#2E9BF0"
+                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="4" Padding="8,3" Margin="6,0,0,0">
+                                                <TextBlock Text="败方" Foreground="{DynamicResource InfoBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>
                                         </StackPanel>
@@ -68,37 +68,37 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <Border Background="{StaticResource SideBrush}" CornerRadius="6" Padding="12"
-                                                BorderBrush="{StaticResource HairBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SideBrush}" CornerRadius="6" Padding="12"
+                                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1">
                                             <StackPanel>
                                                 <TextBlock Text="胜方（winner）" FontSize="{StaticResource FontSmall}"
-                                                           Foreground="{StaticResource Ink3Brush}"/>
+                                                           Foreground="{DynamicResource Ink3Brush}"/>
                                                 <TextBlock Text="{Binding WinnerOpId}" Margin="0,4,0,0"
                                                            FontSize="{StaticResource FontTiny}" TextWrapping="Wrap"
-                                                           Foreground="{StaticResource Ink2Brush}"/>
+                                                           Foreground="{DynamicResource Ink2Brush}"/>
                                                 <TextBlock Text="{Binding WinnerValueJson}" Margin="0,6,0,0"
                                                            FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"
                                                            FontFamily="Consolas"/>
                                                 <TextBlock Margin="0,4,0,0" FontSize="{StaticResource FontTiny}"
-                                                           Foreground="{StaticResource Ink3Brush}">
+                                                           Foreground="{DynamicResource Ink3Brush}">
                                                     <Run Text="版本 "/><Run Text="{Binding WinnerLogicalVersion, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding WinnerOrigin, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
                                         </Border>
-                                        <Border Grid.Column="1" Background="{StaticResource SideBrush}" CornerRadius="6"
+                                        <Border Grid.Column="1" Background="{DynamicResource SideBrush}" CornerRadius="6"
                                                 Padding="12" Margin="10,0,0,0"
-                                                BorderBrush="{StaticResource HairBrush}" BorderThickness="1">
+                                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1">
                                             <StackPanel>
                                                 <TextBlock Text="败方（loser）" FontSize="{StaticResource FontSmall}"
-                                                           Foreground="{StaticResource Ink3Brush}"/>
+                                                           Foreground="{DynamicResource Ink3Brush}"/>
                                                 <TextBlock Text="{Binding LoserOpId}" Margin="0,4,0,0"
                                                            FontSize="{StaticResource FontTiny}" TextWrapping="Wrap"
-                                                           Foreground="{StaticResource Ink2Brush}"/>
+                                                           Foreground="{DynamicResource Ink2Brush}"/>
                                                 <TextBlock Text="{Binding LoserValueJson}" Margin="0,6,0,0"
                                                            FontSize="{StaticResource FontSmall}" TextWrapping="Wrap"
                                                            FontFamily="Consolas"/>
                                                 <TextBlock Margin="0,4,0,0" FontSize="{StaticResource FontTiny}"
-                                                           Foreground="{StaticResource Ink3Brush}">
+                                                           Foreground="{DynamicResource Ink3Brush}">
                                                     <Run Text="版本 "/><Run Text="{Binding LoserLogicalVersion, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding LoserOrigin, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
@@ -112,7 +112,7 @@
                                              ToolTip="自定义值必须是合法 JSON"/>
                                     <TextBlock Text="自定义值必须是合法 JSON" Margin="2,3,0,0"
                                                FontSize="{StaticResource FontTiny}"
-                                               Foreground="{StaticResource CritBrush}"
+                                               Foreground="{DynamicResource CritBrush}"
                                                Visibility="{Binding ShowCustomHint, Converter={StaticResource BoolToVisibility}}"/>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">

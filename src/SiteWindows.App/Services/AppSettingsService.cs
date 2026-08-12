@@ -38,6 +38,20 @@ public sealed class AppSettingsService
         }
     }
 
+    public string ThemeMode
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return ThemeService.Normalize(key?.GetValue("ThemeMode") as string);
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("ThemeMode", ThemeService.Normalize(value), RegistryValueKind.String);
+        }
+    }
+
     public bool IsAutoStartEnabled
     {
         get

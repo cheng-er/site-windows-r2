@@ -10,11 +10,11 @@
         <StackPanel>
 
             <!-- 0) 断流红条（W2 接入后启用真实判断，当前默认隐藏） -->
-            <Border Background="{StaticResource CritBgBrush}" BorderBrush="#21C0392F"
+            <Border Background="{DynamicResource CritBgBrush}" BorderBrush="{DynamicResource CritBorderBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,20"
                     Visibility="{Binding IsStaleBannerVisible, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="同步断流 · 云盘可能未同步（W2 接入后启用真实判断）"
-                           Foreground="{StaticResource CritBrush}"
+                           Foreground="{DynamicResource CritBrush}"
                            FontSize="{StaticResource FontSmall}"/>
             </Border>
 
@@ -30,7 +30,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="20,13" BorderBrush="{StaticResource Hair2Brush}"
+                            <Border Padding="20,13" BorderBrush="{DynamicResource Hair2Brush}"
                                     BorderThickness="1,0,0,0">
                                 <Border.Style>
                                     <Style TargetType="Border">
@@ -50,10 +50,10 @@
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsDim}" Value="True">
-                                                        <Setter Property="Foreground" Value="#B9BEC6"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Ink4Brush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsCrit}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -61,7 +61,7 @@
                                     </TextBlock>
                                     <TextBlock Text="{Binding LabelText}" Margin="0,3,0,0"
                                                FontSize="{StaticResource FontLabel}"
-                                               Foreground="{StaticResource Ink3Brush}"/>
+                                               Foreground="{DynamicResource Ink3Brush}"/>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -83,17 +83,17 @@
                                    FontWeight="SemiBold">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                    <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding FocusMainIsCrit}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
                         <TextBlock Text="{Binding FocusSub}" FontSize="{StaticResource FontCaption}"
-                                   Foreground="{StaticResource Ink3Brush}" Margin="4,0,0,0"/>
+                                   Foreground="{DynamicResource Ink3Brush}" Margin="4,0,0,0"/>
                     </StackPanel>
                 </Grid>
                 <ItemsControl ItemsSource="{Binding ReminderGroups}">
@@ -107,10 +107,10 @@
                                         VerticalAlignment="Center">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{StaticResource SideBrush}"/>
+                                            <Setter Property="Background" Value="{DynamicResource SideBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsLateGroup}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource CritBgBrush}"/>
+                                                    <Setter Property="Background" Value="{DynamicResource CritBgBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -120,10 +120,10 @@
                                                Typography.NumeralAlignment="Tabular">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsLateGroup}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -136,7 +136,7 @@
                                 <ItemsControl ItemsSource="{Binding Items}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border BorderBrush="{StaticResource Hair2Brush}"
+                                            <Border BorderBrush="{DynamicResource Hair2Brush}"
                                                     BorderThickness="0,0,0,1"
                                                     Padding="16,8">
                                                 <Grid>
@@ -151,7 +151,7 @@
                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                             <TextBlock Text="{Binding TimeText}"
                                                                        FontSize="{StaticResource FontCaption}"
-                                                                       Foreground="{StaticResource Ink3Brush}"
+                                                                       Foreground="{DynamicResource Ink3Brush}"
                                                                        Typography.NumeralAlignment="Tabular">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -165,7 +165,7 @@
                                                             </TextBlock>
                                                             <TextBlock Text="{Binding OverdueText}"
                                                                        FontSize="{StaticResource FontCaption}"
-                                                                       Foreground="{StaticResource CritBrush}"
+                                                                       Foreground="{DynamicResource CritBrush}"
                                                                        Typography.NumeralAlignment="Tabular"
                                                                        Visibility="Collapsed">
                                                                 <TextBlock.Style>
@@ -180,7 +180,7 @@
                                                             </TextBlock>
                                                             <TextBlock Text="{Binding DueSuffixText}"
                                                                        FontSize="{StaticResource FontCaption}"
-                                                                       Foreground="{StaticResource Ink3Brush}"
+                                                                       Foreground="{DynamicResource Ink3Brush}"
                                                                        Typography.NumeralAlignment="Tabular"
                                                                        Visibility="Collapsed">
                                                                 <TextBlock.Style>
@@ -222,7 +222,7 @@
             </StackPanel>
 
             <!-- 3) 待补全队列 -->
-            <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+            <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource HairBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14"
                     Visibility="{Binding HasObligationSuggestion, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
@@ -230,7 +230,7 @@
                     <StackPanel>
                         <TextBlock Text="{Binding ObligationSourceLabel}" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding ObligationText}" Margin="0,4,12,0"
-                                   Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
+                                   Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource BtnSmall}" Content="今日忽略" MinHeight="40"
@@ -246,11 +246,11 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                         <TextBlock Style="{StaticResource SectionHeader}" Text="待补全"/>
                         <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
-                                Background="{StaticResource CritBgBrush}"
+                                Background="{DynamicResource CritBgBrush}"
                                 VerticalAlignment="Center">
                             <TextBlock Text="{Binding QueueCountText}"
                                        FontSize="{StaticResource FontCaption}"
-                                       Foreground="{StaticResource CritBrush}"
+                                       Foreground="{DynamicResource CritBrush}"
                                        Typography.NumeralAlignment="Tabular"/>
                         </Border>
                     </StackPanel>
@@ -261,7 +261,7 @@
                     <ItemsControl ItemsSource="{Binding CompletionQueue}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource Hair2Brush}"
+                                <Border BorderBrush="{DynamicResource Hair2Brush}"
                                         BorderThickness="0,0,0,1" Padding="16,13">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -273,7 +273,7 @@
                                                 <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding TypeLabel}"
                                                                FontSize="{StaticResource FontTiny}"
-                                                               Foreground="{StaticResource Ink4Brush}"/>
+                                                               Foreground="{DynamicResource Ink4Brush}"/>
                                                 </Border>
                                                 <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
                                                            Margin="10,0,0,0" VerticalAlignment="Center"
@@ -282,15 +282,15 @@
                                             </StackPanel>
                                             <TextBlock Text="{Binding MissingText}" Margin="0,8,0,0"
                                                        FontSize="{StaticResource FontCaption}"
-                                                       Foreground="{StaticResource CritBrush}"/>
+                                                       Foreground="{DynamicResource CritBrush}"/>
                                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0"
                                                         Visibility="{Binding SuggestText, Converter={StaticResource EmptyToCollapsed}}">
                                                 <TextBlock Text="{Binding SuggestionSourceLabel}" FontSize="{StaticResource FontCaption}"
-                                                           Foreground="{StaticResource Ink3Brush}"/>
+                                                           Foreground="{DynamicResource Ink3Brush}"/>
                                                 <TextBlock Text=" · " FontSize="{StaticResource FontCaption}"
-                                                           Foreground="{StaticResource Ink3Brush}"/>
+                                                           Foreground="{DynamicResource Ink3Brush}"/>
                                                 <TextBlock Text="{Binding SuggestText}" FontSize="{StaticResource FontCaption}"
-                                                           Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"/>
+                                                           Foreground="{DynamicResource Ink3Brush}" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"
@@ -343,11 +343,11 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Label}"
                                                    FontSize="{StaticResource FontCaption}"
-                                                   Foreground="{StaticResource Ink2Brush}"
+                                                   Foreground="{DynamicResource Ink2Brush}"
                                                    VerticalAlignment="Center"/>
                                         <Grid Grid.Column="1" x:Name="Track" Height="6"
                                               VerticalAlignment="Center" Margin="12,0">
-                                            <Border CornerRadius="3" Background="{StaticResource TrackBrush}"/>
+                                            <Border CornerRadius="3" Background="{DynamicResource TrackBrush}"/>
                                             <Border CornerRadius="3" HorizontalAlignment="Left"
                                                     Background="{Binding BarBrush}">
                                                 <Border.Width>
@@ -360,7 +360,7 @@
                                         </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding CountText}"
                                                    FontSize="{StaticResource FontCaption}"
-                                                   Foreground="{StaticResource Ink2Brush}"
+                                                   Foreground="{DynamicResource Ink2Brush}"
                                                    HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"
                                                    Typography.NumeralAlignment="Tabular"/>
@@ -380,7 +380,7 @@
                                                    Fill="{Binding DotBrush}" VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding Label}" Margin="5,0,12,0"
                                                    FontSize="{StaticResource FontMini}"
-                                                   Foreground="{StaticResource Ink3Brush}"
+                                                   Foreground="{DynamicResource Ink3Brush}"
                                                    VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -411,11 +411,11 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Label}"
                                                    FontSize="{StaticResource FontCaption}"
-                                                   Foreground="{StaticResource Ink2Brush}"
+                                                   Foreground="{DynamicResource Ink2Brush}"
                                                    VerticalAlignment="Center"/>
                                         <Grid Grid.Column="1" x:Name="Track" Height="6"
                                               VerticalAlignment="Center" Margin="12,0">
-                                            <Border CornerRadius="3" Background="{StaticResource TrackBrush}"/>
+                                            <Border CornerRadius="3" Background="{DynamicResource TrackBrush}"/>
                                             <Border CornerRadius="3" HorizontalAlignment="Left"
                                                     Background="{Binding BarBrush}">
                                                 <Border.Width>
@@ -428,7 +428,7 @@
                                         </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding CountText}"
                                                    FontSize="{StaticResource FontCaption}"
-                                                   Foreground="{StaticResource Ink2Brush}"
+                                                   Foreground="{DynamicResource Ink2Brush}"
                                                    HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"
                                                    Typography.NumeralAlignment="Tabular"/>
@@ -436,11 +436,11 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
+                        <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
                                 Margin="0,14,0,0" Padding="0,11,0,0">
                             <TextBlock Text="{Binding ProgressLegend}"
                                        FontSize="{StaticResource FontMini}"
-                                       Foreground="{StaticResource Ink3Brush}"
+                                       Foreground="{DynamicResource Ink3Brush}"
                                        Typography.NumeralAlignment="Tabular"/>
                         </Border>
                     </StackPanel>
@@ -466,7 +466,7 @@
                         <ItemsControl ItemsSource="{Binding SyncRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{StaticResource Hair2Brush}"
+                                    <Border BorderBrush="{DynamicResource Hair2Brush}"
                                             BorderThickness="0,0,0,1" Padding="0,7">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -475,7 +475,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding Key}"
                                                        FontSize="{StaticResource FontSmall}"
-                                                       Foreground="{StaticResource Ink3Brush}"/>
+                                                       Foreground="{DynamicResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="1" Text="{Binding Value}"
                                                        FontSize="{StaticResource FontSmall}"
                                                        FontWeight="SemiBold"
@@ -484,10 +484,10 @@
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsCrit}" Value="True">
-                                                                <Setter Property="Foreground" Value="{StaticResource CritBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsGood}" Value="True">
-                                                                <Setter Property="Foreground" Value="{StaticResource GoodBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource GoodBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -498,11 +498,11 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0"
+                        <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
                                 Margin="0,14,0,0" Padding="0,11,0,0">
                             <TextBlock Text="{Binding SyncLegend}"
                                        FontSize="{StaticResource FontMini}"
-                                       Foreground="{StaticResource Ink3Brush}"/>
+                                       Foreground="{DynamicResource Ink3Brush}"/>
                         </Border>
                     </StackPanel>
                 </Border>

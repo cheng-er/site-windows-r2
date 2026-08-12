@@ -11,7 +11,7 @@
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
@@ -24,17 +24,17 @@
                          TextChanged="OnUsernameChanged"/>
                 <TextBlock x:Name="UsernamePlaceholder" Text="{Binding UsernamePlaceholder}"
                            Margin="13,0,0,0" VerticalAlignment="Center"
-                           Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                           Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
             </Grid>
 
             <TextBlock Text="密码" Style="{StaticResource MetaText}" Margin="0,13,0,5"/>
             <Grid>
                 <PasswordBox x:Name="PasswordBox" Height="40" Padding="10,8"
-                             BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                             Background="{StaticResource PanelBrush}" PasswordChanged="OnPasswordChanged"/>
+                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
+                             Background="{DynamicResource PanelBrush}" PasswordChanged="OnPasswordChanged"/>
                 <TextBlock x:Name="PasswordPlaceholder" Text="{Binding PasswordPlaceholder}"
                            Margin="13,0,0,0" VerticalAlignment="Center"
-                           Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                           Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
             </Grid>
             <TextBlock Text="密码仅保存在本机 config.json，界面不回显。"
                        Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
@@ -42,9 +42,9 @@
             <CheckBox Style="{StaticResource PillToggle}" Margin="0,16,0,0"
                       IsChecked="{Binding IsSyncEnabled}" Content="启用同步"/>
 
-            <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
+            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
                     Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
-                <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CritBrush}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource CritBrush}" TextWrapping="Wrap"/>
             </Border>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">

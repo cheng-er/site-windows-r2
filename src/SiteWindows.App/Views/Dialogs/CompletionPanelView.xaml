@@ -4,10 +4,10 @@
              xmlns:dialogs="clr-namespace:SiteWindows.App.Views.Dialogs">
     <!-- 补全面板（F3）：「确认入账」弹窗与卷宗抽屉共用，字段行与按钮全部自带 -->
     <StackPanel>
-        <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+        <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource HairBrush}"
                 BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10"
                 Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="{Binding SuggestionSourceLabel}" Foreground="{StaticResource Ink3Brush}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding SuggestionSourceLabel}" Foreground="{DynamicResource Ink3Brush}" FontWeight="SemiBold"/>
         </Border>
         <!-- 分类（仅问题） -->
         <Grid Visibility="{Binding IsIssue, Converter={StaticResource BoolToVisibility}}">
@@ -75,17 +75,17 @@
         </Grid>
 
         <!-- 错误条：写失败 / 空变更原样显示 -->
-        <Border Background="{StaticResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+        <Border Background="{DynamicResource CritBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
                 Visibility="{Binding ErrorText, Converter={StaticResource EmptyToCollapsed}}">
             <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
-                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource CritBrush}"/>
+                       FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
         </Border>
 
         <!-- 软提醒黄条：下一步留空（02§五 口径） -->
-        <Border Background="{StaticResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
+        <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="6" Padding="10,6" Margin="0,10,0,0"
                 Visibility="{Binding IsSoftWarning, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="还没写下一步——写清由谁、在何时、完成什么" TextWrapping="Wrap"
-                       FontSize="{StaticResource FontCaption}" Foreground="{StaticResource WarnBrush}"/>
+                       FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource WarnBrush}"/>
         </Border>
 
         <!-- 常态按钮行 -->

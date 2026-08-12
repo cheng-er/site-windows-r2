@@ -1,0 +1,63 @@
+using System.Windows;
+
+namespace SiteWindows.App.Services;
+
+/// <summary>
+/// Owns the replaceable semantic palette. Base control styles stay loaded while
+/// this service swaps only the first palette dictionary, allowing DynamicResource
+/// consumers to react without rebuilding pages or changing application behavior.
+/// </summary>
+public static class ThemeService
+{
+    public const string Light = "light";
+    public const string Dark = "dark";
+
+    private const string LightPalette = "Themes/ThemePalette.Light.xaml";
+    private const string DarkPalette = "Themes/ThemePalette.Dark.xaml";
+
+    public static bool IsDark(string? mode) => string.Equals(mode, Dark, StringComparison.OrdinalIgnoreCase);
+
+    public static string Normalize(string? mode) => IsDark(mode) ? Dark : Light;
+
+    public static void Apply(string? mode)
+    {
+        var application = Application.Current;
+        if (application is null) return;
+
+        if (!application.Dispatcher.CheckAccess())
+        {
+            application.Dispatcher.Invoke(() => Apply(mode));
+            return;
+        }
+
+        var palettePath = IsDark(mode) ? DarkPalette : LightPalette;
+        var dictionaries = application.Resources.MergedDictionaries;
+        var currentIndex = -1;
+        for (var index = 0; index < dictionaries.Count; index++)
+        {
+            if (!IsPalette(dictionaries[index])) continue;
+            currentIndex = index;
+            break;
+        }
+
+        var replacement = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/SiteWindows.App;component/{palettePath}", UriKind.Absolute),
+        };
+        if (currentIndex >= 0)
+        {
+            // Removing then reinserting is the WPF resource-change notification
+            // path for source-backed dictionaries. Keep palette ahead of C2Theme.
+            dictionaries.RemoveAt(currentIndex);
+            dictionaries.Insert(currentIndex, replacement);
+        }
+        else
+        {
+            dictionaries.Insert(0, replacement);
+        }
+    }
+
+    private static bool IsPalette(ResourceDictionary dictionary) =>
+        dictionary.Source?.OriginalString.Contains("ThemePalette.", StringComparison.OrdinalIgnoreCase) == true;
+
+}

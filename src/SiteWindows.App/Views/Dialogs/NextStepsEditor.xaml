@@ -13,7 +13,7 @@
             <Setter Property="MinWidth" Value="40"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
         </Style>
     </UserControl.Resources>
 
@@ -33,7 +33,7 @@
                                      Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Text="一条下一步…" IsHitTestVisible="False" Margin="13,0,0,0"
                                        VerticalAlignment="Center"
-                                       FontSize="{StaticResource FontSmall}" Foreground="{StaticResource Ink4Brush}"
+                                       FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink4Brush}"
                                        Visibility="{Binding Text, ElementName=Tb, Converter={StaticResource EmptyToVisible}}"/>
                         </Grid>
 

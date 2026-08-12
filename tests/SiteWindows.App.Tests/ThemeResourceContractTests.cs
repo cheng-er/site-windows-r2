@@ -1,0 +1,186 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.App;
+using SiteWindows.App.ViewModels;
+
+namespace SiteWindows.App.Tests;
+
+[TestClass]
+public sealed class ThemeResourceContractTests
+{
+    private static readonly string[] RequiredPaletteKeys =
+    [
+        "CanvasColor", "PanelColor", "SideColor", "InkColor", "Ink2Color", "Ink3Color", "Ink4Color",
+        "HairColor", "Hair2Color", "HoverColor", "AccentColor", "AccentSoftColor", "CritColor",
+        "CritBgColor", "WarnColor", "WarnBgColor", "GoodColor", "GoodBgColor", "NeutralColor", "TrackColor",
+        "CanvasBrush", "PanelBrush", "SideBrush", "InkBrush", "Ink2Brush", "Ink3Brush", "Ink4Brush",
+        "HairBrush", "Hair2Brush", "HoverBrush", "AccentBrush", "AccentSoftBrush", "CritBrush",
+        "CritBgBrush", "CritBorderBrush", "WarnBrush", "WarnBgBrush", "WarnBorderBrush", "GoodBrush", "GoodBgBrush", "NeutralBrush", "TrackBrush",
+        "PageBgBrush", "TopbarBrush", "OnAccentBrush", "AccentHoverBrush", "ControlFillBrush",
+        "ControlHoverBrush", "DrawerScrimBrush", "FocusRingBrush", "InfoBrush", "InfoBgBrush",
+        "InfoSoftBrush", "ChoiceBorderBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
+        "BrandMarkBrush", "BrandMarkAccentBrush",
+    ];
+
+    [TestMethod]
+    public void AppResources_DeclareDefaultLightPaletteBeforeBaseStyles()
+    {
+        var appXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "App.xaml"));
+        var lightIndex = appXaml.IndexOf("ThemePalette.Light.xaml", StringComparison.Ordinal);
+        var baseIndex = appXaml.IndexOf("Themes/C2Theme.xaml", StringComparison.Ordinal);
+
+        Assert.IsTrue(lightIndex >= 0, "App.xaml must merge the light semantic palette.");
+        Assert.IsTrue(baseIndex > lightIndex,
+            "The active light palette must precede base styles that consume semantic resources.");
+    }
+
+    [TestMethod]
+    public void LightAndDarkPalettes_ExposeTheSameSemanticTokenContract()
+    {
+        var themeDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Themes");
+        var lightPath = Path.Combine(themeDirectory, "ThemePalette.Light.xaml");
+        var darkPath = Path.Combine(themeDirectory, "ThemePalette.Dark.xaml");
+
+        Assert.IsTrue(File.Exists(lightPath), "Light semantic palette is missing.");
+        Assert.IsTrue(File.Exists(darkPath), "Dark semantic palette is missing.");
+
+        var light = File.ReadAllText(lightPath);
+        var dark = File.ReadAllText(darkPath);
+        foreach (var key in RequiredPaletteKeys)
+        {
+            StringAssert.Contains(light, $"x:Key=\"{key}\"", $"Light palette is missing {key}.");
+            StringAssert.Contains(dark, $"x:Key=\"{key}\"", $"Dark palette is missing {key}.");
+        }
+    }
+
+    [TestMethod]
+    public void ThemeDependentXaml_UsesDynamicSemanticBrushesWithoutPageColorLiterals()
+    {
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var staticSemanticBrush = new Regex(
+            @"\{StaticResource\s+(?:CanvasBrush|PanelBrush|SideBrush|Ink(?:2|3|4)?Brush|Hair2?Brush|HoverBrush|Accent(?:Soft)?Brush|Crit(?:Bg|Border)?Brush|Warn(?:Bg|Border)?Brush|Good(?:Bg)?Brush|NeutralBrush|TrackBrush|PageBgBrush|TopbarBrush|OnAccentBrush|AccentHoverBrush|Control(?:Fill|Hover)Brush|DrawerScrimBrush|FocusRingBrush|Info(?:Bg|Soft)?Brush|ChoiceBorderBrush)\}",
+            RegexOptions.CultureInvariant);
+        var hexColor = new Regex(@"#[0-9A-Fa-f]{3,8}\b", RegexOptions.CultureInvariant);
+
+        foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories)
+                     .Where(path => !Path.GetFileName(path).StartsWith("ThemePalette.", StringComparison.Ordinal)))
+        {
+            var relative = Path.GetRelativePath(appDirectory, path);
+            var source = File.ReadAllText(path);
+            Assert.IsFalse(staticSemanticBrush.IsMatch(source), $"{relative} pins a theme brush with StaticResource.");
+            Assert.IsFalse(hexColor.IsMatch(source), $"{relative} contains a palette value outside ThemePalette.Light/Dark.");
+        }
+    }
+
+    [TestMethod]
+    public void SettingsThemeToggle_SwitchesTheConcreteApplicationPalette()
+    {
+        var settingsXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Views", "SettingsPage.xaml"));
+        StringAssert.Contains(settingsXaml, "IsChecked=\"{Binding IsDarkTheme, Mode=TwoWay}\"");
+        var isDarkTheme = typeof(SettingsViewModel).GetProperty("IsDarkTheme");
+        Assert.IsNotNull(isDarkTheme, "Settings view model must expose the persisted dark-theme switch.");
+        Assert.AreEqual(typeof(bool), isDarkTheme.PropertyType);
+
+        WpfTestHost.Run(() =>
+        {
+            var application = Application.Current;
+            Assert.IsNotNull(application, "The shared WPF test host must create Application.Current.");
+            try
+            {
+                ClearThemeResources(application);
+                application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/ThemePalette.Light.xaml"),
+                });
+                application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/C2Theme.xaml"),
+                });
+                var service = typeof(App).Assembly.GetType("SiteWindows.App.Services.ThemeService");
+                Assert.IsNotNull(service, "ThemeService must own palette replacement.");
+                var apply = service.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
+                Assert.IsNotNull(apply, "ThemeService.Apply(string) is the theme-switch contract.");
+
+                var target = new Border();
+                var host = new Window { Content = target };
+                host.Show();
+                target.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+                var lightCanvas = (SolidColorBrush)target.Background;
+                Assert.AreEqual(Color.FromRgb(251, 251, 250), lightCanvas.Color, "The live target did not resolve the initial light palette.");
+
+                var settingsPage = new Views.SettingsPage
+                {
+                    DataContext = new SettingsSmokeViewModel(),
+                };
+                var settingsHost = new Window { Content = settingsPage };
+                settingsHost.Show();
+                var settingsCanvas = FindVisualChild<Border>(settingsPage, border => border.Background is SolidColorBrush brush && brush.Color == Color.FromRgb(251, 251, 250));
+                Assert.IsNotNull(settingsCanvas, "SettingsPage did not resolve a live CanvasBrush-backed surface in light mode.");
+
+                apply.Invoke(null, ["dark"]);
+                application.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                var darkCanvas = (SolidColorBrush)target.Background;
+                Assert.AreEqual(Color.FromRgb(24, 27, 33), darkCanvas.Color, "Dark palette did not update the live resource reference.");
+                var darkSettingsCanvas = (SolidColorBrush)settingsCanvas.Background;
+                Assert.AreEqual(Color.FromRgb(24, 27, 33), darkSettingsCanvas.Color, "The already-created SettingsPage surface did not react to dark palette activation.");
+
+                apply.Invoke(null, ["light"]);
+                lightCanvas = (SolidColorBrush)target.Background;
+                Assert.AreEqual(Color.FromRgb(251, 251, 250), lightCanvas.Color, "Light palette was not restored.");
+                settingsHost.Close();
+                host.Close();
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
+    private static string RepositoryRoot()
+    {
+        foreach (var origin in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            for (var directory = new DirectoryInfo(origin); directory is not null; directory = directory.Parent)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "src", "SiteWindows.App", "App.xaml")))
+                    return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("Unable to locate the SiteWindows repository root.");
+    }
+
+    private static void ClearThemeResources(Application application)
+    {
+        for (var index = application.Resources.MergedDictionaries.Count - 1; index >= 0; index--)
+        {
+            if (application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("ThemePalette.", StringComparison.OrdinalIgnoreCase) == true ||
+                application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("C2Theme.xaml", StringComparison.OrdinalIgnoreCase) == true)
+                application.Resources.MergedDictionaries.RemoveAt(index);
+        }
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent, Func<T, bool> predicate) where T : DependencyObject
+    {
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index);
+            if (child is T match && predicate(match)) return match;
+            if (FindVisualChild(child, predicate) is { } nested) return nested;
+        }
+
+        return null;
+    }
+
+    private sealed class SettingsSmokeViewModel
+    {
+        public bool IsDarkTheme { get; set; }
+    }
+}

@@ -18,7 +18,7 @@
                            VerticalAlignment="Center"/>
                 <Button Style="{StaticResource BtnIcon}" HorizontalAlignment="Right" Click="OnClose">
                     <Path Data="{StaticResource IconClose}" Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.5"/>
+                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.5"/>
                 </Button>
             </Grid>
 
@@ -40,21 +40,21 @@
                              Text="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock x:Name="FromDatePlaceholder" Text="开始日期 yyyy-MM-dd"
                                Margin="13,0,0,0" VerticalAlignment="Center"
-                               Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                               Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
                 </Grid>
                 <Grid Grid.Column="2">
                     <TextBox x:Name="ToDateBox" Style="{StaticResource InputBox}" TextChanged="OnToDateChanged"
                              Text="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock x:Name="ToDatePlaceholder" Text="结束日期 yyyy-MM-dd"
                                Margin="13,0,0,0" VerticalAlignment="Center"
-                               Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                               Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
                 </Grid>
                 <Grid Grid.Column="4">
                     <TextBox x:Name="KeywordBox" Style="{StaticResource InputBox}" TextChanged="OnKeywordChanged"
                              Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock x:Name="KeywordPlaceholder" Text="事项 ID 关键字"
                                Margin="13,0,0,0" VerticalAlignment="Center"
-                               Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                               Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
                 </Grid>
                 <Button Grid.Column="6" Style="{StaticResource Btn}" Content="查询"
                         Command="{Binding QueryCommand}" IsEnabled="{Binding IsIdle}"/>
@@ -63,8 +63,8 @@
             </Grid>
 
             <!-- 列表 -->
-            <Border Grid.Row="2" BorderBrush="{StaticResource Hair2Brush}" BorderThickness="1" CornerRadius="8"
-                    Background="{StaticResource PanelBrush}">
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="1" CornerRadius="8"
+                    Background="{DynamicResource PanelBrush}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -81,8 +81,8 @@
                         </Grid.RowDefinitions>
 
                         <!-- 表头 -->
-                        <Border Grid.ColumnSpan="6" Background="{StaticResource SideBrush}"
-                                BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,0,0,1"
+                        <Border Grid.ColumnSpan="6" Background="{DynamicResource SideBrush}"
+                                BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,0,0,1"
                                 Padding="12,10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -106,8 +106,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel>
-                                        <Border Background="{StaticResource CanvasBrush}" Padding="12,8"
-                                                BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,0,0,1">
+                                        <Border Background="{DynamicResource CanvasBrush}" Padding="12,8"
+                                                BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,0,0,1">
                                             <TextBlock Text="{Binding HeaderText}" Style="{StaticResource MetaText}"/>
                                         </Border>
                                         <ItemsControl ItemsSource="{Binding Entries}">
@@ -126,16 +126,16 @@
                                                                    Typography.NumeralAlignment="Tabular"/>
                                                         <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="{StaticResource FontCaption}"/>
                                                         <TextBlock Grid.Column="2" Text="{Binding TableField}" FontSize="{StaticResource FontCaption}"
-                                                                   Foreground="{StaticResource Ink2Brush}" TextTrimming="CharacterEllipsis"/>
+                                                                   Foreground="{DynamicResource Ink2Brush}" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Grid.Column="3" Text="{Binding Operation}" FontSize="{StaticResource FontCaption}"
-                                                                   Foreground="{StaticResource Ink2Brush}"/>
+                                                                   Foreground="{DynamicResource Ink2Brush}"/>
                                                         <TextBlock Grid.Column="4" Text="{Binding ChangeText}" FontSize="{StaticResource FontCaption}"
-                                                                   Foreground="{StaticResource Ink2Brush}" TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{DynamicResource Ink2Brush}" TextTrimming="CharacterEllipsis"
                                                                    ToolTip="{Binding ChangeText}"/>
                                                         <TextBlock Grid.Column="5" Text="{Binding Result}" FontSize="{StaticResource FontCaption}"
-                                                                   Foreground="{StaticResource GoodBrush}"/>
+                                                                   Foreground="{DynamicResource GoodBrush}"/>
                                                         <Border Grid.ColumnSpan="6" VerticalAlignment="Bottom"
-                                                                BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,0,0,1"/>
+                                                                BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,0,0,1"/>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

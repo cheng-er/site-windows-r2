@@ -5,7 +5,19 @@
         <StackPanel>
             <TextBlock Text="设置与同步" FontSize="22" FontWeight="SemiBold"/>
             <TextBlock Text="状态来自本机实际同步轮次、注册表与 Core 备份服务。" Margin="0,7,0,20"
-                       Foreground="{StaticResource Ink3Brush}"/>
+                       Foreground="{DynamicResource Ink3Brush}"/>
+
+            <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="主题外观" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                        <TextBlock Text="在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。"
+                                   Margin="0,5,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggle}"
+                              Content="深色主题" IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"/>
+                </Grid>
+            </Border>
 
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
                 <StackPanel>
@@ -47,13 +59,13 @@
                         </StackPanel>
                     </Grid>
 
-                    <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource HairBrush}"
+                    <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource HairBrush}"
                             BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,18,0,0">
                         <StackPanel>
-                            <TextBlock Text="失败明细" FontSize="{StaticResource FontLabel}" Foreground="{StaticResource Ink3Brush}"/>
+                            <TextBlock Text="失败明细" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource Ink3Brush}"/>
                             <TextBlock Text="{Binding SyncFailureText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                             <TextBlock Text="最近同步日志" Margin="0,14,0,0" FontSize="{StaticResource FontLabel}"
-                                       Foreground="{StaticResource Ink3Brush}"/>
+                                       Foreground="{DynamicResource Ink3Brush}"/>
                             <TextBlock Text="{Binding SyncHistoryText}" Margin="0,6,0,0" TextWrapping="Wrap"
                                        FontFamily="Consolas, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular"/>
                         </StackPanel>
@@ -90,18 +102,18 @@
                     <TextBlock Text="密钥" Style="{StaticResource MetaText}" Margin="0,13,0,5"/>
                     <Grid Width="360" HorizontalAlignment="Left">
                         <PasswordBox x:Name="AiKeyBox" Height="40" Padding="10,8"
-                                     BorderBrush="{StaticResource HairBrush}" BorderThickness="1"
-                                     Background="{StaticResource PanelBrush}" PasswordChanged="OnAiKeyChanged"/>
+                                     BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
+                                     Background="{DynamicResource PanelBrush}" PasswordChanged="OnAiKeyChanged"/>
                         <TextBlock x:Name="AiKeyPlaceholder" Text="{Binding AiKeyPlaceholder}"
                                    Margin="11,0,0,0" VerticalAlignment="Center"
-                                   Foreground="{StaticResource Ink3Brush}" IsHitTestVisible="False"/>
+                                   Foreground="{DynamicResource Ink3Brush}" IsHitTestVisible="False"/>
                     </Grid>
                     <TextBlock Text="留空保存＝保留原密钥"
                                Style="{StaticResource MetaText}" Margin="0,4,0,0"/>
 
                     <Grid Margin="0,16,0,0">
                         <TextBlock Text="{Binding AiStateText}" VerticalAlignment="Center"
-                                   Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"/>
+                                   Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Style="{StaticResource Btn}" Content="保存配置" Click="OnSaveAi"
                                     IsEnabled="{Binding IsAiIdle}"/>
@@ -119,13 +131,13 @@
                         <StackPanel>
                             <TextBlock Text="周期规则" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
                             <TextBlock Text="规则在本机保存；到期结算后生成普通任务并进入同步链。"
-                                       Margin="0,5,0,0" Foreground="{StaticResource Ink3Brush}"/>
+                                       Margin="0,5,0,0" Foreground="{DynamicResource Ink3Brush}"/>
                         </StackPanel>
                         <Button HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource BtnPrimary}"
                                 Content="＋ 新建规则" Command="{Binding Recurrence.NewCommand}" MinWidth="104"/>
                     </Grid>
 
-                    <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource HairBrush}"
+                    <Border Background="{DynamicResource SideBrush}" BorderBrush="{DynamicResource HairBrush}"
                             BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16"
                             Visibility="{Binding Recurrence.HasSuggestion, Converter={StaticResource BoolToVisibility}}">
                         <Grid>
@@ -135,7 +147,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Recurrence.SuggestionSourceLabel}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Recurrence.SuggestionText}" Margin="12,0,0,0" Foreground="{StaticResource Ink2Brush}"
+                                <TextBlock Text="{Binding Recurrence.SuggestionText}" Margin="12,0,0,0" Foreground="{DynamicResource Ink2Brush}"
                                            TextTrimming="CharacterEllipsis" MaxWidth="700"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -149,7 +161,7 @@
 
                     <Border Style="{StaticResource CardPanel}">
                         <StackPanel>
-                            <Grid Background="{StaticResource SideBrush}" Height="42">
+                            <Grid Background="{DynamicResource SideBrush}" Height="42">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="2*"/>
                                     <ColumnDefinition Width="1.25*"/>
@@ -180,9 +192,9 @@
                                             <TextBlock Margin="16,0,8,0" Text="{Binding Name}" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Grid.Column="1" Text="{Binding RhythmText}" VerticalAlignment="Center"
-                                                       Foreground="{StaticResource Ink2Brush}"/>
+                                                       Foreground="{DynamicResource Ink2Brush}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding LeadText}" VerticalAlignment="Center"
-                                                       Foreground="{StaticResource Ink2Brush}"/>
+                                                       Foreground="{DynamicResource Ink2Brush}"/>
                                             <TextBlock Grid.Column="3" Text="{Binding NextDueText}" VerticalAlignment="Center"
                                                        FontFamily="Consolas, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular"/>
                                             <CheckBox Grid.Column="4" Style="{StaticResource PillToggle}"
@@ -192,15 +204,15 @@
                                             <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Style="{StaticResource BtnSmall}" Content="编辑" MinHeight="40" Command="{Binding EditCommand}"/>
                                                 <Button Style="{StaticResource BtnSmall}" Content="删除" MinHeight="40"
-                                                        Foreground="{StaticResource CritBrush}" Command="{Binding DeleteCommand}"/>
+                                                        Foreground="{DynamicResource CritBrush}" Command="{Binding DeleteCommand}"/>
                                             </StackPanel>
-                                            <Border VerticalAlignment="Bottom" Grid.ColumnSpan="6" BorderBrush="{StaticResource Hair2Brush}"
+                                            <Border VerticalAlignment="Bottom" Grid.ColumnSpan="6" BorderBrush="{DynamicResource Hair2Brush}"
                                                     BorderThickness="0,0,0,1"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="尚无周期规则" Margin="16,24" Foreground="{StaticResource Ink3Brush}">
+                            <TextBlock Text="尚无周期规则" Margin="16,24" Foreground="{DynamicResource Ink3Brush}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -223,7 +235,7 @@
                         <StackPanel>
                             <TextBlock Text="多端同步（Beta）" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
                             <TextBlock Text="每 2 分钟发布本机端点并合并对端；主机负责手机中转，从机只运行电脑间同步。"
-                                       Margin="0,5,0,0" Foreground="{StaticResource Ink3Brush}" TextWrapping="Wrap"/>
+                                       Margin="0,5,0,0" Foreground="{DynamicResource Ink3Brush}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <CheckBox HorizontalAlignment="Right" VerticalAlignment="Top" MinHeight="40"
                                   VerticalContentAlignment="Center" Content="启用多端同步"
@@ -267,15 +279,15 @@
                     </Grid>
 
                     <TextBlock Text="{Binding PeerStatusText}" Margin="0,14,0,0"
-                               Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap"
                                Visibility="{Binding PeerStatusText, Converter={StaticResource EmptyToCollapsed}}"/>
 
-                    <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource HairBrush}"
+                    <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource HairBrush}"
                             BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,14,0,0"
                             Visibility="{Binding PeerSummaries.Count, Converter={StaticResource CountToVisibility}}">
                         <StackPanel>
                             <TextBlock Text="最近合并的对端" FontSize="{StaticResource FontLabel}"
-                                       Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,8"/>
+                                       Foreground="{DynamicResource Ink3Brush}" Margin="0,0,0,8"/>
                             <ItemsControl ItemsSource="{Binding PeerSummaries}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -319,7 +331,7 @@
                                    Typography.NumeralAlignment="Tabular"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -331,7 +343,7 @@
                                    FontFamily="Consolas, Microsoft YaHei UI"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -342,7 +354,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding LastBackupText}" Typography.NumeralAlignment="Tabular"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -353,7 +365,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding LastSettlementText}" Typography.NumeralAlignment="Tabular"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -364,7 +376,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding ReminderDiagnosticsText}" TextWrapping="Wrap"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -395,7 +407,7 @@
                                   IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid MinHeight="48">
                         <StackPanel VerticalAlignment="Center">
@@ -408,7 +420,7 @@
                                   IsChecked="{Binding ExitOnClose, Mode=TwoWay}"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid MinHeight="48">
                         <StackPanel VerticalAlignment="Center">
@@ -420,7 +432,7 @@
                                 Command="{Binding BackupNowCommand}" Content="立即备份"/>
                     </Grid>
 
-                    <Border BorderBrush="{StaticResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,8"/>
 
                     <Grid MinHeight="48">
                         <StackPanel VerticalAlignment="Center">
@@ -432,7 +444,7 @@
                                 Command="{Binding OpenAuditLogCommand}" Content="查询编辑日志"/>
                     </Grid>
 
-                    <TextBlock Text="{Binding SystemMessage}" Margin="0,12,0,0" Foreground="{StaticResource CritBrush}"
+                    <TextBlock Text="{Binding SystemMessage}" Margin="0,12,0,0" Foreground="{DynamicResource CritBrush}"
                                TextWrapping="Wrap" Visibility="{Binding SystemMessage, Converter={StaticResource EmptyToCollapsed}}"/>
                 </StackPanel>
             </Border>
