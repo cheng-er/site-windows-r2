@@ -20,8 +20,11 @@ public interface IWriteHost
     /// <summary>写后整站刷新：计数角标 + 各页数据 + 打开的卷宗。</summary>
     Task RefreshAllAsync();
 
-    /// <summary>写后刷新除待办页外的页面（待办行内写已就地更新，无需整页重载）。</summary>
-    Task RefreshOthersAsync();
+    /// <summary>O2：单条事项写后按受影响切片刷新（脏页），不做整站重查。</summary>
+    Task RefreshAfterItemWriteAsync(SiteItem written);
+
+    /// <summary>O2：批量事项写后按受影响切片刷新。</summary>
+    Task RefreshAfterItemWritesAsync(IReadOnlyList<SiteItem> written);
 
     /// <summary>主窗顶栏/工作台同步卡共用的立即同步命令。</summary>
     ICommand SyncNowCommand { get; }

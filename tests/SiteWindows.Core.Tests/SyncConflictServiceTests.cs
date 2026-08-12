@@ -179,7 +179,11 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual("", row.ResolutionOpId);
         Assert.AreEqual("保留胜方", row.ResolutionNote);
         Assert.AreEqual("2026-08-11T14:00:00.000+08:00", row.ResolvedAt);
-        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path), "keep_winner 不得写业务表/edit_log/ops/field_versions。");
+        var after = await SnapshotAsync(database.Path);
+        var expected = before.ToArray();
+        expected[5]++; // edit_log：O10 要求 keep_winner 写恰好一条解决审计行
+        CollectionAssert.AreEqual(expected, after, "keep_winner 只允许一条解决审计行，不得写业务表/ops/field_versions。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "edit_log WHERE op='resolve_conflict'"), "keep_winner 必须写恰好一条 resolve_conflict 审计行。");
     }
 
     // ─────────────────────────── 7.3 dismissed ───────────────────────────
@@ -202,7 +206,11 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual("", row.ResolutionOpId);
         Assert.AreEqual("忽略", row.ResolutionNote);
         Assert.AreEqual("2026-08-11T15:00:00.000+08:00", row.ResolvedAt);
-        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path), "dismiss 不得写业务表/edit_log/ops/field_versions。");
+        var after = await SnapshotAsync(database.Path);
+        var expected = before.ToArray();
+        expected[5]++; // edit_log：O10 要求 dismiss 写恰好一条解决审计行
+        CollectionAssert.AreEqual(expected, after, "dismiss 只允许一条解决审计行，不得写业务表/ops/field_versions。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "edit_log WHERE op='resolve_conflict'"), "dismiss 必须写恰好一条 resolve_conflict 审计行。");
         Assert.AreEqual(0, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "dismissed 只从 open 收件箱隐藏。");
         Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"), "dismissed 记录绝不删除。");
     }
@@ -595,7 +603,7 @@ public sealed class SyncConflictServiceTests
     {
         await using var database = await CreateDatabaseAsync();
         var (conflictId, winnerOpId, _) = await CreateGenerationConflictAsync(database);
-        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]);
+        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts", "edit_log"]);
 
         var result = await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
             new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.KeepWinner, "", "保留胜方", DateTimeOffset.Parse("2026-08-11T14:00:00+08:00")));
@@ -609,7 +617,8 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual("", row.ResolutionOpId);
         Assert.AreEqual("保留胜方", row.ResolutionNote);
         Assert.AreEqual("2026-08-11T14:00:00.000+08:00", row.ResolvedAt);
-        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]), "keep_winner 只许改冲突行状态/解析元数据，ops/domain/tombstone/FV/edit_log/cursor 逐行不变。");
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts", "edit_log"]), "keep_winner 只许改冲突行状态/解析元数据，ops/domain/tombstone/FV/cursor 逐行不变。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "edit_log WHERE op='resolve_conflict'"), "keep_winner 必须写恰好一条 resolve_conflict 审计行（O10）。");
         Assert.AreEqual(winnerOpId, await ScalarTextAsync(database.Path, "SELECT op_id FROM replication_field_versions WHERE tbl='progress_nodes' AND item_id='$plan' AND field='$generation'"), "marker FV 仍指向 winner op。");
         Assert.AreEqual(0, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "ListOpen 不再返回该冲突。");
     }
@@ -619,7 +628,7 @@ public sealed class SyncConflictServiceTests
     {
         await using var database = await CreateDatabaseAsync();
         var (conflictId, _, _) = await CreateGenerationConflictAsync(database);
-        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]);
+        var before = await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts", "edit_log"]);
 
         var result = await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ResolveAsync(
             new SyncConflictResolutionRequest(conflictId, SyncConflictResolutionKind.Dismiss, "", "忽略", DateTimeOffset.Parse("2026-08-11T15:00:00+08:00")));
@@ -633,7 +642,8 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual("", row.ResolutionOpId);
         Assert.AreEqual("忽略", row.ResolutionNote);
         Assert.AreEqual("2026-08-11T15:00:00.000+08:00", row.ResolvedAt);
-        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts"]), "dismiss 只许改冲突行，ops/domain/tombstone/FV/edit_log/cursor 逐行不变。");
+        CollectionAssert.AreEqual(before, await SnapshotAllTablesAsync(database.Path, excluded: ["sync_conflicts", "edit_log"]), "dismiss 只许改冲突行，ops/domain/tombstone/FV/cursor 逐行不变。");
+        Assert.AreEqual(1L, await CountAsync(database.Path, "edit_log WHERE op='resolve_conflict'"), "dismiss 必须写恰好一条 resolve_conflict 审计行（O10）。");
         Assert.AreEqual(1L, await CountAsync(database.Path, "sync_conflicts"), "dismissed 记录绝不删除。");
         Assert.AreEqual(0, (await new SiteWindowsCoreFactory().OpenSyncConflictService(database.Path).ListOpenAsync()).Count, "dismissed 只从 open 收件箱隐藏。");
     }

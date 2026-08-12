@@ -957,4 +957,85 @@ public sealed class ProgressImportServiceTests
         string LockedBy,
         string PlanGenerationId);
     private sealed record TombstoneSnapshot(string Id, string DeletedAt, string ByDevice);
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_MalformedInteger_FailsLoudlyWithFieldName()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new
+            {
+                id = "node-3",
+                sequence = "3",
+                title = "坏整数",
+                is_summary = "不是数字",
+                is_leaf = 1,
+                needs_report = 0,
+            },
+        });
+
+        var exception = await Assert.ThrowsExceptionAsync<ArgumentException>(
+            () => OpenImport(database).ImportYearlyPlanAsync(jsonPath));
+        StringAssert.Contains(exception.Message, "is_summary", "脏整数必须点名违规字段。");
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_WithConfirmedImpact_AbortsWhenStateDiverged()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new
+            {
+                id = "node-3",
+                sequence = "3",
+                title = "新节点",
+                status = "未开始",
+                is_summary = 0,
+                is_leaf = 1,
+                needs_report = 0,
+            },
+        });
+        var importer = OpenImport(database);
+        var impact = await importer.PreviewYearlyPlanImpactAsync(jsonPath);
+
+        await database.ExecuteAsync(
+            "INSERT INTO progress_nodes(id, sequence, title, updated_at) VALUES('node-4', '4', '预览后新增', '2026-08-08T08:00:00+08:00')");
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            () => importer.ImportYearlyPlanAsync(jsonPath, impact),
+            "库状态与已确认影响不一致时必须中止导入。");
+        var nodes = await ReadNodesAsync(database);
+        Assert.IsTrue(nodes.Any(node => node.Id == "node-4"), "中止后库保持预览后的原状（node-4 仍在）。");
+        Assert.IsFalse(nodes.Any(node => node.Id == "node-3"), "中止后不得写入未确认的新节点。");
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_WithConfirmedImpact_SucceedsWhenUnchanged()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new
+            {
+                id = "node-3",
+                sequence = "3",
+                title = "新节点",
+                status = "未开始",
+                is_summary = 0,
+                is_leaf = 1,
+                needs_report = 0,
+            },
+        });
+        var importer = OpenImport(database);
+        var impact = await importer.PreviewYearlyPlanImpactAsync(jsonPath);
+
+        var result = await importer.ImportYearlyPlanAsync(jsonPath, impact);
+
+        Assert.AreEqual(2, result.Cleared);
+        Assert.AreEqual(1, result.Loaded);
+        var nodes = await ReadNodesAsync(database);
+        Assert.IsTrue(nodes.Any(node => node.Id == "node-3"), "状态未变时导入正常完成。");
+    }
 }

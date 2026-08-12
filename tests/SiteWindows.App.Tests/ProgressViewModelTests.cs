@@ -368,12 +368,24 @@ public sealed class ProgressViewModelTests
         public string PreviewedPath { get; private set; } = "";
         public ProgressImportResult Result { get; set; } = new();
         public ProgressImportImpact PreviewImpact { get; set; } = new(0, 0, Array.Empty<ProgressImportLinkImpact>());
+        public ProgressImportImpact? ConfirmedImpact { get; private set; }
         public Exception? PreviewException { get; set; }
 
         public Task<ProgressImportResult> ImportYearlyPlanAsync(string jsonPath, CancellationToken ct = default)
         {
             events.Add("import");
             ImportedPath = jsonPath;
+            return Task.FromResult(Result);
+        }
+
+        public Task<ProgressImportResult> ImportYearlyPlanAsync(
+            string jsonPath,
+            ProgressImportImpact confirmedImpact,
+            CancellationToken ct = default)
+        {
+            events.Add("import");
+            ImportedPath = jsonPath;
+            ConfirmedImpact = confirmedImpact;
             return Task.FromResult(Result);
         }
 

@@ -25,11 +25,36 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         return ImportJsonAsync(json, ct);
     }
 
+    public async Task<ProgressImportResult> ImportYearlyPlanAsync(
+        string jsonPath,
+        ProgressImportImpact confirmedImpact,
+        CancellationToken ct = default)
+    {
+        // L-2：同一份文件读取只发生一次 —— 重算影响并与用户确认值比对，
+        // 不一致即中止。预览与导入之间文件/库被换掉时，用户没确认的破坏量绝不执行。
+        var json = ReadPlanJson(jsonPath);
+        var currentImpact = await BuildImpactAsync(json, ct);
+        if (!Equals(currentImpact, confirmedImpact))
+        {
+            throw new InvalidOperationException(
+                "年度计划文件或事项库状态在预览之后发生了变化，与已确认的影响不一致，导入已中止。请重新预览并确认。");
+        }
+
+        return await ImportJsonAsync(json, ct);
+    }
+
     public async Task<ProgressImportImpact> PreviewYearlyPlanImpactAsync(
         string jsonPath,
         CancellationToken cancellationToken = default)
     {
-        var incomingNodes = ParseIncomingNodes(ReadPlanJson(jsonPath));
+        return await BuildImpactAsync(ReadPlanJson(jsonPath), cancellationToken);
+    }
+
+    private async Task<ProgressImportImpact> BuildImpactAsync(
+        string json,
+        CancellationToken cancellationToken)
+    {
+        var incomingNodes = ParseIncomingNodes(json);
         var incomingIds = incomingNodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
@@ -370,11 +395,18 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>O11：整数导入字段的脏值绝不静默变 0 —— 缺失保持默认 0，存在但格式非法则带字段名大声失败
+    /// （该路径会 DELETE 并重建整张 progress_nodes 表，静默 0 会毁掉一行真实数据）。</summary>
     private static object ToSqlValue(string field, JsonElement value)
     {
         if (IntegerImportFields.Contains(field))
         {
-            return value.TryGetInt64(out var n) ? n : 0L;
+            if (value.TryGetInt64(out var n))
+            {
+                return n;
+            }
+
+            throw new ArgumentException($"进度导入字段 '{field}' 的值不是合法整数。", nameof(field));
         }
 
         if (value.ValueKind == JsonValueKind.String)
@@ -420,6 +452,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         return value.ValueKind == JsonValueKind.String ? (value.GetString() ?? fallback) : fallback;
     }
 
+    /// <summary>O11：缺失的整数字段保持默认 0；存在但格式非法则带字段名大声失败（清空重建路径上静默 0 即数据破坏）。</summary>
     private static int ReadInt(JsonElement element, string property)
     {
         if (!element.TryGetProperty(property, out var value))
@@ -438,7 +471,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             return parsed;
         }
 
-        return 0;
+        throw new ArgumentException($"进度导入字段 '{property}' 的值不是合法整数。", property);
     }
 
     private static string Now() => DateTimeOffset.UtcNow

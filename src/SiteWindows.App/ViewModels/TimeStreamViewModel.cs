@@ -229,6 +229,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
             FillOptions(AreaOptions, _all.Select(c => c.Model.SiteArea));
             FillOptions(TagOptions, _all.SelectMany(c => c.Tags));
             _loaded = true;
+            _dailyLogCache.Clear();
             ApplyFilters();
             await Calendar.InitializeAsync(cancellationToken);
         }
@@ -287,28 +288,70 @@ public sealed class TimeStreamViewModel : ViewModelBase
         foreach (var s in sections)
         {
             Sections.Add(s);
-            _ = LoadDailyLogPresenceAsync(s);
         }
+
+        ScheduleDailyLogProbe(sections);
 
         var shown = sections.Sum(s => s.Count);
         SummaryText = shown == _all.Count ? $"共 {_all.Count} 条" : $"筛选出 {shown} / {_all.Count} 条";
         IsEmpty = shown == 0;
     }
 
-    private async Task LoadDailyLogPresenceAsync(DaySectionViewModel section)
+    // O1：日报预探测原为每次按键对每个节头各发一条查询（50 节 × N 键）。
+    // 改为 ~300ms 防抖 + 取消令牌 + 按日期结果缓存；已探测过的日期不再重复查询。
+    private readonly Dictionary<DateOnly, DailyLogPresence> _dailyLogCache = new();
+    private CancellationTokenSource? _dailyLogProbeCts;
+
+    private void ScheduleDailyLogProbe(IReadOnlyList<DaySectionViewModel> sections)
+    {
+        _dailyLogProbeCts?.Cancel();
+        _dailyLogProbeCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _dailyLogProbeCts = cts;
+        _ = ProbeDailyLogsAsync(sections, cts.Token);
+    }
+
+    private async Task ProbeDailyLogsAsync(IReadOnlyList<DaySectionViewModel> sections, CancellationToken cancellationToken)
     {
         try
         {
-            var log = await _host.Query.GetByDateAsync(section.Date);
-            if (log is null) return;
-            section.DailyLogText = CalendarViewModel.RenderDailyLog(log);
-            section.HasDailyLog = true;
+            await Task.Delay(300, cancellationToken);
+            foreach (var section in sections)
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                if (_dailyLogCache.TryGetValue(section.Date, out var cached))
+                {
+                    if (cached.HasLog)
+                    {
+                        section.DailyLogText = cached.Text;
+                        section.HasDailyLog = true;
+                    }
+                    continue;
+                }
+
+                var log = await _host.Query.GetByDateAsync(section.Date, cancellationToken);
+                var presence = new DailyLogPresence(
+                    log is not null,
+                    log is null ? "" : CalendarViewModel.RenderDailyLog(log));
+                _dailyLogCache[section.Date] = presence;
+                if (presence.HasLog)
+                {
+                    section.DailyLogText = presence.Text;
+                    section.HasDailyLog = true;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 新一次按键/筛选取消了本轮探测。
         }
         catch
         {
             // 日报预探测失败不影响列表主展示。
         }
     }
+
+    private sealed record DailyLogPresence(bool HasLog, string Text);
 
     private void OnDaySelected(DateOnly day)
     {

@@ -338,6 +338,13 @@ public interface IProgressImportService
         string jsonPath,
         CancellationToken ct = default);
 
+    /// <summary>L-2：导入时重校验 —— 文件与库状态可能已在预览之后变化；
+    /// 与用户确认过的影响不一致时大声中止，绝不把用户没确认的破坏量做进去。</summary>
+    Task<ProgressImportResult> ImportYearlyPlanAsync(
+        string jsonPath,
+        ProgressImportImpact confirmedImpact,
+        CancellationToken ct = default);
+
     Task<ProgressImportImpact> PreviewYearlyPlanImpactAsync(
         string jsonPath,
         CancellationToken cancellationToken = default);

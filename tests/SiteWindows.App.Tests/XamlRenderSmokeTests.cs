@@ -114,7 +114,8 @@ public sealed class XamlRenderSmokeTests
         yield return (nameof(CompleteItemDialog), () => new CompleteItemDialog());
         yield return (nameof(NewItemDialog), () => new NewItemDialog());
         yield return (nameof(PostponeDialog), () => new PostponeDialog());
-        yield return (nameof(ProgressImportConfirmDialog), () => new ProgressImportConfirmDialog(34));
+        yield return (nameof(ProgressImportConfirmDialog), () => new ProgressImportConfirmDialog(
+            new ProgressImportImpact(34, 157, Array.Empty<ProgressImportLinkImpact>())));
         yield return (nameof(ProgressImportResultDialog), () => new ProgressImportResultDialog
         {
             DataContext = new ProgressImportResult { Cleared = 34, Loaded = 157 },

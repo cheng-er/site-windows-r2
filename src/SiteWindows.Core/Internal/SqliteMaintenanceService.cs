@@ -94,39 +94,54 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         var backupAt = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
         var backupRunId = Guid.NewGuid().ToString("N");
 
+        // O8：写门只覆盖「必须碰到源库」的部分 —— 解链目录 + 生成已验证快照。
+        // SHA-256 摘要针对不可变临时文件，在门外计算；审计插入再次短暂取门。
+        string chainDirectory;
+        string target;
+        string temporary;
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
         {
             await using var source = await _connections.OpenForWriteAsync(cancellationToken);
 
             // CR-024A：链目录要先解出来（可能需要写入种子），再算目标路径。
-            var chainDirectory = await ResolveChainDirectoryAsync(source, null, cancellationToken);
-            var target = Path.Combine(chainDirectory, $"win-console-{backupAt:yyyy-MM-dd}.db");
-            var temporary = Path.Combine(
+            chainDirectory = await ResolveChainDirectoryAsync(source, null, cancellationToken);
+            target = Path.Combine(chainDirectory, $"win-console-{backupAt:yyyy-MM-dd}.db");
+            temporary = Path.Combine(
                 chainDirectory,
                 $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
             Directory.CreateDirectory(chainDirectory);
 
+            await CreateVerifiedSnapshotAsync(source, temporary, cancellationToken);
+        }
+        finally
+        {
+            SqliteWriteGate.Instance.Release();
+        }
+
+        try
+        {
+            // CR-024B：先算快照摘要，把 manifest 原子写到 File.Move 之前——「预写意图」。
+            // 任何落地的备份文件必有 manifest 在先，启动补记才能只认 manifest、幂等。
+            var (sha256, size) = await ComputeSnapshotDigestAsync(temporary, cancellationToken);
+            var manifestPath = await WriteManifestAsync(
+                chainDirectory,
+                backupRunId,
+                Path.GetFileName(target),
+                sha256,
+                size,
+                backupAt,
+                cancellationToken);
+
+            File.Move(temporary, target, overwrite: true);
+
+            var prunedCount = PruneOldBackups(chainDirectory);
+            var backupCount = GetBackupFiles(chainDirectory).Count;
+
+            await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
             try
             {
-                await CreateVerifiedSnapshotAsync(source, temporary, cancellationToken);
-
-                // CR-024B：先算快照摘要，把 manifest 原子写到 File.Move 之前——「预写意图」。
-                // 任何落地的备份文件必有 manifest 在先，启动补记才能只认 manifest、幂等。
-                var (sha256, size) = await ComputeSnapshotDigestAsync(temporary, cancellationToken);
-                var manifestPath = await WriteManifestAsync(
-                    chainDirectory,
-                    backupRunId,
-                    Path.GetFileName(target),
-                    sha256,
-                    size,
-                    backupAt,
-                    cancellationToken);
-
-                File.Move(temporary, target, overwrite: true);
-
-                var prunedCount = PruneOldBackups(chainDirectory);
-                var backupCount = GetBackupFiles(chainDirectory).Count;
+                await using var source = await _connections.OpenForWriteAsync(cancellationToken);
                 using var transaction = source.BeginTransaction(deferred: false);
                 try
                 {
@@ -147,21 +162,21 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
                     transaction.Rollback();
                     throw;
                 }
-
-                // 审计已提交：删掉「待审计」标记。尽力而为——删不掉也无害，
-                // 下次启动补记会看到 run 已入账、直接清理（幂等）。
-                DeleteManifest(manifestPath);
-
-                return new BackupResult(target, backupAt, backupCount, prunedCount);
             }
             finally
             {
-                DeleteTemporarySnapshot(temporary);
+                SqliteWriteGate.Instance.Release();
             }
+
+            // 审计已提交：删掉「待审计」标记。尽力而为——删不掉也无害，
+            // 下次启动补记会看到 run 已入账、直接清理（幂等）。
+            DeleteManifest(manifestPath);
+
+            return new BackupResult(target, backupAt, backupCount, prunedCount);
         }
         finally
         {
-            SqliteWriteGate.Instance.Release();
+            DeleteTemporarySnapshot(temporary);
         }
     }
 

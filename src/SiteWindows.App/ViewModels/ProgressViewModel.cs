@@ -551,7 +551,8 @@ public sealed class ProgressViewModel : ViewModelBase
         ProgressImportResult? result = null;
         await RunBusyAsync(async () =>
         {
-            result = await _importer.ImportYearlyPlanAsync(jsonPath);
+            // L-2：导入前服务侧重校验 —— 文件/库状态若与已确认影响不一致，导入中止并透出原因。
+            result = await _importer.ImportYearlyPlanAsync(jsonPath, impact, CancellationToken.None);
             await LoadAsync(null, openDetail: false, CancellationToken.None);
         }, "导入年度计划失败");
         if (result is not null)

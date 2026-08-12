@@ -388,7 +388,7 @@ public sealed class TodoViewModel : ViewModelBase
             row.ApplyWritten(written);
             _host.ShowToast($"状态已改为「{value}」");
             if (StatusFilter != All) ApplyFilters(); // 过滤态下行可能不再命中
-            await _host.RefreshOthersAsync();
+            await _host.RefreshAfterItemWriteAsync(written);
         }
         catch (Exception ex)
         {
@@ -407,7 +407,7 @@ public sealed class TodoViewModel : ViewModelBase
             row.ApplyWritten(written);
             _host.ShowToast($"优先级已改为「{value}」");
             if (PriorityFilter != All) ApplyFilters();
-            await _host.RefreshOthersAsync();
+            await _host.RefreshAfterItemWriteAsync(written);
         }
         catch (Exception ex)
         {
@@ -427,7 +427,7 @@ public sealed class TodoViewModel : ViewModelBase
             _expandedChecklistItemIds.Add(written.Id);
             ApplyFilters();
             _host.ShowToast(markingDone ? "已完成下一步" : "已取消勾选下一步");
-            await _host.RefreshOthersAsync();
+            await _host.RefreshAfterItemWriteAsync(written);
 
             // CR-009：勾完最后一条即自动进入正常闭环，结果仍由用户填写。
             if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
@@ -451,6 +451,7 @@ public sealed class TodoViewModel : ViewModelBase
         if (SelectedBatchPriority is not { } priority) return;
         var targets = AllRows().Where(r => r.IsChecked).ToList();
         var done = 0;
+        var writtenItems = new List<SiteItem>();
         foreach (var row in targets)
         {
             if (row.Card.Model.Priority == priority)
@@ -463,6 +464,7 @@ public sealed class TodoViewModel : ViewModelBase
                 var written = await _host.Writer.PatchAsync(
                     row.Card.Id, new ItemPatch(new Dictionary<string, object?> { ["priority"] = priority }));
                 ReplaceOpen(written);
+                writtenItems.Add(written);
                 done++;
             }
             catch (Exception ex)
@@ -476,7 +478,7 @@ public sealed class TodoViewModel : ViewModelBase
         {
             _host.ShowToast($"已将 {done} 条优先级改为「{priority}」");
             ApplyFilters(); // 就地重筛刷新各行
-            await _host.RefreshOthersAsync();
+            await _host.RefreshAfterItemWritesAsync(writtenItems);
         }
     }
 

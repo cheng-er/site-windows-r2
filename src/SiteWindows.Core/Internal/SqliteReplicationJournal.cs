@@ -256,9 +256,10 @@ internal static class SqliteReplicationJournal
     private static readonly ConditionalWeakTable<SqliteTransaction, TransactionBatch> TransactionBatches = new();
 
     private const string RegisterFieldsSql = """
-        SELECT tbl, item_id, field, logical_version, origin_device_id, op_id
-        FROM replication_field_versions
-        WHERE (tbl, item_id, field) IN ({0})
+        SELECT v.tbl, v.item_id, v.field, v.logical_version, v.origin_device_id, v.op_id, o.value_json
+        FROM replication_field_versions v
+        JOIN replication_ops o ON o.op_id = v.op_id
+        WHERE (v.tbl, v.item_id, v.field) IN ({0})
         """;
 
     public static async Task FlushAsync(
@@ -499,25 +500,11 @@ internal static class SqliteReplicationJournal
             var itemId = reader.GetString(1);
             var field = reader.GetString(2);
             var opId = reader.GetString(5);
-            var valueJson = await ReadValueJsonAsync(connection, transaction, opId, cancellationToken);
+            var valueJson = reader.IsDBNull(6) ? "" : reader.GetString(6);
             result[(table, itemId, field)] = new RegisterState(opId, valueJson);
         }
 
         return result;
-    }
-
-    private static async Task<string> ReadValueJsonAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string opId,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT value_json FROM replication_ops WHERE op_id=$opId";
-        command.Parameters.AddWithValue("$opId", opId);
-        var value = await command.ExecuteScalarAsync(cancellationToken);
-        return value is null or DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     }
 
     private static async Task UpsertFieldVersionAsync(

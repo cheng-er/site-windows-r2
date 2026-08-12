@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -81,12 +82,20 @@ internal sealed class SqliteConnectionFactory
     }
 }
 
-internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
+internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, string databasePath) : ISchemaMigrator
 {
     private const string TargetSchemaVersion = "1.9";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
+        // O7：版本确实要变时，先经既有 SQLite 在线备份机制（BackupDatabase API + 目标完整性校验）
+        // 做迁移前快照；迁移后跑 PRAGMA integrity_check，非 ok 即大声失败。
+        var versionWillChange = await ShouldSnapshotBeforeMigrationAsync(cancellationToken);
+        if (versionWillChange)
+        {
+            await CreatePreMigrationSnapshotAsync(cancellationToken);
+        }
+
         await SqliteWriteGate.Instance.WaitAsync(cancellationToken);
         try
         {
@@ -605,6 +614,15 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         "UPDATE meta SET v=$version WHERE k='schema_version'",
                         cancellationToken,
                         ("$version", TargetSchemaVersion));
+
+                    // O7：版本真变了 —— 提交前对迁移后的库跑完整性检查，非 ok 则整单回滚并大声失败。
+                    var integrity = Convert.ToString(
+                        await ExecuteScalarAsync(connection, transaction, "PRAGMA integrity_check", cancellationToken),
+                        CultureInfo.InvariantCulture);
+                    if (!string.Equals(integrity, "ok", StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException($"迁移后完整性检查失败：{integrity ?? "(无结果)"}。");
+                    }
                 }
 
                 transaction.Commit();
@@ -673,6 +691,48 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         }
 
         return Convert.ToString(value) ?? "";
+    }
+
+    /// <summary>O7：读只读探针判断本次迁移是否会真正改变 schema 版本。</summary>
+    private async Task<bool> ShouldSnapshotBeforeMigrationAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var current = await GetSchemaVersionAsync(connection, null!, cancellationToken);
+        return !string.Equals(current, TargetSchemaVersion, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// O7：迁移前快照 —— 复用既有在线备份机制（SqliteConnection.BackupDatabase + 目标库完整性校验），
+    /// 快照落在库文件旁（.pre-migration-{旧版本}.db），不写审计（旧 schema 的 edit_log 尚无 batch_id，
+    /// 标准备份审计在该阶段无法落账）。目标完整性不过则中止迁移。
+    /// </summary>
+    private async Task CreatePreMigrationSnapshotAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var version = await GetSchemaVersionAsync(connection, null!, cancellationToken);
+        var snapshotPath = databasePath + $".pre-migration-{version}.db";
+        if (File.Exists(snapshotPath))
+        {
+            File.Delete(snapshotPath);
+        }
+
+        await using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = snapshotPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Private,
+            Pooling = false,
+        }.ToString());
+        await destination.OpenAsync(cancellationToken);
+        connection.BackupDatabase(destination);
+
+        await using var integrity = destination.CreateCommand();
+        integrity.CommandText = "PRAGMA integrity_check";
+        var result = Convert.ToString(await integrity.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"迁移前快照完整性检查失败：{result ?? "(无结果)"}。");
+        }
     }
 
     private static async Task<HashSet<string>> GetItemColumnsAsync(
@@ -1017,6 +1077,18 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
         }
 
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<object?> ExecuteScalarAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync(cancellationToken);
     }
 
     /// <summary>CR-034 P1：plan_generation_id 列的精确定义快照。</summary>

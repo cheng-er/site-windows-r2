@@ -5,25 +5,11 @@ namespace SiteWindows.App.Views.Dialogs;
 
 public partial class ProgressImportConfirmDialog
 {
-    public ProgressImportConfirmDialog(int existingNodeCount)
-    {
-        InitializeComponent();
-        DataContext = new ProgressImportConfirmViewModel(existingNodeCount);
-    }
-
     public ProgressImportConfirmDialog(ProgressImportImpact impact)
     {
         ArgumentNullException.ThrowIfNull(impact);
         InitializeComponent();
         DataContext = new ProgressImportConfirmViewModel(impact);
-    }
-
-    public static bool Show(int existingNodeCount)
-    {
-        var window = new ProgressImportConfirmDialog(existingNodeCount);
-        if (Application.Current?.MainWindow is { IsVisible: true } owner)
-            window.Owner = owner;
-        return window.ShowDialog() == true;
     }
 
     public static bool Show(ProgressImportImpact impact)
@@ -41,11 +27,6 @@ public partial class ProgressImportConfirmDialog
 
 public sealed class ProgressImportConfirmViewModel
 {
-    public ProgressImportConfirmViewModel(int existingNodeCount)
-        : this(new ProgressImportImpact(existingNodeCount, 0, []))
-    {
-    }
-
     public ProgressImportConfirmViewModel(ProgressImportImpact impact)
     {
         ExistingNodeCount = impact.ExistingNodeCount;

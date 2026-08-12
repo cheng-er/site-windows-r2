@@ -325,7 +325,13 @@ internal sealed class SqliteSyncService(
 
     private static UplinkSnapshot ParseUplinkSnapshot(byte[] content)
     {
-        using var document = JsonDocument.Parse(content);
+        // O3：v1 上行与 v2 同硬上限 —— 文件 16 MiB、条目 10 000、嵌套深度 64；超限大声失败。
+        if (content.Length > ReplicationV2Limits.MaxSegmentBytes)
+        {
+            throw new ArgumentException($"上行文件超过 {ReplicationV2Limits.MaxSegmentBytes / 1024 / 1024} MiB 上限。");
+        }
+
+        using var document = JsonDocument.Parse(content, new JsonDocumentOptions { MaxDepth = 64 });
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
             throw new ArgumentException("上行 JSON 顶层必须为对象。");
@@ -343,6 +349,18 @@ internal sealed class SqliteSyncService(
             || !root.TryGetProperty("recent_closed", out var recentClosed) || recentClosed.ValueKind != JsonValueKind.Array)
         {
             throw new ArgumentException("上行 items 与 recent_closed 必须为数组。");
+        }
+
+        var itemCount = items.GetArrayLength();
+        if (itemCount > ReplicationV2Limits.MaxOperations)
+        {
+            throw new ArgumentException($"上行 items 超过 {ReplicationV2Limits.MaxOperations} 条上限（{itemCount}）。");
+        }
+
+        var closedCount = recentClosed.GetArrayLength();
+        if (closedCount > ReplicationV2Limits.MaxOperations)
+        {
+            throw new ArgumentException($"上行 recent_closed 超过 {ReplicationV2Limits.MaxOperations} 条上限（{closedCount}）。");
         }
 
         return new UplinkSnapshot(
@@ -1367,6 +1385,7 @@ internal sealed class SqliteSyncService(
                     connection,
                     transaction,
                     item.Text,
+                    item.CreatedAt,
                     entry.Kind == "closure" ? ["issue"] : ["issue", "task"],
                     token);
             }
@@ -1470,20 +1489,31 @@ internal sealed class SqliteSyncService(
         return new ApplyOutcome(Updated: 1, TimelineAppended: 1);
     }
 
+    /// <summary>O4：日报匹配先按日期窗口（-30 天至当日）预过滤，再对候选算相似度，避免全表逐行比对。</summary>
     private static async Task<SiteItem?> FindBestDailyMatchAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string text,
+        string entryCreatedAt,
         IReadOnlyList<string> itemTypes,
         CancellationToken cancellationToken)
     {
+        var entryMoment = ParseMoment(entryCreatedAt);
+        var from = (entryMoment?.AddDays(-30) ?? DateTimeOffset.UtcNow.AddDays(-30)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var to = (entryMoment ?? DateTimeOffset.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = ItemSelect + $" WHERE item_type IN ({string.Join(", ", itemTypes.Select((_, index) => "$type" + index))}) ORDER BY created_at DESC";
+        command.CommandText = ItemSelect
+            + $" WHERE item_type IN ({string.Join(", ", itemTypes.Select((_, index) => "$type" + index))})"
+            + " AND substr(created_at, 1, 10) >= $from AND substr(created_at, 1, 10) <= $to"
+            + " ORDER BY created_at DESC";
         for (var index = 0; index < itemTypes.Count; index++)
         {
             command.Parameters.AddWithValue("$type" + index, itemTypes[index]);
         }
+        command.Parameters.AddWithValue("$from", from);
+        command.Parameters.AddWithValue("$to", to);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         SiteItem? best = null;
@@ -2439,10 +2469,6 @@ internal sealed class SqliteSyncService(
     private sealed record UplinkClose(string ItemId, string Result, string ClosedAt);
 
     private sealed record PendingOutboxRow(long Id, string Event, string ItemId, string Payload);
-
-    private sealed record DownlinkEvent(string Event, string ItemId, JsonElement Payload);
-
-    private sealed record DownlinkBundle(string SchemaVersion, string GeneratedAt, IReadOnlyList<DownlinkEvent> Events);
 
     private sealed record SnapshotSeed(string Id, string Status);
 

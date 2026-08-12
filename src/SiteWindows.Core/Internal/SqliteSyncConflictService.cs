@@ -91,11 +91,16 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
                 switch (request.Kind)
                 {
                     case SyncConflictResolutionKind.KeepWinner:
+                        // O10：keep_winner 也写审计行 —— 「每个首见操作恰好一条审计」口径此前在这两条路径上缺行。
+                        await InsertKeepOrDismissAuditAsync(
+                            connection, transaction, conflict, resolvedAt, token);
                         await UpdateResolutionAsync(
                             connection, transaction, request.ConflictId,
                             "resolved", "keep_winner", "", request.ResolutionNote, resolvedAt, token);
                         break;
                     case SyncConflictResolutionKind.Dismiss:
+                        await InsertKeepOrDismissAuditAsync(
+                            connection, transaction, conflict, resolvedAt, token);
                         await UpdateResolutionAsync(
                             connection, transaction, request.ConflictId,
                             "dismissed", "", "", request.ResolutionNote, resolvedAt, token);
@@ -346,6 +351,24 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, ct);
         await InsertResolutionAuditAsync(
             connection, transaction, conflict, oldValueJson, newValueJson, resolvedAt, ct);
+    }
+
+    /// <summary>O10：keep_winner / dismiss 的审计行。winner 按 LWW（较高 logical_version 为胜）。</summary>
+    private static async Task InsertKeepOrDismissAuditAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        StoredConflict conflict,
+        string resolvedAt,
+        CancellationToken ct)
+    {
+        var winner = conflict.OpALogicalVersion >= conflict.OpBLogicalVersion
+            ? conflict.OpAValueJson
+            : conflict.OpBValueJson;
+        var loser = conflict.OpALogicalVersion >= conflict.OpBLogicalVersion
+            ? conflict.OpBValueJson
+            : conflict.OpAValueJson;
+        await InsertResolutionAuditAsync(
+            connection, transaction, conflict, loser, winner, resolvedAt, ct);
     }
 
     private static async Task InsertResolutionAuditAsync(

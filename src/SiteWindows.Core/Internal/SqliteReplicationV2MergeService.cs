@@ -166,7 +166,7 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                     }
                 }
 
-                var effective = await ReadEffectiveRegistersAsync(connection, transaction, cancellationToken);
+                var effective = await ReadEffectiveRegistersAsync(connection, transaction, segment, cancellationToken);
                 var outcomeByOp = new Dictionary<string, V2OpOutcome>(StringComparer.Ordinal);
                 var conflicts = new List<ReplicationV2ConflictCandidate>();
                 var pendingBatches = segment.Operations
@@ -1298,15 +1298,46 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         return Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "";
     }
 
+    /// <summary>
+    /// O6：按本 segment 的寄存器键（op 字段 + 实体 $entity + 进度 $generation 标记）查 field_versions，
+    /// 不再整表装载。effective 字典只被这些键读取，其余行本就不会被消费。
+    /// </summary>
     private static async Task<Dictionary<string, string>> ReadEffectiveRegistersAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
+        ValidatedV2Segment segment,
         CancellationToken ct)
     {
+        var keys = segment.Operations
+            .Where(op => !string.Equals(op.Table, "timeline", StringComparison.Ordinal))
+            .Select(op => (Table: op.Table, ItemId: op.ItemId, Field: op.Field))
+            .Concat(segment.Operations
+                .Where(op => !string.Equals(op.Table, "timeline", StringComparison.Ordinal))
+                .Select(op => (Table: op.Table, ItemId: op.ItemId, Field: "$entity")))
+            .Append((Table: "progress_nodes", ItemId: "$plan", Field: "$generation"))
+            .Distinct()
+            .ToArray();
+
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (keys.Length == 0)
+        {
+            return result;
+        }
+
+        var placeholder = string.Join(", ", keys.Select((_, index) => $"($t{index}, $i{index}, $f{index})"));
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT tbl, item_id, field, op_id FROM replication_field_versions";
+        command.CommandText = string.Format(
+            CultureInfo.InvariantCulture,
+            "SELECT tbl, item_id, field, op_id FROM replication_field_versions WHERE (tbl, item_id, field) IN ({0})",
+            placeholder);
+        for (var index = 0; index < keys.Length; index++)
+        {
+            command.Parameters.AddWithValue("$t" + index, keys[index].Table);
+            command.Parameters.AddWithValue("$i" + index, keys[index].ItemId);
+            command.Parameters.AddWithValue("$f" + index, keys[index].Field);
+        }
+
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {

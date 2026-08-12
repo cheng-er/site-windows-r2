@@ -52,7 +52,7 @@ public sealed class SiteWindowsCoreFactory : ISiteWindowsCoreFactory
 
     public ISchemaMigrator CreateMigrator(string databasePath)
     {
-        return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath));
+        return new SqliteSchemaMigrator(new SqliteConnectionFactory(databasePath), databasePath);
     }
 
     public ISyncService CreateSyncService(

@@ -413,12 +413,61 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     }
 
     /// <summary>写后整站刷新：计数角标 + 各页数据 + 打开的卷宗。</summary>
-    public async Task RefreshAllAsync() => await RefreshCoreAsync(includeTodo: true);
+    public async Task RefreshAllAsync() => await RefreshCoreAsync();
 
-    /// <summary>写后刷新除待办页外的页面（待办行内写已就地更新，无需整页重载）。</summary>
-    public async Task RefreshOthersAsync() => await RefreshCoreAsync(includeTodo: false);
+    /// <summary>O2：脏页机制 —— 事项写只把受影响的页打脏，刷新只查这些切片。</summary>
+    private readonly HashSet<string> _dirtyPages = new(StringComparer.Ordinal);
 
-    private async Task RefreshCoreAsync(bool includeTodo)
+    private readonly HashSet<string> _dirtyDossierIds = new(StringComparer.Ordinal);
+
+    private readonly HashSet<string> _lastReportedReminderSkips = new(StringComparer.Ordinal);
+
+    public async Task RefreshAfterItemWriteAsync(SiteItem written)
+    {
+        MarkItemWriteDirty(written);
+        await FlushDirtyPagesAsync();
+    }
+
+    public async Task RefreshAfterItemWritesAsync(IReadOnlyList<SiteItem> written)
+    {
+        foreach (var item in written) MarkItemWriteDirty(item);
+        await FlushDirtyPagesAsync();
+    }
+
+    private void MarkItemWriteDirty(SiteItem written)
+    {
+        _dirtyPages.Add("counts");
+        _dirtyPages.Add("workbench");
+        _dirtyPages.Add("stream");
+        if (written.ItemType == "issue") _dirtyPages.Add("issues");
+        _dirtyDossierIds.Add(written.Id);
+    }
+
+    private async Task FlushDirtyPagesAsync()
+    {
+        if (_query is null) return;
+        try
+        {
+            if (_dirtyPages.Remove("counts")) await LoadCountsAsync(CancellationToken.None);
+            if (_dirtyPages.Remove("workbench") && Workbench is not null)
+                await Workbench.LoadAsync(CancellationToken.None, includeSuggestions: false);
+            if (_dirtyPages.Remove("stream") && Stream is not null)
+                await Stream.LoadAsync(CancellationToken.None);
+            if (_dirtyPages.Remove("issues") && Issues is not null)
+                await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
+            _dirtyPages.Clear();
+
+            if (IsDrawerOpen && Dossier.Item is { } open && _dirtyDossierIds.Contains(open.Id))
+                await Dossier.ReloadAsync(_query);
+            _dirtyDossierIds.Clear();
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = $"写后刷新失败：{ex.Message}";
+        }
+    }
+
+    private async Task RefreshCoreAsync()
     {
         if (_query is null) return;
         try
@@ -426,9 +475,9 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             await LoadCountsAsync(CancellationToken.None);
             if (Workbench is not null) await Workbench.LoadAsync(CancellationToken.None, includeSuggestions: false);
             if (Stream is not null) await Stream.LoadAsync(CancellationToken.None);
+            if (Todo is not null) await Todo.LoadAsync(CancellationToken.None);
             if (Issues is not null) await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
             if (Progress is not null) await Progress.LoadAsync(CancellationToken.None);
-            if (includeTodo && Todo is not null) await Todo.LoadAsync(CancellationToken.None);
             if (IsDrawerOpen && Dossier.HasItem) await Dossier.ReloadAsync(_query);
             _ = RefreshAiSurfacesAsync(CancellationToken.None);
         }
@@ -811,7 +860,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     private async Task RefreshAfterSyncAsync()
     {
-        await RefreshCoreAsync(includeTodo: true);
+        await RefreshCoreAsync();
         if (Workbench is not null)
             await Workbench.LoadObligationSuggestionsAsync(CancellationToken.None);
     }
@@ -883,7 +932,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     private async Task RefreshAfterPeerMergeAsync()
     {
-        await RefreshCoreAsync(includeTodo: true);
+        await RefreshCoreAsync();
         ShowToast("多端数据已合并");
     }
 
@@ -1064,12 +1113,27 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             }
 
             // §8.2：坏时间戳只跳过该条；把逐条安全报告写诊断日志并交给设置页摘要。
-            if (scanResult.Skipped.Count > 0)
+            // L-11：脏行诊断按 (item, kind) 去重 —— 同一组脏行不每个 tick 重记；
+            // 干净扫描复位诊断，脏行修好后旧文案不再残留。
+            var skipKeys = scanResult.Skipped
+                .Select(skip => $"{skip.ItemId}\u001f{skip.Kind}")
+                .ToHashSet(StringComparer.Ordinal);
+            if (skipKeys.Count == 0)
+            {
+                if (_lastReportedReminderSkips.Count > 0)
+                {
+                    _lastReportedReminderSkips.Clear();
+                    Settings?.ClearReminderDiagnostics();
+                }
+            }
+            else if (!skipKeys.SetEquals(_lastReportedReminderSkips))
             {
                 var summary = $"提醒扫描跳过 {scanResult.Skipped.Count} 条无法解析的提醒时间："
                     + string.Join("；", scanResult.Skipped.Select(skip => $"{skip.ItemId} {skip.Kind}"));
                 DiagnosticLog.Default.Write("reminder", summary);
                 Settings?.ApplyReminderDiagnostics(summary);
+                _lastReportedReminderSkips.Clear();
+                _lastReportedReminderSkips.UnionWith(skipKeys);
             }
 
             // CR-023：逐条派发，一条失败不影响其余（D5）。
@@ -1278,7 +1342,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             foreach (var item in result.GeneratedItems)
                 ShowToast($"已生成周期任务：{FirstLine(item.Text)}");
             if (result.GeneratedCount > 0)
-                await RefreshCoreAsync(includeTodo: true);
+                await RefreshCoreAsync();
         }
         catch (Exception ex)
         {

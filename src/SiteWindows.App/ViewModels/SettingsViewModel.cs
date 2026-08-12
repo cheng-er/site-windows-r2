@@ -199,6 +199,9 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public void ApplyReminderDiagnostics(string summary) => ReminderDiagnosticsText = summary;
 
+    /// <summary>L-11：干净扫描时复位诊断（脏行已修复后不再残留旧文案）。</summary>
+    public void ClearReminderDiagnostics() => ReminderDiagnosticsText = "无";
+
     private string _systemMessage = "";
     public string SystemMessage { get => _systemMessage; private set => Set(ref _systemMessage, value); }
 
