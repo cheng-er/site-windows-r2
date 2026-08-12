@@ -69,17 +69,10 @@ public sealed class PlaceholderPageViewModel
 /// </summary>
 public sealed class MainViewModel : ViewModelBase, IWriteHost
 {
-    private static readonly SolidColorBrush NeutralDot = Frozen("#9AA0A6");
-    private static readonly SolidColorBrush CritDot = Frozen("#C0392F");
-    private static readonly SolidColorBrush GoodDot = Frozen("#2B8A3E");
-    private static readonly SolidColorBrush AccentDot = Frozen("#5E6AD2");
-
-    private static SolidColorBrush Frozen(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
+    private static Brush NeutralDot => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
+    private static Brush CritDot => ThemeService.ResolveBrush("CritBrush", Brushes.Red);
+    private static Brush GoodDot => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+    private static Brush AccentDot => ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
 
     private static TaskCompletionSource CompletedSignal()
     {

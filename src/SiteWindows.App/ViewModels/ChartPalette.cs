@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using SiteWindows.App.Services;
 
 namespace SiteWindows.App.ViewModels;
 
@@ -8,34 +9,27 @@ namespace SiteWindows.App.ViewModels;
 /// </summary>
 public static class ChartPalette
 {
-    public static readonly Brush Safety = Frozen("#CF7833");
-    public static readonly Brush Quality = Frozen("#4B6BBF");
-    public static readonly Brush Progress = Frozen("#4A8F5B");
-    public static readonly Brush Coordination = Frozen("#9461A8");
-    public static readonly Brush Unclassified = Frozen("#B0B4B8");
-    public static readonly Brush SeverityMinor = Frozen("#B0B4B8");
-    public static readonly Brush SeverityMajor = Frozen("#CF7833");
-    public static readonly Brush SeverityCritical = Frozen("#C0392F");
-    public static readonly Brush Generic = Frozen("#4B6BBF");
-    public static readonly Brush Good = Frozen("#2B8A3E");
-    public static readonly Brush Neutral = Frozen("#9AA0A6");
-    public static readonly Brush Accent = Frozen("#5E6AD2");
+    public static Brush Safety => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
+    public static Brush Quality => ThemeService.ResolveBrush("InfoBrush", Brushes.Blue);
+    public static Brush Progress => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+    public static Brush Coordination => ThemeService.ResolveBrush("AccentBrush", Brushes.Purple);
+    public static Brush Unclassified => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
+    public static Brush SeverityMinor => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
+    public static Brush SeverityMajor => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
+    public static Brush SeverityCritical => ThemeService.ResolveBrush("CritBrush", Brushes.Red);
+    public static Brush Generic => ThemeService.ResolveBrush("InfoBrush", Brushes.Blue);
+    public static Brush Good => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+    public static Brush Neutral => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
+    public static Brush Accent => ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
 
     /// <summary>R1：问题库四列色点同色系深浅（安全/质量/进度/协调）。</summary>
-    public static readonly Brush[] CategoryAccentShades =
+    public static Brush[] CategoryAccentShades =>
     [
-        Frozen("#5E6AD2"),
-        Frozen("#7C86D8"),
-        Frozen("#98A0DE"),
-        Frozen("#B4BAE6"),
+        ThemeService.ResolveBrush("AccentBrush", Brushes.Blue),
+        ThemeService.ResolveBrush("AccentHoverBrush", Brushes.CornflowerBlue),
+        ThemeService.ResolveBrush("FocusRingBrush", Brushes.LightBlue),
+        ThemeService.ResolveBrush("Ink4Brush", Brushes.LightGray),
     ];
-
-    private static SolidColorBrush Frozen(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
 
     /// <summary>问题分类 → 固定色（02：安全|质量|进度|协调；其余入未归类）。</summary>
     public static Brush OfCategory(string category) => category switch

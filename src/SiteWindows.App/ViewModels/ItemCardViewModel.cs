@@ -51,16 +51,9 @@ public sealed class PhotoViewModel
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
 {
-    private static readonly SolidColorBrush GoodDot = Make("#2B8A3E");
-    private static readonly SolidColorBrush AccentDot = Make("#5E6AD2");
-    private static readonly SolidColorBrush NeutralDot = Make("#9AA0A6");
-
-    private static SolidColorBrush Make(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
+    private static Brush GoodDot => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+    private static Brush AccentDot => ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
+    private static Brush NeutralDot => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
 
     public ItemCardViewModel(SiteItem item)
     {

@@ -11,16 +11,9 @@ namespace SiteWindows.App.ViewModels;
 /// <summary>待办网格行（F3）：完成圈｜标题+下一步｜状态下拉｜提醒｜截止｜优先级下拉｜打开；首列勾选供批量改优先级。</summary>
 public sealed class TodoRowViewModel : ViewModelBase
 {
-    private static readonly SolidColorBrush GoodDot = Make("#2B8A3E");
-    private static readonly SolidColorBrush AccentDot = Make("#5E6AD2");
-    private static readonly SolidColorBrush NeutralDot = Make("#9AA0A6");
-
-    private static SolidColorBrush Make(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
+    private static Brush GoodDot => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
+    private static Brush AccentDot => ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
+    private static Brush NeutralDot => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
 
     private readonly TodoViewModel _owner;
     private string _selectedStatus;

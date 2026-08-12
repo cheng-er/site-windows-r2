@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 
 namespace SiteWindows.App.Services;
 
@@ -18,6 +19,17 @@ public static class ThemeService
     public static bool IsDark(string? mode) => string.Equals(mode, Dark, StringComparison.OrdinalIgnoreCase);
 
     public static string Normalize(string? mode) => IsDark(mode) ? Dark : Light;
+
+    /// <summary>
+    /// Resolves a semantic brush from the currently active palette. View models
+    /// call this when creating new visual rows so a theme change cannot leave
+    /// later-rendered content pinned to the original light palette.
+    /// </summary>
+    public static Brush ResolveBrush(string resourceKey, Brush fallback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceKey);
+        return Application.Current?.TryFindResource(resourceKey) as Brush ?? fallback;
+    }
 
     public static void Apply(string? mode)
     {

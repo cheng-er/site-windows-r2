@@ -8,6 +8,7 @@ using System.Windows.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App;
 using SiteWindows.App.ViewModels;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Tests;
 
@@ -67,6 +68,9 @@ public sealed class ThemeResourceContractTests
             @"\{StaticResource\s+(?:CanvasBrush|PanelBrush|SideBrush|Ink(?:2|3|4)?Brush|Hair2?Brush|HoverBrush|Accent(?:Soft)?Brush|Crit(?:Bg|Border)?Brush|Warn(?:Bg|Border)?Brush|Good(?:Bg)?Brush|NeutralBrush|TrackBrush|PageBgBrush|TopbarBrush|OnAccentBrush|AccentHoverBrush|Control(?:Fill|Hover)Brush|DrawerScrimBrush|FocusRingBrush|Info(?:Bg|Soft)?Brush|ChoiceBorderBrush)\}",
             RegexOptions.CultureInvariant);
         var hexColor = new Regex(@"#[0-9A-Fa-f]{3,8}\b", RegexOptions.CultureInvariant);
+        var namedColor = new Regex(
+            "(?:Value|Color|Foreground|Background|BorderBrush|Fill|Stroke)\\s*=\\s*\"(?:White|Black|Red|Green|Blue|Gray|Grey|Yellow|Orange|Purple)\"",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories)
                      .Where(path => !Path.GetFileName(path).StartsWith("ThemePalette.", StringComparison.Ordinal)))
@@ -75,6 +79,39 @@ public sealed class ThemeResourceContractTests
             var source = File.ReadAllText(path);
             Assert.IsFalse(staticSemanticBrush.IsMatch(source), $"{relative} pins a theme brush with StaticResource.");
             Assert.IsFalse(hexColor.IsMatch(source), $"{relative} contains a palette value outside ThemePalette.Light/Dark.");
+            Assert.IsFalse(namedColor.IsMatch(source), $"{relative} contains a named palette color outside ThemePalette.Light/Dark.");
+        }
+    }
+
+    [TestMethod]
+    public void ThemeDependentCode_DoesNotFreezePaletteHexOrHardCodeDialogScrim()
+    {
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var frozenHex = new Regex("(?:Frozen|Make)\\s*\\(\\s*\"#[0-9A-Fa-f]{3,8}\"",
+            RegexOptions.CultureInvariant);
+
+        foreach (var path in Directory.EnumerateFiles(appDirectory, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(appDirectory, path);
+            var source = File.ReadAllText(path);
+            Assert.IsFalse(frozenHex.IsMatch(source), $"{relative} freezes a light-palette hex brush in code.");
+        }
+
+        var dialogWindow = File.ReadAllText(Path.Combine(appDirectory, "Views", "DialogWindow.cs"));
+        StringAssert.Contains(dialogWindow, "DrawerScrimBrush");
+        Assert.IsFalse(dialogWindow.Contains("Color.FromArgb(0x38", StringComparison.Ordinal));
+
+        foreach (var relative in new[]
+                 {
+                     Path.Combine("ViewModels", "MainViewModel.cs"),
+                     Path.Combine("ViewModels", "ChartPalette.cs"),
+                     Path.Combine("ViewModels", "TodoViewModel.cs"),
+                     Path.Combine("ViewModels", "ItemCardViewModel.cs"),
+                 })
+        {
+            var source = File.ReadAllText(Path.Combine(appDirectory, relative));
+            StringAssert.Contains(source, "ThemeService.ResolveBrush",
+                $"{relative} must resolve newly rendered brushes from the active semantic palette.");
         }
     }
 
@@ -129,6 +166,12 @@ public sealed class ThemeResourceContractTests
                 Assert.AreEqual(Color.FromRgb(24, 27, 33), darkCanvas.Color, "Dark palette did not update the live resource reference.");
                 var darkSettingsCanvas = (SolidColorBrush)settingsCanvas.Background;
                 Assert.AreEqual(Color.FromRgb(24, 27, 33), darkSettingsCanvas.Color, "The already-created SettingsPage surface did not react to dark palette activation.");
+                var darkGood = (SolidColorBrush)application.TryFindResource("GoodBrush");
+                Assert.AreSame(darkGood, ChartPalette.Good,
+                    "New chart visuals did not resolve GoodBrush from the active dark palette.");
+                var darkCard = new ItemCardViewModel(new SiteItem { Status = "已闭环" });
+                Assert.AreSame(darkGood, darkCard.StatusDot,
+                    "New item cards did not resolve their status dot from the active dark palette.");
 
                 apply.Invoke(null, ["light"]);
                 lightCanvas = (SolidColorBrush)target.Background;

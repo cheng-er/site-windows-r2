@@ -260,7 +260,7 @@
                                                 <Setter TargetName="SelectionOutline" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}"/>
                                                 <Setter TargetName="DayBadge" Property="Background" Value="{DynamicResource AccentBrush}"/>
                                                 <Setter TargetName="DayBadge" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                <Setter TargetName="DayNum" Property="Foreground" Value="White"/>
+                                                <Setter TargetName="DayNum" Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
                                                 <Setter TargetName="DayNum" Property="FontWeight" Value="SemiBold"/>
                                                 <Setter TargetName="MarkChip" Property="Background" Value="{DynamicResource PanelBrush}"/>
                                                 <Setter TargetName="MarkDot" Property="Fill" Value="{DynamicResource AccentBrush}"/>

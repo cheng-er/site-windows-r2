@@ -31,7 +31,8 @@ public class DialogWindow : Window
 
         Content = null; // 先断开 XAML 内容与 Window 的父子关系，才能挂进遮罩层
         var host = new Grid();
-        var mask = new Border { Background = new SolidColorBrush(Color.FromArgb(0x38, 0, 0, 0)) };
+        var mask = new Border();
+        mask.SetResourceReference(Border.BackgroundProperty, "DrawerScrimBrush");
         mask.MouseLeftButtonDown += (_, _) => Dismiss();
         host.Children.Add(mask);
         element.HorizontalAlignment = HorizontalAlignment.Center;
