@@ -6,3 +6,7 @@
 fffa479c9cf15733bf2b37dec4a3a45cc3339e8a / B1 · R3 时间语义 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 514/0/0；App 67/0/0 / 无停点（实施会话只读进度文件元数据的过程偏差已记录；提交依据为 root 独立门禁）
 
 dd3866f7639d905586724fb35fd5c45a24ab9ec5 / B2 · R4 审计与关联 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 537/0/0；App 73/0/0 / 无停点（1.8→1.9 前置/后置真字节证明全 PASS；CR-034 F1-F7 已吸收）
+
+d1bfdfe9252db100816684eec23c6332c5eb5a1b / B3 · R5 视觉主题 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 537/0/0；App 77/0/0 / 无停点（全 App XAML 语义画刷动态化；待装机走查清单已入报告）
+
+提交 6（B1R） / R-1 + R-2 + R-5 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 537/0/0；App 77/0/0 / 无停点（证据：docs/测试输出/B1-time-semantics-tests.txt）

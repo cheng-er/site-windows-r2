@@ -348,24 +348,42 @@ internal sealed class SqliteRecurrenceService(
                             token);
                     }
 
-                    // M6 窄集：仅跨多期（SkippedPeriods>0）且 preparation 严格早于 now 时，
-                    // 在同一事务预写 reminder_fired(kind='remind') 及审计；due 绝不预写，
-                    // 等于 now 不抑制；不改生成任务的 due_at/remind_at。
+                    // R-2 / M6：补生成任务的 due 严格早于结算时刻时，在同一事务
+                    // 预写 due 与 preparation 台账，避免首次扫描立即发出过期提醒。
+                    // due 恰好等于 now 时不抑制 due；跨多期且 preparation 已过期时
+                    // 仍保持原有 preparation 抑制。任务的 due_at/remind_at 一字不改。
                     var suppressed = 0;
-                    if (settlement.SkippedPeriods > 0 && !string.IsNullOrEmpty(remindAt))
+                    if (settlement.DueAt < now)
                     {
-                        var remind = ParseTimestamp(remindAt, "remind_at");
-                        if (remind < now)
-                        {
-                            await ReminderLedger.PreWriteFiredAsync(
+                        if (await ReminderLedger.PreWriteFiredAsync(
                                 connection,
                                 transaction,
                                 created.Id,
-                                "remind",
-                                remindAt,
+                                "due",
+                                created.DueAt,
                                 changedAt,
-                                token);
-                            suppressed = 1;
+                                token))
+                        {
+                            suppressed++;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(remindAt))
+                    {
+                        var remind = ParseTimestamp(remindAt, "remind_at");
+                        if (remind < now && (settlement.DueAt < now || settlement.SkippedPeriods > 0))
+                        {
+                            if (await ReminderLedger.PreWriteFiredAsync(
+                                    connection,
+                                    transaction,
+                                    created.Id,
+                                    "remind",
+                                    remindAt,
+                                    changedAt,
+                                    token))
+                            {
+                                suppressed++;
+                            }
                         }
                     }
 
@@ -616,22 +634,14 @@ internal sealed class SqliteRecurrenceService(
             var next = rule.NextAfter(latestDue);
             if (next > now)
             {
-                // 日历语义：monthly:X 月中不存在该日期（如非闰 2 月 29 日）时该期跳过。
-                // 末段跳月且上一期已过（latestDue < now）时，缺失月计一期跳过，
-                // 生成任务顺延到下一有效期、next_due 再后移一期；
-                // 恰好踩在到期日（== now）的结算保持既有"跳过但静默推进"行为。
+                // 日历语义：monthly:X 月中不存在该日期（如非闰 2 月 29 日）时，
+                // 缺失月份只进入 skipped 计数，绝不能吞掉 latestDue 这一真实 occurrence，
+                // 也不能提前生成 next 这一未来 occurrence。
                 var missingMonths = rule.Kind == RuleKind.MonthlyDay
                     ? MonthsBetween(latestDue, next) - 1
                     : 0;
-                if (missingMonths > 0 && latestDue < now)
-                {
-                    return new SettlementPlan(
-                        next,
-                        rule.NextAfter(next),
-                        skipped + missingMonths);
-                }
-
-                return new SettlementPlan(latestDue, next, skipped);
+                var missingBeforeNextDue = latestDue < now ? missingMonths : 0;
+                return new SettlementPlan(latestDue, next, skipped + missingBeforeNextDue);
             }
 
             latestDue = next;

@@ -306,9 +306,9 @@ public sealed class RecurrenceServiceTests
     }
 
     [TestMethod]
-    public async Task SettleAsync_SingleLatePeriod_DoesNotSuppressAnything()
+    public async Task SettleAsync_SingleLatePeriod_SuppressesDueAndPreparationWithoutChangingTimes()
     {
-        // M6 窄集情形 2：SkippedPeriods == 0 的单期迟开，即使 due_at/remind_at < now 也不抑制。
+        // R-2：单期迟开同样是补生成；due_at/remind_at 严格早于结算时刻时都预写台账。
         await using var database = await CreateMigratedDatabaseAsync();
         var service = OpenRecurrences(database);
         var recurrence = await service.CreateAsync(new RecurrenceDraft
@@ -323,14 +323,17 @@ public sealed class RecurrenceServiceTests
 
         Assert.AreEqual(1, settled.GeneratedCount);
         Assert.AreEqual(0, settled.SkippedPeriods);
-        Assert.AreEqual(0, SuppressedReminderCountOf(settled));
-        Assert.AreEqual(0L, await database.GetCountAsync("reminder_fired"));
+        Assert.AreEqual(2, SuppressedReminderCountOf(settled));
+        var item = settled.GeneratedItems.Single();
+        Assert.AreEqual("2026-08-10T09:00:00+08:00", item.DueAt, "抑制提醒不得改写 due_at。");
+        Assert.AreEqual("2026-08-09T09:00:00+08:00", item.RemindAt, "抑制提醒不得改写 remind_at。");
+        Assert.AreEqual(2L, await database.GetCountAsync("reminder_fired"));
+        CollectionAssert.AreEquivalent(
+            new[] { "due", "remind" },
+            (await GetReminderFiredAsync(database)).Select(row => row.Kind).ToArray());
         var reminders = await ReminderScanProbe.ScanAsync(
             OpenReminders(database), DateTimeOffset.Parse("2026-08-10T12:00:00+08:00"));
-        Assert.AreEqual(2, reminders.Candidates.Count, "迟开但未跳期的任务应正常返回 due + remind。");
-        CollectionAssert.AreEquivalent(
-            new[] { ReminderKind.Due, ReminderKind.Remind },
-            reminders.Candidates.Select(candidate => candidate.Kind).ToArray());
+        Assert.AreEqual(0, reminders.Candidates.Count, "补生成的过期提醒不得首次扫描即触发，也不得显示‘今天到期’。");
     }
 
     [TestMethod]
@@ -413,7 +416,7 @@ public sealed class RecurrenceServiceTests
     }
 
     [TestMethod]
-    public async Task SettleAsync_NonLeapFebruary_WithMonthlyTwentyNinth_SkipsMissingMonth()
+    public async Task SettleAsync_NonLeapFebruary_WithMonthlyTwentyNinth_BackGeneratesLatestRealOccurrence()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var service = OpenRecurrences(database);
@@ -428,8 +431,17 @@ public sealed class RecurrenceServiceTests
 
         Assert.AreEqual(1, settled.GeneratedCount);
         Assert.AreEqual(1, settled.SkippedPeriods, "非闰年 2 月不存在 29 日，应跳过一期。");
-        Assert.AreEqual("2027-03-29T09:00:00+08:00", settled.GeneratedItems[0].DueAt);
-        Assert.AreEqual("2027-04-29T09:00:00+08:00", (await service.GetByIdAsync(recurrence.Id))!.NextDue);
+        Assert.AreEqual("2027-01-29T09:00:00+08:00", settled.GeneratedItems[0].DueAt,
+            "缺日月份不得吞掉最后一个真实逾期 occurrence，也不得提前生成未来任务。");
+        Assert.AreEqual("2027-03-29T09:00:00+08:00", (await service.GetByIdAsync(recurrence.Id))!.NextDue);
+        Assert.AreEqual(1, SuppressedReminderCountOf(settled), "无 preparation 时仍应抑制严格过期的 due 首次提醒。");
+        var fired = await GetReminderFiredAsync(database);
+        Assert.AreEqual(1, fired.Count);
+        Assert.AreEqual("due", fired[0].Kind);
+        Assert.AreEqual("2027-01-29T09:00:00+08:00", fired[0].At);
+        var reminders = await ReminderScanProbe.ScanAsync(
+            OpenReminders(database), DateTimeOffset.Parse("2027-03-01T09:00:00+08:00"));
+        Assert.AreEqual(0, reminders.Candidates.Count);
     }
 
     [TestMethod]

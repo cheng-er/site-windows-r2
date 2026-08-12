@@ -1,0 +1,53 @@
+B1R / R3 time-semantics rework evidence
+========================================
+
+Basis
+-----
+- Designer phase-end review §4/§5: R-1, R-2 and R-5.
+- Repository HEAD before rework: d1bfdfe9252db100816684eec23c6332c5eb5a1b.
+
+TDD red
+-------
+Command: focused RecurrenceServiceTests for the two corrected contracts.
+Result: 2 total, 0 passed, 2 failed (expected product red).
+
+- Single late period: expected SuppressedReminderCount=2, actual=0.
+- Non-leap monthly: expected generated DueAt=2027-01-29T09:00:00+08:00,
+  actual=2027-03-29T09:00:00+08:00 (the real overdue occurrence was dropped).
+
+TRX: work/BATCH/b1r-red/results/b1r-red.trx
+
+Focused green
+-------------
+RecurrenceServiceTests: 16 total, 16 passed, 0 failed, 0 skipped.
+TRX: work/BATCH/b1r-green/results/b1r-green.trx
+
+Corrected behavior
+------------------
+- A missing calendar day contributes to SkippedPeriods but never replaces the
+  latest real overdue occurrence with a future occurrence.
+- Any back-generated item whose DueAt is strictly earlier than settlement time
+  pre-writes both due and preparation reminder_fired rows when applicable.
+- Equality is not suppressed; generated DueAt/RemindAt values are unchanged.
+
+Final gates
+-----------
+- Fresh Debug solution build: 0 warnings, 0 errors.
+- Fresh Release solution build: 0 warnings, 0 errors.
+- Core: 537 total, 537 passed, 0 failed, 0 skipped.
+- App: 77 total, 77 passed, 0 failed, 0 skipped.
+- Core TRX: work/BATCH/b1r-final/results/b1r-core.trx
+- App TRX: work/BATCH/b1r-final/results/b1r-app.trx
+- git diff --check: required before commit.
+
+Protected-file witness
+----------------------
+- console.db | 532480 | 2026-08-10T23:18:28.9977698Z |
+  5FA02A8C6F1E6C57B961B2408410792CFFC82C5B60081C4878BAD5739358B273
+- M5开跑前底档-2026-08-10.db | 446464 | 2026-08-10T00:47:30.5426820Z |
+  0901A37F34A4F567DB9DD6CB6E2F0D15C2948C6F2F967EC5A5B995E959A2568F
+- restored.db | 540672 | 2026-08-11T09:02:49.5836636Z |
+  F0BB1BABFFF87EE470EA1C55D55334703F75FE3AE62467066C9DFC97A65AD931
+
+The protected files were checked only with Get-Item/Get-FileHash and were not
+opened by SQLite or application code.
