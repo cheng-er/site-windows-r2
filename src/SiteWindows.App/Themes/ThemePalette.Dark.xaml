@@ -61,8 +61,9 @@
     <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#8098A6FF"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#72B7FF"/>
     <SolidColorBrush x:Key="InfoBgBrush" Color="#2B72B7FF"/>
-    <SolidColorBrush x:Key="InfoSoftBrush" Color="#2B65C77A"/>
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#2B72B7FF"/>
     <SolidColorBrush x:Key="ChoiceBorderBrush" Color="#5D6674"/>
+    <SolidColorBrush x:Key="CoordinationBrush" Color="#5FC4B4"/>
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#E8EAED"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#171B21"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#72B7FF"/>

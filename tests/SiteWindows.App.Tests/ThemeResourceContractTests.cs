@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App;
 using SiteWindows.App.ViewModels;
@@ -27,7 +28,7 @@ public sealed class ThemeResourceContractTests
         "ControlHoverBrush", "DrawerScrimBrush", "FocusRingBrush", "InfoBrush", "InfoBgBrush",
         "InfoSoftBrush", "ChoiceBorderBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush",
         "SelectionOutlineBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
-        "BrandMarkBrush", "BrandMarkAccentBrush", "SwitchThumbBrush",
+        "BrandMarkBrush", "BrandMarkAccentBrush", "SwitchThumbBrush", "CoordinationBrush",
     ];
 
     [TestMethod]
@@ -206,6 +207,78 @@ public sealed class ThemeResourceContractTests
     }
 
     [TestMethod]
+    public void FreezableShadows_ResolveActiveThemeColorsInBothPalettes()
+    {
+        // L-10：Freezable 内的 DynamicResource（CardShadow 与 TimeStream 段选 hover/选中投影）
+        // 必须在两个主题下各自解析到本主题的 ShadowColor —— 渲染态断言补齐冒烟覆盖。
+        WpfTestHost.Run(() =>
+        {
+            var application = Application.Current;
+            Assert.IsNotNull(application);
+            try
+            {
+                ClearThemeResources(application);
+                application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/ThemePalette.Light.xaml"),
+                });
+                application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/C2Theme.xaml"),
+                });
+
+                var lightCardShadow = (DropShadowEffect)application.TryFindResource("CardShadow")!;
+                Assert.IsNotNull(lightCardShadow);
+                Assert.AreEqual(Color.FromRgb(0x1F, 0x29, 0x37), lightCardShadow.Color,
+                    "浅色主题下 CardShadow 必须解析浅色 ShadowColor。");
+                var lightSeg = RenderTimeStreamSelectedAndReadEffect();
+                Assert.AreEqual(Color.FromRgb(0x1F, 0x29, 0x37), lightSeg,
+                    "浅色主题下 TimeStream 段选选中态投影必须解析浅色 ShadowColor。");
+
+                var service = typeof(App).Assembly.GetType("SiteWindows.App.Services.ThemeService")!;
+                service.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static, [typeof(string)])!
+                    .Invoke(null, ["dark"]);
+                application.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+                var darkCardShadow = (DropShadowEffect)application.TryFindResource("CardShadow")!;
+                Assert.IsNotNull(darkCardShadow);
+                Assert.AreEqual(Color.FromRgb(0, 0, 0), darkCardShadow.Color,
+                    "深色主题下 CardShadow 必须解析深色 ShadowColor。");
+                var darkSeg = RenderTimeStreamSelectedAndReadEffect();
+                Assert.AreEqual(Color.FromRgb(0, 0, 0), darkSeg,
+                    "深色主题下 TimeStream 段选选中态投影必须解析深色 ShadowColor。");
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
+    private static Color RenderTimeStreamSelectedAndReadEffect()
+    {
+        var page = new Views.TimeStreamPage();
+        var host = new Window { Content = page };
+        try
+        {
+            host.Show();
+            var segmented = FindVisualChild<RadioButton>(page, _ => true)
+                ?? throw new AssertFailedException("TimeStreamPage 未找到段选 RadioButton。");
+            segmented.IsChecked = true;
+            page.UpdateLayout();
+            var templateBorder = segmented.Template.FindName("Bd", segmented) as Border
+                ?? throw new AssertFailedException("SegRadio 模板缺少 Bd 边框。");
+            var effect = templateBorder.Effect as DropShadowEffect
+                ?? throw new AssertFailedException("SegRadio 选中态未挂投影。");
+            return effect.Color;
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
+    [TestMethod]
     public void SettingsThemeToggle_SwitchesTheConcreteApplicationPalette()
     {
         var settingsXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Views", "SettingsPage.xaml"));
@@ -267,8 +340,10 @@ public sealed class ThemeResourceContractTests
                 Assert.AreEqual(expectedShadeKeys.Length, darkShades.Length);
                 for (var index = 0; index < expectedShadeKeys.Length; index++)
                     Assert.AreSame(application.TryFindResource(expectedShadeKeys[index]), darkShades[index]);
-                Assert.AreSame(application.TryFindResource("AccentShade4Brush"), ChartPalette.Coordination,
-                    "Coordination must use the distinct fourth accent shade.");
+                Assert.AreSame(
+                    application.TryFindResource("CoordinationBrush"),
+                    ChartPalette.Coordination,
+                    "Coordination must use its own distinct hue token, not the palest accent ramp step.");
 
                 apply.Invoke(null, ["light"]);
                 lightCanvas = (SolidColorBrush)target.Background;
@@ -285,6 +360,18 @@ public sealed class ThemeResourceContractTests
 
     private static string RepositoryRoot()
     {
+        // L-16：优先取构建期固化的程序集元数据（产物路径重定向到树外也有效）。
+        foreach (var attribute in typeof(ThemeResourceContractTests).Assembly
+                     .GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (string.Equals(attribute.Key, "RepositoryRoot", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(attribute.Value)
+                && File.Exists(Path.Combine(attribute.Value, "src", "SiteWindows.App", "App.xaml")))
+            {
+                return attribute.Value;
+            }
+        }
+
         foreach (var origin in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
             for (var directory = new DirectoryInfo(origin); directory is not null; directory = directory.Parent)

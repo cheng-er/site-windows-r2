@@ -86,6 +86,13 @@ public partial class MainWindow : Window
 
     private void OnDrawerMaskClick(object sender, MouseButtonEventArgs e) => _vm.IsDrawerOpen = false;
 
+    /// <summary>Nit 12：导航副作用走显式 Select()；IsSelected 只承担视觉状态。</summary>
+    private void OnNavItemChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { DataContext: ViewModels.NavItemViewModel nav })
+            nav.Select();
+    }
+
     private void ScrollCurrentPageToEnd()
     {
         Dispatcher.InvokeAsync(() =>

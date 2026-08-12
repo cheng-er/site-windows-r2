@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -31,7 +31,7 @@ internal sealed class ReplicationCollector
     private bool _generationMarkerAdded;
 
     /// <summary>同一 SQLite 事务的本地审计与 replication_ops 共用的批标识。</summary>
-    internal string BatchId { get; } = Guid.NewGuid().ToString("N");
+    internal string BatchId { get; } = IdGen.New();
 
     public bool HasMutations => _mutations.Count > 0;
 
@@ -102,7 +102,7 @@ internal sealed class ReplicationCollector
             return existing.OperationId;
         }
 
-        var opId = Guid.NewGuid().ToString("N");
+        var opId = IdGen.New();
         _registerIndex.Add(key, _mutations.Count);
         _mutations.Add(new ReplicationMutation(
             opId,
@@ -133,7 +133,7 @@ internal sealed class ReplicationCollector
             throw new ArgumentException("marker 已加入后，不得再添加 timeline append。");
         }
 
-        var opId = Guid.NewGuid().ToString("N");
+        var opId = IdGen.New();
         var value = JsonSerializer.SerializeToElement(new
         {
             event_id = opId,
@@ -220,7 +220,7 @@ internal sealed class ReplicationCollector
             plan_generation_id = generation,
             node_ids = sorted,
         });
-        var opId = Guid.NewGuid().ToString("N");
+        var opId = IdGen.New();
         _generationMarkerAdded = true;
         _mutations.Add(new ReplicationMutation(
             opId,
@@ -408,7 +408,7 @@ internal static class SqliteReplicationJournal
 
         if (string.IsNullOrEmpty(state.BatchId))
         {
-            state.BatchId = Guid.NewGuid().ToString("N");
+            state.BatchId = IdGen.New();
         }
 
         return state.BatchId;

@@ -43,14 +43,15 @@ public sealed class NavItemViewModel : ViewModelBase
     }
 
     private bool _isSelected;
+    /// <summary>纯视觉状态（由 ShowPage 统一维护）；导航副作用只在显式 Select() 里发生。</summary>
     public bool IsSelected
     {
         get => _isSelected;
-        set
-        {
-            if (Set(ref _isSelected, value) && value) _onSelected(this);
-        }
+        internal set => Set(ref _isSelected, value);
     }
+
+    /// <summary>Nit 12：显式导航入口 —— 用户点击与程序切页都经这里，副作用不再藏在 IsSelected 赋值里。</summary>
+    public void Select() => _onSelected(this);
 }
 
 /// <summary>F0 空壳页（F2/F3 交付的六页）。</summary>
@@ -292,6 +293,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     void IWriteHost.ShowToast(string message) => ShowToast(message);
 
+    string IWriteHost.SyncOutageWarning => SyncOutageWarning;
+
     Task<AiPrefillSuggestion> IWriteHost.PrefillAsync(string text, CancellationToken cancellationToken) =>
         WithAiClientAsync((client, token) => client.PrefillAsync(text, token), cancellationToken);
 
@@ -491,12 +494,16 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     public void SelectPage(string key)
     {
-        if (_navByKey.TryGetValue(key, out var nav)) nav.IsSelected = true;
+        if (_navByKey.TryGetValue(key, out var nav)) nav.Select();
     }
 
     private void ShowPage(string key)
     {
         if (!_pages.TryGetValue(key, out var page)) return;
+        foreach (var nav in WorkNav.Concat(ProjectNav).Concat(SystemNav))
+        {
+            nav.IsSelected = nav.Key == key;
+        }
         CurrentPage = page;
         PageTitle = page switch
         {
@@ -1371,10 +1378,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         TrayAttentionChanged?.Invoke(attention);
     }
 
-    private static string FirstLine(string text)
-    {
-        return text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? text;
-    }
+    private static string FirstLine(string text) => TextUtil.FirstLine(text);
 
     /// <summary>F3 双轨防撞探测：8766 被占用即视为旧版平台在跑（只探测不写入）。</summary>
     private async Task ProbeLegacyPlatformAsync()

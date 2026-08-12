@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Input;
 using SiteWindows.App.Services;
+using SiteWindows.Core;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
@@ -748,7 +749,7 @@ public sealed class ProgressViewModel : ViewModelBase
             RelatedItems.Add(new ProgressRelatedItemViewModel
             {
                 Card = card,
-                Title = FirstLine(item.Text),
+                Title = ItemTitle(item.Text),
                 MetaText = string.IsNullOrWhiteSpace(item.SiteArea)
                     ? card.TypeLabel
                     : $"{card.TypeLabel} · {item.SiteArea}",
@@ -760,9 +761,7 @@ public sealed class ProgressViewModel : ViewModelBase
         HasRelatedItems = RelatedItems.Count > 0;
     }
 
-    private static string FirstLine(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return "未命名事项";
-        return text.Replace("\r\n", "\n").Split('\n', 2)[0].Trim();
-    }
+    /// <summary>Nit 9：占位符由调用方决定 —— 空标题显示「未命名事项」。</summary>
+    private static string ItemTitle(string text) =>
+        TextUtil.FirstLine(text) is { Length: > 0 } line ? line : "未命名事项";
 }

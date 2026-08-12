@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Internal;
 using SiteWindows.Core.Models;
@@ -104,5 +104,24 @@ public sealed class AiRuleFallbackTests
         var suggestion = Sniff(Fallback(At8(2026, 8, 11)), "下周日复查");
 
         Assert.AreEqual("2026-08-23T18:00:00+08:00", suggestion.DueAt);
+    }
+
+    [TestMethod]
+    public void Sniff_NextWeekSameWeekday_TodayIsThatWeekday_IsPlusSevenDays()
+    {
+        // L-14：今天就是周三，「下周三」必须是 +7 天的下一完整周周三，绝不落到当天。
+        var suggestion = Sniff(Fallback(At8(2026, 8, 12)), "下周三复盘");
+
+        Assert.AreEqual("2026-08-19T18:00:00+08:00", suggestion.DueAt);
+    }
+
+    [TestMethod]
+    public void Sniff_ThisWeekSameWeekday_TodayIsThatWeekday_AbsorbsTodayAsKnownBehaviour()
+    {
+        // L-14 已知行为备案：「周X/本周X」在当天即 X 且未过 18:00 时，吸收为当天 18:00
+        // （不是下一周）。这是 NextWeekday 的既有语义，写进测试以防被当回归误修。
+        var suggestion = Sniff(Fallback(At8(2026, 8, 12, 10)), "周三复盘");
+
+        Assert.AreEqual("2026-08-12T18:00:00+08:00", suggestion.DueAt);
     }
 }

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -2134,9 +2134,7 @@ internal sealed class SqliteSyncService(
             ? parsed
             : null;
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 
     private static string DeterministicId(string createdAt, string stableKey)
     {

@@ -16,4 +16,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SiteWindows.App\SiteWindows.App.csproj" />
   </ItemGroup>
+
+  <!-- L-16：仓库根在构建期固化进程序集元数据 —— 测试宿主的工作目录/产物路径被重定向到树外时，
+       仓库根发现不再依赖 CWD/BaseDirectory 的向上遍历。 -->
+  <ItemGroup>
+    <AssemblyMetadata Include="RepositoryRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))" />
+  </ItemGroup>
 </Project>

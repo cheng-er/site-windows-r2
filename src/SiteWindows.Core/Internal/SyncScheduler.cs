@@ -114,26 +114,36 @@ internal sealed class SyncScheduler : ISyncScheduler
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(_interval);
+        var consecutiveFailures = 0;
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
                 await _syncService.SyncOnceAsync(cancellationToken);
                 ClearFailure();
+                consecutiveFailures = 0;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                // Do not surface raw transport exceptions: they can contain WebDAV credentials.
-                RecordFailure();
+                // 不回显原始传输异常（可能含 WebDAV 凭据），只记类别。
+                consecutiveFailures = Math.Min(consecutiveFailures + 1, 8);
+                RecordFailure(exception.GetType().Name);
             }
 
+            // Nit 6：失败退避 —— 每轮失败后等待 2^n × interval（上限 8×），成功即复位为正常节拍。
             try
             {
-                if (!await timer.WaitForNextTickAsync(cancellationToken))
+                if (consecutiveFailures > 0)
+                {
+                    var backoff = TimeSpan.FromTicks(
+                        _interval.Ticks * Math.Min(1L << Math.Min(consecutiveFailures, 3), 8));
+                    await Task.Delay(backoff, cancellationToken);
+                }
+                else if (!await timer.WaitForNextTickAsync(cancellationToken))
                 {
                     break;
                 }
@@ -154,11 +164,11 @@ internal sealed class SyncScheduler : ISyncScheduler
         }
     }
 
-    private void RecordFailure()
+    private void RecordFailure(string category)
     {
         lock (_gate)
         {
-            _lastFailure = "同步轮次失败。";
+            _lastFailure = $"同步轮次失败（{category}）。";
             _lastFailureAt = DateTimeOffset.UtcNow;
         }
     }

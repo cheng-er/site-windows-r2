@@ -35,6 +35,9 @@ public interface IWriteHost
     /// <summary>写成功右下角轻提示回执（01 U10 通用底线）。</summary>
     void ShowToast(string message);
 
+    /// <summary>Nit 10：主窗断流红条同源文案（空=无断流）；工作台同步卡不再硬编码 W2 占位。</summary>
+    string SyncOutageWarning { get; }
+
     /// <summary>当前 AI 配置是否完整；仅状态，不暴露密钥或客户端实例。</summary>
     bool IsAiConfigured { get; }
 

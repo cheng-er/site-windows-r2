@@ -109,7 +109,7 @@ public interface IReminderService
 /// <summary>B1/R3：设置页诊断四项的 Core 只读服务；不产生任何写。</summary>
 public interface ISettingsDiagnosticsService
 {
-    Task<SettingsDiagnosticsSnapshot> GetAsync();
+    Task<SettingsDiagnosticsSnapshot> GetAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>

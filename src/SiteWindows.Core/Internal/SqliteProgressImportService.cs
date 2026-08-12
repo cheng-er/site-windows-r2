@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -141,7 +141,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             // 1 marker + 每 incoming 节点 ($entity + 20 冻结字段 + plan_generation_id) + 每 removed 节点 $entity/delete。
             // 全部 forcePersist=true：相同内容重复导入仍产生完整 batch；marker 由窄 API 生成。
             var at = Now();
-            var generation = Guid.NewGuid().ToString("N");
+            var generation = IdGen.New();
             collector.AddPlanGenerationReplacement(generation, incomingIds, at);
             for (var index = 0; index < incomingIds.Length; index++)
             {
@@ -474,9 +474,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         throw new ArgumentException($"进度导入字段 '{property}' 的值不是合法整数。", property);
     }
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 
     private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, ReplicationCollector, CancellationToken, Task<T>> operation,

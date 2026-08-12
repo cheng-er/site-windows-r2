@@ -12,7 +12,7 @@ public static class ChartPalette
     public static Brush Safety => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
     public static Brush Quality => ThemeService.ResolveBrush("InfoBrush", Brushes.Blue);
     public static Brush Progress => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
-    public static Brush Coordination => ThemeService.ResolveBrush("AccentShade4Brush", Brushes.Plum);
+    public static Brush Coordination => ThemeService.ResolveBrush("CoordinationBrush", Brushes.Teal);
     public static Brush Unclassified => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
     public static Brush SeverityMinor => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
     public static Brush SeverityMajor => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
@@ -31,16 +31,7 @@ public static class ChartPalette
         ThemeService.ResolveBrush("AccentShade4Brush", Brushes.Plum),
     ];
 
-    /// <summary>问题分类 → 固定色（02：安全|质量|进度|协调；其余入未归类）。</summary>
-    public static Brush OfCategory(string category) => category switch
-    {
-        "安全" => Safety,
-        "质量" => Quality,
-        "进度" => Progress,
-        "协调" => Coordination,
-        _ => Unclassified,
-    };
-
+    /// <summary>严重度 → 固定色。</summary>
     public static Brush OfSeverity(string severity) => severity switch
     {
         "较大" => SeverityMajor,

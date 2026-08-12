@@ -2,6 +2,7 @@
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
+using SiteWindows.Core;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels;
@@ -252,7 +253,9 @@ public sealed class WorkbenchViewModel : ViewModelBase
     }
 
     public ObservableCollection<KvRowViewModel> SyncRows { get; } = [];
-    public string SyncLegend => "WebDAV 未启用 · W2 交付";
+    public string SyncLegend => string.IsNullOrWhiteSpace(_host.SyncOutageWarning)
+        ? "云盘兜底 · 未检测到断流"
+        : _host.SyncOutageWarning;
 
     /// <summary>断流红条：本阶段不做真实判断，预留控件默认隐藏。</summary>
     public bool IsStaleBannerVisible => false;
@@ -706,13 +709,19 @@ public sealed class WorkbenchViewModel : ViewModelBase
 
     private void BuildSyncRows()
     {
+        // Nit 10：同步通道行与图例绑定真实断流预警（与主窗红条同源），不再硬编码 W2 占位。
+        var outage = string.IsNullOrWhiteSpace(_host.SyncOutageWarning);
         SyncRows.Clear();
-        SyncRows.Add(new KvRowViewModel { Key = "同步通道", Value = "未接入 · W2" });
+        SyncRows.Add(new KvRowViewModel
+        {
+            Key = "同步通道",
+            Value = outage ? "云盘兜底" : "断流",
+            IsCrit = !outage,
+        });
         SyncRows.Add(new KvRowViewModel { Key = "最近日报", Value = "—" });
         SyncRows.Add(new KvRowViewModel { Key = "上行待摄取", Value = "—" });
         SyncRows.Add(new KvRowViewModel { Key = "下行待投递", Value = "—" });
     }
 
-    private static string FirstLine(string text) =>
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+    private static string FirstLine(string text) => TextUtil.FirstLine(text);
 }

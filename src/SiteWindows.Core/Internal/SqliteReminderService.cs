@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
@@ -13,7 +13,7 @@ namespace SiteWindows.Core.Internal;
 /// </summary>
 internal sealed class SqliteReminderService(SqliteConnectionFactory connections) : IReminderService
 {
-    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly TimeSpan ChinaOffset = SiteClock.ChinaOffset;
     private static readonly Regex ExplicitOffset = new(
         @"(?:Z|[+-]\d{2}:\d{2})$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -183,11 +183,7 @@ internal sealed class SqliteReminderService(SqliteConnectionFactory connections)
     private static InvalidOperationException InvalidTimestamp(string itemId, ReminderKind kind) =>
         new($"Reminder time for item '{itemId}' ({ToStorageKind(kind)}) is not a valid timestamp.");
 
-    private static string FirstLine(string text)
-    {
-        var lineBreak = text.IndexOfAny(['\r', '\n']);
-        return lineBreak < 0 ? text : text[..lineBreak];
-    }
+    private static string FirstLine(string text) => TextUtil.FirstLine(text);
 
     private static string FormatTimestamp(DateTimeOffset value) => value.ToString(
         "yyyy-MM-ddTHH:mm:ss.fffzzz",

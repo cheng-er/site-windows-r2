@@ -864,7 +864,7 @@ public sealed class B2SyncTests
         await service.SecondAttempt.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.IsTrue(scheduler.IsRunning);
-        Assert.AreEqual("同步轮次失败。", scheduler.LastFailure);
+        Assert.AreEqual("同步轮次失败（InvalidOperationException）。", scheduler.LastFailure);
         Assert.IsNotNull(scheduler.LastFailureAt);
 
         await scheduler.StopAsync();

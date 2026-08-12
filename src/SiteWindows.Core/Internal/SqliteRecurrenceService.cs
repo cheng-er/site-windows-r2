@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -13,7 +13,7 @@ internal sealed class SqliteRecurrenceService(
     SqliteItemWriter itemWriter) : IRecurrenceService
 {
     private static readonly SemaphoreSlim SettlementGate = new(1, 1);
-    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly TimeSpan ChinaOffset = SiteClock.ChinaOffset;
     private static readonly Regex ExplicitOffset = new(
         @"(?:Z|[+-]\d{2}:\d{2})$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -629,9 +629,7 @@ internal sealed class SqliteRecurrenceService(
     private static int MonthsBetween(DateTimeOffset from, DateTimeOffset to) =>
         (to.Year * 12 + to.Month) - (from.Year * 12 + from.Month);
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(ChinaOffset)
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 
     private static string FormatTimestamp(DateTimeOffset value) => value
         .ToOffset(ChinaOffset)

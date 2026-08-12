@@ -186,7 +186,7 @@ internal sealed class OpenAiCompatibleClient : IAiClient
                     $"AI 服务返回 HTTP {(int)response.StatusCode}。");
             }
 
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+            var responseText = await ReadBoundedResponseAsync(response.Content, cancellationToken);
             return ExtractAssistantContent(responseText);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -203,8 +203,37 @@ internal sealed class OpenAiCompatibleClient : IAiClient
         }
     }
 
-    private static string ExtractAssistantContent(string responseText)
+    private const int MaxAiResponseChars = 1 * 1024 * 1024;
+
+    /// <summary>Nit 7：AI 响应体设硬上限 —— 服务端行为异常时不允许无界读入内存。</summary>
+    private static async Task<string> ReadBoundedResponseAsync(HttpContent content, CancellationToken cancellationToken)
     {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var buffer = new char[4096];
+        var total = 0;
+        var builder = new StringBuilder();
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            total += read;
+            if (total > MaxAiResponseChars)
+            {
+                throw new AiClientException(AiErrorKind.InvalidResponse, $"AI 响应超过 {MaxAiResponseChars / 1024} KiB 上限。");
+            }
+
+            builder.Append(buffer, 0, read);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string ExtractAssistantContent(string responseText)    {
         try
         {
             using var document = JsonDocument.Parse(responseText);
@@ -448,6 +477,10 @@ internal static class AiConfigurationLoader
         catch (JsonException)
         {
             throw new AiClientException(AiErrorKind.InvalidConfiguration, "AI 配置文件格式无效。");
+        }
+        catch (IOException)
+        {
+            throw new AiClientException(AiErrorKind.InvalidConfiguration, "AI 配置文件读取失败。");
         }
     }
 

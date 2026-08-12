@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -99,7 +99,5 @@ internal sealed class PeerEndpointTransport(IRemoteStore remoteStore, SyncOption
         };
     }
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 }

@@ -181,6 +181,8 @@ public static class TimeText
     /// <summary>
     /// B1/R3：提醒时刻——保留 +08 时间点（HH:mm），不做本机时区换算；
     /// 无效/空返回空串。
+    /// L-12 裁定：本 API 为冻结接口、等待接线（产品当前无调用方；日期/时刻拆分的列表页展示
+    /// 属于可见业务规则改动，不在本批次范围，故选择在代码中标记冻结而非擅自接线）。
     /// </summary>
     public static string ReminderTimeText(string? raw) => HourMinute(raw);
 

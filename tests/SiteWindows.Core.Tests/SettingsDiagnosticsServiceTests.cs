@@ -74,13 +74,30 @@ public sealed class SettingsDiagnosticsServiceTests
             Rule = "weekly:MON",
             NextDue = "2026-08-10T09:00:00+08:00",
         });
+
+        // L-13：连续多轮结算（3 轮，毫秒级错开审计时刻），快照必须取最新一轮——
+        // 若实现退化为 MIN/首行，多行场景下必然与 MAX 不一致。
         await service.SettleAsync(DateTimeOffset.Parse("2026-08-10T09:00:00+08:00"));
+        await Task.Delay(15);
+        await service.SettleAsync(DateTimeOffset.Parse("2026-08-17T09:00:00+08:00"));
+        await Task.Delay(15);
+        await service.SettleAsync(DateTimeOffset.Parse("2026-08-24T09:00:00+08:00"));
 
         var snapshot = await OpenDiagnosticsAsync(database);
 
         Assert.IsNotNull(snapshot.LastSettlementAt);
         var newest = await LatestSettlementAuditAtAsync(database);
         Assert.AreEqual(newest, snapshot.LastSettlementAt.Value);
+
+        await using var auditConnection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await auditConnection.OpenAsync();
+        await using var auditCommand = auditConnection.CreateCommand();
+        auditCommand.CommandText = """
+            SELECT COUNT(DISTINCT at) FROM edit_log
+            WHERE tbl='recurrences' AND field='next_due' AND op='update'
+            """;
+        var distinctSettlementTimes = Convert.ToInt64(await auditCommand.ExecuteScalarAsync());
+        Assert.IsTrue(distinctSettlementTimes >= 2, "多轮结算必须留下可区分的审计时刻，测试才有区分力。");
     }
 
     [TestMethod]
@@ -121,10 +138,12 @@ public sealed class SettingsDiagnosticsServiceTests
             Assert.Fail("SiteWindowsCoreFactory.OpenSettingsDiagnosticsService(string) 缺失，冻结 API 未落地。");
         var service = open.Invoke(factory, new object[] { database.Path });
         Assert.IsNotNull(service, "OpenSettingsDiagnosticsService 不得返回 null。");
-        var getAsync = service!.GetType().GetMethod("GetAsync", Type.EmptyTypes);
+        var getAsync = service!.GetType().GetMethod("GetAsync", Type.EmptyTypes)
+            ?? service.GetType().GetMethod("GetAsync", new[] { typeof(CancellationToken) });
         if (getAsync is null || getAsync.IsStatic || !typeof(Task).IsAssignableFrom(getAsync.ReturnType))
-            Assert.Fail("诊断服务缺少返回 Task 的无参实例 GetAsync()，冻结 API 未落地。");
-        var invoked = getAsync.Invoke(service, null);
+            Assert.Fail("诊断服务缺少返回 Task 的实例 GetAsync()（可选 CancellationToken 参数），冻结 API 未落地。");
+        var parameters = getAsync.GetParameters().Length == 0 ? null : new object[] { CancellationToken.None };
+        var invoked = getAsync.Invoke(service, parameters);
         Assert.IsNotNull(invoked, "GetAsync 不得返回 null。");
         var task = (Task)invoked!;
         await task;

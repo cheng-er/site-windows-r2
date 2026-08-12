@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -39,12 +40,17 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
         {
             var ordered = group.OrderBy(entry => entry.Id).ToArray();
             var batchId = string.IsNullOrEmpty(ordered[0].BatchId) ? "" : ordered[0].BatchId;
+            // L-1：变更集首尾按解析后的时刻（混合偏移下仍正确排序），展示保留原始字符串。
+            var byInstant = ordered
+                .OrderBy(entry => ParseInstant(entry.At), Comparer<DateTimeOffset?>.Create(
+                    (left, right) => (left ?? DateTimeOffset.MaxValue).CompareTo(right ?? DateTimeOffset.MaxValue)))
+                .ToArray();
             sets.Add((
                 ordered[^1].Id,
                 new AuditChangeSet(
                     batchId,
-                    ordered.OrderBy(entry => entry.At, StringComparer.Ordinal).First().At,
-                    ordered.OrderByDescending(entry => entry.At, StringComparer.Ordinal).First().At,
+                    byInstant[0].At,
+                    byInstant[^1].At,
                     ordered)));
         }
 
@@ -53,6 +59,11 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
             .Select(item => item.Set)
             .ToArray();
     }
+
+    private static DateTimeOffset? ParseInstant(string at) =>
+        DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
 
     private async Task<IReadOnlyList<AuditLogEntry>> ReadBatchEntriesAsync(
         AuditLogFilter filter,

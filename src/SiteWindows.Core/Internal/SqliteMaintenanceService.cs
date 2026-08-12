@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -18,7 +18,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
 {
     private const int RetentionCount = 14;
     private const string ChainSeedKey = "backup_chain_seed";
-    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly TimeSpan ChinaOffset = SiteClock.ChinaOffset;
     private static readonly Regex BackupFileName = new(
         "^win-console-\\d{4}-\\d{2}-\\d{2}\\.db$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -76,7 +76,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
             if (!string.IsNullOrWhiteSpace(existing)) return existing;
         }
 
-        var seed = Guid.NewGuid().ToString("N");
+        var seed = IdGen.New();
         await using var write = connection.CreateCommand();
         write.Transaction = transaction;
         write.CommandText = """
@@ -92,7 +92,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
     public async Task<BackupResult> BackupAsync(CancellationToken cancellationToken = default)
     {
         var backupAt = DateTimeOffset.UtcNow.ToOffset(ChinaOffset);
-        var backupRunId = Guid.NewGuid().ToString("N");
+        var backupRunId = IdGen.New();
 
         // O8：写门只覆盖「必须碰到源库」的部分 —— 解链目录 + 生成已验证快照。
         // SHA-256 摘要针对不可变临时文件，在门外计算；审计插入再次短暂取门。
@@ -109,7 +109,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
             target = Path.Combine(chainDirectory, $"win-console-{backupAt:yyyy-MM-dd}.db");
             temporary = Path.Combine(
                 chainDirectory,
-                $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
+                $".{Path.GetFileName(target)}.{IdGen.New()}.tmp");
             Directory.CreateDirectory(chainDirectory);
 
             await CreateVerifiedSnapshotAsync(source, temporary, cancellationToken);
@@ -499,10 +499,17 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
             VALUES($at, 'win', 'meta', 'daily_backup', 'snapshot', 'backup', '', $newValue, $result, $batchId)
             """;
         command.Parameters.AddWithValue("$at", FormatTimestamp(backupAt));
-        var reconciledField = reconciled ? ",\"reconciled\":true" : "";
         command.Parameters.AddWithValue(
             "$newValue",
-            $"{{\"run\":\"{backupRunId}\",\"chain\":\"{chainId}\",\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}{reconciledField}}}");
+            JsonSerializer.Serialize(new
+            {
+                run = backupRunId,
+                chain = chainId,
+                path = Path.GetFileName(path),
+                count = backupCount,
+                pruned = prunedCount,
+                reconciled,
+            }));
         command.Parameters.AddWithValue("$result", reconciled ? "reconciled" : "success");
         command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(cancellationToken);

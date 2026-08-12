@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
@@ -12,7 +12,7 @@ namespace SiteWindows.Core.Internal;
 /// </summary>
 internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory connections) : IReplicationV2MergeService
 {
-    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly TimeSpan ChinaOffset = SiteClock.ChinaOffset;
 
     public async Task<ReplicationV2ApplyResult> ApplySegmentAsync(
         ReplicationV2ApplyRequest request,
@@ -1144,7 +1144,7 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Parameters.AddWithValue("$peerId", peerId);
         command.Parameters.AddWithValue("$generation", generation);
         command.Parameters.AddWithValue("$cursor", cursor);
-        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToOffset(ChinaOffset).ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$at", SiteClock.Now());
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -1176,9 +1176,9 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Transaction = transaction;
         command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
         var version = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        if (!string.Equals(version, "1.9", StringComparison.Ordinal))
+        if (!string.Equals(version, SqliteSchemaMigrator.TargetSchemaVersion, StringComparison.Ordinal))
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.9（实际 {version ?? "(空)"}）。");
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 {SqliteSchemaMigrator.TargetSchemaVersion}（实际 {version ?? "(空)"}）。");
         }
 
         await using var mode = connection.CreateCommand();

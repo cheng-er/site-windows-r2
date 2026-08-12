@@ -12,11 +12,11 @@ namespace SiteWindows.Core.Internal;
 internal sealed class SqliteSettingsDiagnosticsService(
     SqliteConnectionFactory connections) : ISettingsDiagnosticsService
 {
-    public async Task<SettingsDiagnosticsSnapshot> GetAsync()
+    public async Task<SettingsDiagnosticsSnapshot> GetAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = await connections.OpenReadOnlyAsync(CancellationToken.None);
-        var schemaVersion = await ReadMetaAsync(connection, "schema_version", CancellationToken.None) ?? "";
-        var lastSettlementAt = await ReadLastSettlementAsync(connection, CancellationToken.None);
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var schemaVersion = await ReadMetaAsync(connection, "schema_version", cancellationToken) ?? "";
+        var lastSettlementAt = await ReadLastSettlementAsync(connection, cancellationToken);
         return new SettingsDiagnosticsSnapshot(schemaVersion, lastSettlementAt);
     }
 

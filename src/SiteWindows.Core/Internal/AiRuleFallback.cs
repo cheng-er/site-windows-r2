@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using SiteWindows.Core.Models;
 
@@ -6,7 +6,7 @@ namespace SiteWindows.Core.Internal;
 
 internal sealed class AiRuleFallback
 {
-    private static readonly TimeSpan ChinaOffset = TimeSpan.FromHours(8);
+    private static readonly TimeSpan ChinaOffset = SiteClock.ChinaOffset;
     private static readonly string[] ObligationWords =
     {
         "组织", "通知", "上报", "申报", "催", "提交", "汇报",
@@ -189,20 +189,63 @@ internal sealed class AiRuleFallback
             return numeric;
         }
 
-        return value switch
+        return ParseChineseNumeral(value);
+    }
+
+    /// <summary>Nit 8：中文数词解析扩展到 99（十 X / X 十 / X 十 Y / 两位数组合），
+    /// 「提前十一天」等不再失败。超过 99 返回 null。</summary>
+    private static int? ParseChineseNumeral(string value)
+    {
+        var digitValues = new Dictionary<char, int>
         {
-            "一" => 1,
-            "二" or "两" => 2,
-            "三" => 3,
-            "四" => 4,
-            "五" => 5,
-            "六" => 6,
-            "七" => 7,
-            "八" => 8,
-            "九" => 9,
-            "十" => 10,
-            _ => null,
+            ['一'] = 1, ['二'] = 2, ['两'] = 2, ['三'] = 3, ['四'] = 4,
+            ['五'] = 5, ['六'] = 6, ['七'] = 7, ['八'] = 8, ['九'] = 9,
         };
+        if (value == "十")
+        {
+            return 10;
+        }
+
+        var tens = 0;
+        var ones = 0;
+        var tenIndex = value.IndexOf('十');
+        if (tenIndex >= 0)
+        {
+            var tensPart = tenIndex == 0 ? "" : value[..tenIndex];
+            if (tensPart.Length == 0)
+            {
+                tens = 1;
+            }
+            else if (tensPart.Length == 1 && digitValues.TryGetValue(tensPart[0], out var tensValue))
+            {
+                tens = tensValue;
+            }
+            else
+            {
+                return null;
+            }
+
+            var onesPart = value[(tenIndex + 1)..];
+            if (onesPart.Length > 0)
+            {
+                if (onesPart.Length != 1 || !digitValues.TryGetValue(onesPart[0], out var onesValue))
+                {
+                    return null;
+                }
+
+                ones = onesValue;
+            }
+        }
+        else if (value.Length == 1 && digitValues.TryGetValue(value[0], out var single))
+        {
+            return single;
+        }
+        else
+        {
+            return null;
+        }
+
+        return tens * 10 + ones;
     }
 
     private static string? FindObligation(string text) => ObligationWords

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
@@ -440,9 +440,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     private static int GetInt32(IDictionary<string, object> values, string field) =>
         Convert.ToInt32(values[field], CultureInfo.InvariantCulture);
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 
     private static string NewId()
     {

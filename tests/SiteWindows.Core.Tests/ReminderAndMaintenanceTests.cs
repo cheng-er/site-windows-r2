@@ -657,7 +657,7 @@ public sealed class ReminderAndMaintenanceTests
 }
 
 /// <summary>
-/// B1/R5 统一 scan probe：对实例实际 public ScanAsync(DateTimeOffset, CancellationToken) 反射调用并真实 await；
+/// B1/R3 统一 scan probe：对实例实际 public ScanAsync(DateTimeOffset, CancellationToken) 反射调用并真实 await；
 /// 结果必须有 public Candidates 与 Skipped，缺任一立即失败，绝不默认 0/空。
 /// </summary>
 internal static class ReminderScanProbe

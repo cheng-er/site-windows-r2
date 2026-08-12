@@ -84,7 +84,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, string databasePath) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.9";
+    internal const string TargetSchemaVersion = "1.9";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -1513,9 +1513,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             remind_at = GetString(values, "remind_at"),
         });
 
-    private static string Now() => DateTimeOffset.UtcNow
-        .ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+    private static string Now() => SiteClock.Now();
 
     private static string NewPcId()
     {

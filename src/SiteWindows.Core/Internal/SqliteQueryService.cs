@@ -46,7 +46,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         string status,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(status);
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         return await ReadItemsAsync(

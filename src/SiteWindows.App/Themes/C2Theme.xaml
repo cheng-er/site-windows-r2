@@ -63,7 +63,8 @@
     </Style>
 
     <!-- ══ 卡片面板（R5：1px 发丝描边 + 加厚投影；浅色靠投影、深色靠描边，两主题同设两属性） ══ -->
-    <DropShadowEffect x:Key="CardShadow" Color="{DynamicResource ShadowColor}" BlurRadius="16" ShadowDepth="2" Opacity="0.10" Direction="270" RenderingBias="Quality"/>
+    <!-- L-10：x:Shared=False —— Freezable 不再随字典共享冻结，每个消费者在应用模板时按当前主题解析投影色。 -->
+    <DropShadowEffect x:Key="CardShadow" x:Shared="False" Color="{DynamicResource ShadowColor}" BlurRadius="16" ShadowDepth="2" Opacity="0.10" Direction="270" RenderingBias="Quality"/>
     <Style x:Key="CardPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
