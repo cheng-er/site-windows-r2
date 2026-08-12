@@ -257,6 +257,9 @@ public interface IAuditLogStore
     Task<IReadOnlyList<AuditLogEntry>> QueryAsync(
         AuditLogFilter filter, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AuditChangeSet>> QueryChangeSetsAsync(
+        AuditLogFilter filter, CancellationToken cancellationToken = default);
+
     Task<string> ExportJsonlAsync(
         AuditLogFilter filter, CancellationToken cancellationToken = default);
 }
@@ -334,6 +337,10 @@ public interface IProgressImportService
     Task<ProgressImportResult> ImportYearlyPlanAsync(
         string jsonPath,
         CancellationToken ct = default);
+
+    Task<ProgressImportImpact> PreviewYearlyPlanImpactAsync(
+        string jsonPath,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

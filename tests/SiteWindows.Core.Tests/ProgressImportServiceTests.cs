@@ -15,6 +15,80 @@ namespace SiteWindows.Core.Tests;
 public sealed class ProgressImportServiceTests
 {
     [TestMethod]
+    public async Task PreviewYearlyPlanImpactAsync_ReportsOnlyRemovedIdsStillReferencedAndDoesNotWrite()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO items(id, item_type, text, created_at, updated_at, linked_node) VALUES
+              ('item-a', 'task', 'exact-first', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00', 'node-1'),
+              ('item-z', 'task', 'exact-second', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00', 'node-1'),
+              ('item-sequence', 'task', 'same-sequence', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00', '1'),
+              ('item-title', 'task', 'same-title', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00', 'node one');
+            """);
+        var before = await SnapshotAsync(database.Path);
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new { id = "node-2", sequence = "2", title = "node two" },
+            new { id = "node-3", sequence = "1", title = "node one" },
+        });
+
+        var impact = await OpenImport(database).PreviewYearlyPlanImpactAsync(jsonPath);
+
+        Assert.AreEqual(2, impact.ExistingNodeCount);
+        Assert.AreEqual(2, impact.IncomingNodeCount);
+        Assert.AreEqual(1, impact.RemovedReferencedNodes.Count);
+        var removed = impact.RemovedReferencedNodes.Single();
+        Assert.AreEqual("node-1", removed.NodeId);
+        Assert.AreEqual("1", removed.Sequence);
+        Assert.AreEqual("节点一", removed.Title);
+        CollectionAssert.AreEqual(new[] { "item-a", "item-z" }, removed.ReferencingItemIds.ToArray());
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path));
+    }
+
+    [TestMethod]
+    public async Task PreviewYearlyPlanImpactAsync_RejectsInvalidPlanTheSameWayAsImportWithoutWrites()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var jsonPath = await WriteJsonAsync(new[] { new { title = "missing-id" } });
+        var before = await SnapshotAsync(database.Path);
+        var import = OpenImport(database);
+
+        await Assert.ThrowsExceptionAsync<InvalidDataException>(() => import.PreviewYearlyPlanImpactAsync(jsonPath));
+        await Assert.ThrowsExceptionAsync<InvalidDataException>(() => import.ImportYearlyPlanAsync(jsonPath));
+
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path));
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_PreservesHistoricalLinkedNodeTextAndNeverRebindsBySequenceOrTitle()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO items(id, item_type, text, created_at, updated_at, linked_node)
+            VALUES('historical-link', 'task', 'preserve link', '2026-08-08T08:00:00+08:00', '2026-08-08T08:00:00+08:00', 'node-1');
+            """);
+        var jsonPath = await WriteJsonAsync(new[]
+        {
+            new { id = "node-2", sequence = "2", title = "node two" },
+            new { id = "node-3", sequence = "1", title = "节点一" },
+        });
+
+        await OpenImport(database).ImportYearlyPlanAsync(jsonPath);
+
+        Assert.AreEqual(
+            "node-1",
+            await ScalarTextAsync(database.Path, "SELECT linked_node FROM items WHERE id='historical-link'"));
+        Assert.AreEqual(0L, Convert.ToInt64(
+            await ScalarTextAsync(database.Path, "SELECT COUNT(*) FROM progress_nodes WHERE id='node-1'"),
+            CultureInfo.InvariantCulture));
+        Assert.AreEqual(1L, Convert.ToInt64(
+            await ScalarTextAsync(database.Path, "SELECT COUNT(*) FROM progress_nodes WHERE id='node-3'"),
+            CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
     public async Task ImportYearlyPlanAsync_ClearsAllAndLoadsIncomingNodesWithOneAudit()
     {
         await using var database = await CreateMigratedDatabaseAsync();
@@ -43,6 +117,12 @@ public sealed class ProgressImportServiceTests
         Assert.AreEqual(1, importLogs.Length);
         Assert.AreEqual("progress_nodes", importLogs[0].Table);
         Assert.AreEqual("年度导入·清空 2 建 2·墓碑 1", importLogs[0].NewValue);
+        var auditBatch = await ScalarTextAsync(database.Path,
+            "SELECT batch_id FROM edit_log WHERE source='win-mpp' ORDER BY id DESC LIMIT 1");
+        var replicationBatch = await ScalarTextAsync(database.Path,
+            "SELECT batch_id FROM replication_ops ORDER BY relay_seq DESC LIMIT 1");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(auditBatch));
+        Assert.AreEqual(replicationBatch, auditBatch, "ProgressImport 审计必须与 replacement collector 批次一致。");
 
         var tombstones = await ReadProgressTombstonesAsync(database);
         Assert.AreEqual(1, tombstones.Count);
@@ -636,7 +716,7 @@ public sealed class ProgressImportServiceTests
 
         await OpenImport(database).ImportYearlyPlanAsync(jsonPath);
 
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual("shadow", await database.GetMetaAsync("replication_v2_mode"));
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();

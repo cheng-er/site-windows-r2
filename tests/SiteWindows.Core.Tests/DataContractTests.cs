@@ -116,6 +116,37 @@ public sealed class DataContractTests
             $"v1 JSON 不得出现 plan_generation_id，实际：{json}");
     }
 
+    [TestMethod]
+    public void B2_AuditBatchAndMigrationContracts_ExposeFrozenMembers()
+    {
+        var defaultEntry = new AuditLogEntry();
+        Assert.AreEqual("", defaultEntry.BatchId);
+        using var defaultDocument = JsonDocument.Parse(JsonSerializer.Serialize(defaultEntry));
+        Assert.IsTrue(defaultDocument.RootElement.TryGetProperty("batch_id", out var defaultBatchId));
+        Assert.AreEqual(JsonValueKind.String, defaultBatchId.ValueKind);
+        Assert.AreEqual("", defaultBatchId.GetString());
+        Assert.IsFalse(defaultDocument.RootElement.TryGetProperty("BatchId", out _));
+
+        var entry = new AuditLogEntry { BatchId = "batch-a" };
+        var filter = new AuditLogFilter { BatchId = entry.BatchId };
+        var changeSet = new AuditChangeSet(
+            entry.BatchId,
+            "2026-08-12T10:00:00+08:00",
+            "2026-08-12T10:01:00+08:00",
+            new[] { entry });
+        Func<MigrationResult, bool> readBatchMigrationFlag = result => result.EditLogBatchIdAdded;
+        var explicitJson = JsonSerializer.Serialize(entry);
+        var roundTrippedEntry = JsonSerializer.Deserialize<AuditLogEntry>(explicitJson);
+
+        Assert.AreEqual("batch-a", entry.BatchId);
+        Assert.AreEqual("batch-a", filter.BatchId);
+        Assert.AreEqual("batch-a", changeSet.BatchId);
+        Assert.AreEqual(1, changeSet.Entries.Count);
+        Assert.IsNotNull(roundTrippedEntry);
+        Assert.AreEqual("batch-a", roundTrippedEntry!.BatchId);
+        Assert.IsNotNull(readBatchMigrationFlag);
+    }
+
     private static void AssertJsonFields<T>(params string[] expected)
     {
         var actual = typeof(T)

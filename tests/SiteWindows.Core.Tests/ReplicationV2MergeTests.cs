@@ -39,6 +39,9 @@ public sealed class ReplicationV2MergeTests
         Assert.AreEqual(2L, applied.LogicalVersion);
         Assert.AreEqual("第一版", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='item-1'"));
         Assert.AreEqual("applied", await ScalarTextAsync(database.Path, "SELECT result FROM edit_log WHERE source='c2c-v2' AND field='text'"));
+        Assert.AreEqual(BatchId(1), await ScalarTextAsync(database.Path,
+            "SELECT batch_id FROM edit_log WHERE source='c2c-v2' AND field='text' ORDER BY id DESC LIMIT 1"),
+            "V2 merge 审计必须复用入站 operation.BatchId。");
     }
 
     [TestMethod]
@@ -471,9 +474,9 @@ public sealed class ReplicationV2MergeTests
         Assert.AreEqual(ReplicationV2ApplyErrorCode.GenerationMismatch, mismatch.Code);
         Assert.AreEqual("7", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='peer_cursor:pc-abcdefgh'"), "v1 游标不得被改动。");
         Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM meta WHERE k IN ('replication_endpoint_generation','replication_baseline_id','replication_authority_device_id')"));
-        Assert.AreEqual("1.8", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
+        Assert.AreEqual("1.9", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='schema_version'"));
         Assert.AreEqual("shadow", await ScalarTextAsync(database.Path, "SELECT v FROM meta WHERE k='replication_v2_mode'"));
-        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"), "schema 1.8 必须由迁移创建 sync_conflicts 表。");
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_conflicts'"), "迁移必须创建 sync_conflicts 表。");
         Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"), "成功 apply 段中的真实并发必须先落冲突行。");
         var conflictBefore = await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts");
         var rejected = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>

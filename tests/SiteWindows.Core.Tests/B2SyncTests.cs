@@ -79,6 +79,12 @@ public sealed class B2SyncTests
         Assert.AreEqual(
             1,
             logs.Count(log => log.Source == "win-ingest" && log.ItemId == item.Id && log.Field == "status"));
+        var auditBatch = await ScalarTextAsync(database.Path,
+            "SELECT batch_id FROM edit_log WHERE source='win-ingest' AND item_id='" + item.Id + "' AND field='status' ORDER BY id DESC LIMIT 1");
+        var replicationBatch = await ScalarTextAsync(database.Path,
+            "SELECT batch_id FROM replication_ops WHERE tbl='items' AND item_id='" + item.Id + "' AND field='status' ORDER BY relay_seq DESC LIMIT 1");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(auditBatch));
+        Assert.AreEqual(replicationBatch, auditBatch, "SyncService 审计与 collector 写入必须共用 batch_id。");
     }
 
     [TestMethod]
@@ -993,6 +999,15 @@ public sealed class B2SyncTests
 
             throw new InvalidOperationException("simulated failure");
         }
+    }
+
+    private static async Task<string> ScalarTextAsync(string path, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
     }
 
     private static async Task<TemporaryV11Database> CreateMigratedDatabaseAsync()

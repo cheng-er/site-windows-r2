@@ -889,6 +889,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             try
             {
                 var collector = new ReplicationCollector();
+                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var result = await operation(connection, transaction, collector, cancellationToken);
                 await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
@@ -1367,8 +1368,8 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success', $batchId)
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$table", table);
@@ -1377,6 +1378,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         command.Parameters.AddWithValue("$operation", operation);
         command.Parameters.AddWithValue("$oldValue", oldValue);
         command.Parameters.AddWithValue("$newValue", newValue);
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

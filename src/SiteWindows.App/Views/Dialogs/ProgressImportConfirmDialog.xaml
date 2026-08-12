@@ -29,6 +29,19 @@
                 </StackPanel>
             </Border>
 
+            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource Hair2Brush}"
+                    BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="导入影响预览" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource MetaText}">
+                        <Run Text="新计划节点："/>
+                        <Run Text="{Binding IncomingNodeCount, Mode=OneWay}" Typography.NumeralAlignment="Tabular"/>
+                    </TextBlock>
+                    <TextBlock Text="{Binding RemovedLinksText}" Margin="0,6,0,0"
+                               Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="如需恢复原计划，可从每日数据库备份回滚。"
                        Margin="0,14,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
             <TextBlock Text="确认导入？" Margin="0,10,0,0" FontSize="{StaticResource FontSmall}"

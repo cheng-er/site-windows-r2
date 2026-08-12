@@ -18,13 +18,10 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
     };
 
     /// <summary>CR-031：设计 31 §5.3 的 progress_nodes 冻结复制面（不含 updated_at 与 locked*）。</summary>
-    private static readonly HashSet<string> ReplicatedNodeFields = new(StringComparer.Ordinal)
-    {
-        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
-        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
-        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
-    };
+    private static readonly HashSet<string> ReplicatedNodeFields = new(
+        ReplicationSurface.ProgressNodeFields.Where(field =>
+            !string.Equals(field, "plan_generation_id", StringComparison.Ordinal)),
+        StringComparer.Ordinal);
 
     public Task<ProgressNode> UpdateNodeAsync(string id, ProgressNodePatch patch, CancellationToken ct = default)
     {
@@ -308,8 +305,8 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success', $batchId)
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$table", table);
@@ -318,6 +315,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
         command.Parameters.AddWithValue("$operation", operation);
         command.Parameters.AddWithValue("$oldValue", oldValue);
         command.Parameters.AddWithValue("$newValue", newValue);
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -470,6 +468,7 @@ internal sealed class SqliteProgressNodeWriter(SqliteConnectionFactory connectio
             try
             {
                 var collector = new ReplicationCollector();
+                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var result = await operation(connection, transaction, collector, cancellationToken);
                 await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();

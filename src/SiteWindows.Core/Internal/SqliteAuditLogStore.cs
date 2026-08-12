@@ -14,32 +14,34 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
         AuditLogFilter filter,
         CancellationToken cancellationToken = default)
     {
-        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        var sql = new StringBuilder(
-            """
-            SELECT id, at, source, tbl, item_id, field, op, old_value, new_value, result
-            FROM edit_log
-            WHERE 1=1
-            """);
+        return await ReadEntriesAsync(filter, descending: true, cancellationToken);
+    }
 
-        ApplyFilters(filter, command, sql);
-        sql.Append(" ORDER BY id DESC");
-
-        var limit = filter.Limit ?? DefaultLimit;
-        sql.Append(" LIMIT $limit");
-        command.Parameters.AddWithValue("$limit", limit);
-
-        command.CommandText = sql.ToString();
-
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var entries = new List<AuditLogEntry>();
-        while (await reader.ReadAsync(cancellationToken))
+    public async Task<IReadOnlyList<AuditChangeSet>> QueryChangeSetsAsync(
+        AuditLogFilter filter,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = await ReadEntriesAsync(filter, descending: false, cancellationToken);
+        var sets = new List<(long LatestId, AuditChangeSet Set)>();
+        foreach (var group in entries.GroupBy(
+                     entry => string.IsNullOrEmpty(entry.BatchId) ? $"legacy:{entry.Id}" : $"batch:{entry.BatchId}",
+                     StringComparer.Ordinal))
         {
-            entries.Add(ReadEntry(reader));
+            var ordered = group.OrderBy(entry => entry.Id).ToArray();
+            var batchId = string.IsNullOrEmpty(ordered[0].BatchId) ? "" : ordered[0].BatchId;
+            sets.Add((
+                ordered[^1].Id,
+                new AuditChangeSet(
+                    batchId,
+                    ordered.OrderBy(entry => entry.At, StringComparer.Ordinal).First().At,
+                    ordered.OrderByDescending(entry => entry.At, StringComparer.Ordinal).First().At,
+                    ordered)));
         }
 
-        return entries;
+        return sets
+            .OrderByDescending(item => item.LatestId)
+            .Select(item => item.Set)
+            .ToArray();
     }
 
     public async Task<string> ExportJsonlAsync(
@@ -85,19 +87,55 @@ internal sealed class SqliteAuditLogStore(SqliteConnectionFactory connections) :
             sql.Append(" AND source=$source");
             command.Parameters.AddWithValue("$source", filter.Source);
         }
+
+        if (!string.IsNullOrEmpty(filter.BatchId))
+        {
+            sql.Append(" AND batch_id=$batchId");
+            command.Parameters.AddWithValue("$batchId", filter.BatchId);
+        }
+    }
+
+    private async Task<IReadOnlyList<AuditLogEntry>> ReadEntriesAsync(
+        AuditLogFilter filter,
+        bool descending,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        var sql = new StringBuilder(
+            """
+            SELECT id, at, batch_id, source, tbl, item_id, field, op, old_value, new_value, result
+            FROM edit_log
+            WHERE 1=1
+            """);
+        ApplyFilters(filter, command, sql);
+        sql.Append(descending ? " ORDER BY id DESC" : " ORDER BY id ASC");
+        sql.Append(" LIMIT $limit");
+        command.Parameters.AddWithValue("$limit", filter.Limit ?? DefaultLimit);
+        command.CommandText = sql.ToString();
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var entries = new List<AuditLogEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            entries.Add(ReadEntry(reader));
+        }
+
+        return entries;
     }
 
     private static AuditLogEntry ReadEntry(SqliteDataReader reader) => new()
     {
         Id = reader.GetInt64(0),
         At = reader.IsDBNull(1) ? "" : reader.GetString(1),
-        Source = reader.IsDBNull(2) ? "" : reader.GetString(2),
-        Table = reader.IsDBNull(3) ? "" : reader.GetString(3),
-        ItemId = reader.IsDBNull(4) ? "" : reader.GetString(4),
-        Field = reader.IsDBNull(5) ? "" : reader.GetString(5),
-        Operation = reader.IsDBNull(6) ? "" : reader.GetString(6),
-        OldValue = reader.IsDBNull(7) ? "" : reader.GetString(7),
-        NewValue = reader.IsDBNull(8) ? "" : reader.GetString(8),
-        Result = reader.IsDBNull(9) ? "" : reader.GetString(9),
+        BatchId = reader.IsDBNull(2) ? "" : reader.GetString(2),
+        Source = reader.IsDBNull(3) ? "" : reader.GetString(3),
+        Table = reader.IsDBNull(4) ? "" : reader.GetString(4),
+        ItemId = reader.IsDBNull(5) ? "" : reader.GetString(5),
+        Field = reader.IsDBNull(6) ? "" : reader.GetString(6),
+        Operation = reader.IsDBNull(7) ? "" : reader.GetString(7),
+        OldValue = reader.IsDBNull(8) ? "" : reader.GetString(8),
+        NewValue = reader.IsDBNull(9) ? "" : reader.GetString(9),
+        Result = reader.IsDBNull(10) ? "" : reader.GetString(10),
     };
 }

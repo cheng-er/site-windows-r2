@@ -243,6 +243,10 @@ public sealed class SyncConflictServiceTests
         Assert.AreEqual(newOpId, effectiveOp, "field version 必须指向新 op。");
         var audit = await ScalarTextAsync(database.Path, "SELECT result FROM edit_log WHERE source='win' AND op='resolve_conflict' AND item_id='reapply-item' ORDER BY id DESC LIMIT 1");
         Assert.AreEqual("success", audit);
+        var auditBatch = await ScalarTextAsync(database.Path, "SELECT batch_id FROM edit_log WHERE source='win' AND op='resolve_conflict' AND item_id='reapply-item' ORDER BY id DESC LIMIT 1");
+        var recoveryBatch = await ScalarTextAsync(database.Path, "SELECT batch_id FROM replication_ops WHERE op_id='" + newOpId + "'");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(auditBatch));
+        Assert.AreEqual(recoveryBatch, auditBatch, "冲突恢复审计批必须与其新复制 operation 批一致。");
     }
 
     [TestMethod]

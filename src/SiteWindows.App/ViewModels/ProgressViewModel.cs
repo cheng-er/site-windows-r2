@@ -172,10 +172,7 @@ public sealed class ProgressNodeRowViewModel : ViewModelBase
 
     public bool IsLinkedFrom(string linkedNode)
     {
-        if (string.IsNullOrWhiteSpace(linkedNode)) return false;
-        var keys = linkedNode.Split([',', '，', ';', '；', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return keys.Any(key => string.Equals(key, NodeId, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(key, Sequence, StringComparison.OrdinalIgnoreCase));
+        return LinkedNodeReferences.ContainsId(linkedNode, NodeId);
     }
 
     private static string Clean(string value) => value.Trim() is "" or "-" ? "" : value.Trim();
@@ -518,18 +515,6 @@ public sealed class ProgressViewModel : ViewModelBase
         }
 
         ErrorText = "";
-        int existingNodeCount;
-        try
-        {
-            existingNodeCount = (await _query.GetProgressNodesAsync(CancellationToken.None)).Count;
-            if (!_interaction.ConfirmYearlyPlanReplace(existingNodeCount)) return;
-        }
-        catch (Exception ex)
-        {
-            ErrorText = $"打开年度导入确认失败：{ex.Message}";
-            return;
-        }
-
         string? jsonPath;
         try
         {
@@ -541,6 +526,27 @@ public sealed class ProgressViewModel : ViewModelBase
             return;
         }
         if (string.IsNullOrWhiteSpace(jsonPath)) return;
+
+        ProgressImportImpact impact;
+        try
+        {
+            impact = await _importer.PreviewYearlyPlanImpactAsync(jsonPath, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"预览年度计划影响失败：{ex.Message}";
+            return;
+        }
+
+        try
+        {
+            if (!_interaction.ConfirmYearlyPlanReplace(impact)) return;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"打开年度导入确认失败：{ex.Message}";
+            return;
+        }
 
         ProgressImportResult? result = null;
         await RunBusyAsync(async () =>

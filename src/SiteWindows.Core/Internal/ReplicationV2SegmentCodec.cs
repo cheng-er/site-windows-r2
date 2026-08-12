@@ -47,13 +47,8 @@ internal static class ReplicationV2GenerationBatch
 {
     /// <summary>CR-034 B2：设计 31 §5.3 冻结的 20 个进度节点复制字段 + plan_generation_id，共 21 个。
     /// 与 ReplicationSurface.ProgressNodeFields 保持一致。</summary>
-    private static readonly HashSet<string> NodeFieldSet = new(StringComparer.Ordinal)
-    {
-        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
-        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
-        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source", "plan_generation_id",
-    };
+    private static readonly HashSet<string> NodeFieldSet =
+        new(ReplicationSurface.ProgressNodeFields, StringComparer.Ordinal);
 
     public static ValidatedGenerationBatch Validate(IReadOnlyList<ValidatedV2Operation> operations)
     {
@@ -565,7 +560,8 @@ internal static class ReplicationV2SegmentCodec
             // CR-034：marker/普通代际锚允许放行，其余元组仍由 ValidateValueShape 严格拒绝。
             ValidateOperationTuple(table, itemId, field, kind, valueElement);
 
-            if (string.Equals(table, "timeline", StringComparison.Ordinal))            {
+            if (string.Equals(table, "timeline", StringComparison.Ordinal))
+            {
                 // 时间线事件精确属性集：EnumerateObject 保留重复属性，重复/未知/不全都拒绝。
                 var eventProps = ReadExactObjectProperties(valueElement, EventProperties, "timeline 事件", ReplicationV2ApplyErrorCode.UnsupportedOperation);
                 if (!string.Equals(eventProps["event_id"].GetString(), opId, StringComparison.Ordinal))
@@ -808,7 +804,16 @@ internal static class ReplicationV2SegmentCodec
             throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, $"普通字段只允许 set（实际 {kind}）。");
         }
 
-        ReplicationSurface.ValidateField(table, field);
+        try
+        {
+            ReplicationSurface.ValidateField(table, field);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ReplicationV2ApplyException(
+                ReplicationV2ApplyErrorCode.UnsupportedOperation,
+                exception.Message);
+        }
         ValidateValueType(table, field, value);
     }
 

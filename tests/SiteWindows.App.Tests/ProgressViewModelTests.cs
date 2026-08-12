@@ -1,3 +1,4 @@
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels;
@@ -18,7 +19,48 @@ public sealed class ProgressViewModelTests
     }
 
     [TestMethod]
-    public async Task ImportYearlyPlanAsync_WhenReplacementIsDeclined_DoesNotPickOrImport()
+    public void B2_ImportPreviewContracts_UseFrozenDirectMembers()
+    {
+        var linkImpact = new ProgressImportLinkImpact(
+            "node-removed",
+            "1.2",
+            "Removed node",
+            new[] { "item-1", "item-2" });
+        var impact = new ProgressImportImpact(3, 2, new[] { linkImpact });
+        Func<IProgressImportService, string, CancellationToken, Task<ProgressImportImpact>> preview =
+            static (importer, path, cancellationToken) => importer.PreviewYearlyPlanImpactAsync(path, cancellationToken);
+        Func<IProgressPageInteraction, ProgressImportImpact, bool> confirm =
+            static (interaction, candidateImpact) => interaction.ConfirmYearlyPlanReplace(candidateImpact);
+
+        Assert.AreEqual(3, impact.ExistingNodeCount);
+        Assert.AreEqual(2, impact.IncomingNodeCount);
+        var actualLinkImpact = impact.RemovedReferencedNodes.Single();
+        Assert.AreEqual("node-removed", actualLinkImpact.NodeId);
+        Assert.AreEqual("1.2", actualLinkImpact.Sequence);
+        Assert.AreEqual("Removed node", actualLinkImpact.Title);
+        CollectionAssert.AreEqual(new[] { "item-1", "item-2" }, actualLinkImpact.ReferencingItemIds.ToArray());
+        Assert.IsNotNull(preview);
+        Assert.IsNotNull(confirm);
+    }
+
+    [TestMethod]
+    public void RowViewModel_IsLinkedFrom_UsesOnlyOrdinalNodeIds()
+    {
+        var row = new ProgressNodeRowViewModel(new ProgressNode
+        {
+            Id = "node-1",
+            Sequence = "1.1",
+            Title = "same-title",
+        }, new DateOnly(2026, 8, 12));
+
+        Assert.IsTrue(row.IsLinkedFrom(" node-1 ; node-1 "));
+        Assert.IsFalse(row.IsLinkedFrom("1.1"));
+        Assert.IsFalse(row.IsLinkedFrom("same-title"));
+        Assert.IsFalse(row.IsLinkedFrom("NODE-1"));
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_WhenImpactIsDeclined_PicksThenPreviewsButDoesNotImport()
     {
         var context = CreateContext(new ProgressNode
         {
@@ -29,12 +71,17 @@ public sealed class ProgressViewModelTests
         });
         context.Interaction.YearlyPlanPath = @"C:\副本\数据\工程进度.json";
         context.Interaction.ReplaceConfirmed = false;
+        context.Importer.PreviewImpact = new ProgressImportImpact(
+            1,
+            2,
+            new[] { new ProgressImportLinkImpact("node-1", "1", "existing", new[] { "item-1" }) });
 
         await context.ViewModel.LoadAsync();
         await context.ViewModel.ImportYearlyPlanAsync();
 
-        Assert.AreEqual(1, context.Interaction.ConfirmedNodeCount);
-        Assert.AreEqual(0, context.Interaction.PickCount);
+        CollectionAssert.AreEqual(new[] { "pick", "preview", "confirm" }, context.Events);
+        Assert.AreEqual(context.Interaction.YearlyPlanPath, context.Importer.PreviewedPath);
+        Assert.AreSame(context.Importer.PreviewImpact, context.Interaction.ConfirmedImpact);
         Assert.AreEqual("", context.Importer.ImportedPath);
     }
 
@@ -44,6 +91,7 @@ public sealed class ProgressViewModelTests
         var context = CreateContext(new ProgressNode { Id = "node-1", Sequence = "1", Title = "现有节点", IsLeaf = 1 });
         context.Interaction.YearlyPlanPath = @"C:\副本\数据\工程进度.json";
         context.Interaction.ReplaceConfirmed = true;
+        context.Importer.PreviewImpact = new ProgressImportImpact(1, 2, Array.Empty<ProgressImportLinkImpact>());
         context.Importer.Result = new ProgressImportResult
         {
             Cleared = 1,
@@ -53,10 +101,43 @@ public sealed class ProgressViewModelTests
         await context.ViewModel.LoadAsync();
         await context.ViewModel.ImportYearlyPlanAsync();
 
-        Assert.AreEqual(1, context.Interaction.ConfirmedNodeCount);
+        CollectionAssert.AreEqual(new[] { "pick", "preview", "confirm", "import" }, context.Events);
         Assert.AreEqual(1, context.Interaction.PickCount);
+        Assert.AreEqual(context.Interaction.YearlyPlanPath, context.Importer.PreviewedPath);
+        Assert.AreSame(context.Importer.PreviewImpact, context.Interaction.ConfirmedImpact);
         Assert.AreEqual(context.Interaction.YearlyPlanPath, context.Importer.ImportedPath);
         Assert.AreSame(context.Importer.Result, context.Interaction.ShownImportResult);
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_WhenPickIsCanceled_DoesNotPreviewConfirmOrImport()
+    {
+        var context = CreateContext(new ProgressNode { Id = "node-1", Sequence = "1", Title = "existing", IsLeaf = 1 });
+        context.Interaction.YearlyPlanPath = null;
+
+        await context.ViewModel.LoadAsync();
+        await context.ViewModel.ImportYearlyPlanAsync();
+
+        CollectionAssert.AreEqual(new[] { "pick" }, context.Events);
+        Assert.AreEqual("", context.Importer.PreviewedPath);
+        Assert.IsNull(context.Interaction.ConfirmedImpact);
+        Assert.AreEqual("", context.Importer.ImportedPath);
+    }
+
+    [TestMethod]
+    public async Task ImportYearlyPlanAsync_WhenPreviewFails_ReturnsSafelyWithoutConfirmationOrImport()
+    {
+        var context = CreateContext(new ProgressNode { Id = "node-1", Sequence = "1", Title = "existing", IsLeaf = 1 });
+        context.Interaction.YearlyPlanPath = @"C:\preview\broken-plan.json";
+        context.Importer.PreviewException = new InvalidDataException("bad plan");
+
+        await context.ViewModel.LoadAsync();
+        await context.ViewModel.ImportYearlyPlanAsync();
+
+        CollectionAssert.AreEqual(new[] { "pick", "preview" }, context.Events);
+        Assert.IsNull(context.Interaction.ConfirmedImpact);
+        Assert.AreEqual("", context.Importer.ImportedPath);
+        StringAssert.Contains(context.ViewModel.ErrorText, "bad plan");
     }
 
     [TestMethod]
@@ -185,8 +266,9 @@ public sealed class ProgressViewModelTests
     {
         var query = new FakeQuery(nodes);
         var writer = new FakeWriter(query);
-        var importer = new FakeImporter();
-        var interaction = new FakeInteraction();
+        var events = new List<string>();
+        var importer = new FakeImporter(events);
+        var interaction = new FakeInteraction(events);
         var peerConfiguration = new FakePeerConfiguration
         {
             MultiEndpointEnabled = multiEndpointEnabled,
@@ -200,7 +282,7 @@ public sealed class ProgressViewModelTests
             _ => { },
             () => peerConfiguration.MultiEndpointEnabled,
             () => peerConfiguration.PeerRole);
-        return new TestContext(viewModel, writer, importer, interaction, peerConfiguration);
+        return new TestContext(viewModel, writer, importer, interaction, peerConfiguration, events);
     }
 
     private sealed record TestContext(
@@ -208,7 +290,8 @@ public sealed class ProgressViewModelTests
         FakeWriter Writer,
         FakeImporter Importer,
         FakeInteraction Interaction,
-        FakePeerConfiguration PeerConfiguration);
+        FakePeerConfiguration PeerConfiguration,
+        List<string> Events);
 
     private sealed class FakePeerConfiguration
     {
@@ -279,24 +362,38 @@ public sealed class ProgressViewModelTests
             => Task.FromException<ProgressNode>(new NotSupportedException());
     }
 
-    private sealed class FakeImporter : IProgressImportService
+    private sealed class FakeImporter(List<string> events) : IProgressImportService
     {
         public string ImportedPath { get; private set; } = "";
+        public string PreviewedPath { get; private set; } = "";
         public ProgressImportResult Result { get; set; } = new();
+        public ProgressImportImpact PreviewImpact { get; set; } = new(0, 0, Array.Empty<ProgressImportLinkImpact>());
+        public Exception? PreviewException { get; set; }
 
         public Task<ProgressImportResult> ImportYearlyPlanAsync(string jsonPath, CancellationToken ct = default)
         {
+            events.Add("import");
             ImportedPath = jsonPath;
             return Task.FromResult(Result);
         }
+
+        public Task<ProgressImportImpact> PreviewYearlyPlanImpactAsync(string jsonPath, CancellationToken ct = default)
+        {
+            events.Add("preview");
+            PreviewedPath = jsonPath;
+            return PreviewException is null
+                ? Task.FromResult(PreviewImpact)
+                : Task.FromException<ProgressImportImpact>(PreviewException);
+        }
     }
 
-    private sealed class FakeInteraction : IProgressPageInteraction
+    private sealed class FakeInteraction(List<string> events) : IProgressPageInteraction
     {
         public string? YearlyPlanPath { get; set; }
         public bool DeleteConfirmed { get; set; }
         public bool ReplaceConfirmed { get; set; }
         public int ConfirmedNodeCount { get; private set; } = -1;
+        public ProgressImportImpact? ConfirmedImpact { get; private set; }
         public int PickCount { get; private set; }
         public ProgressImportResult? ShownImportResult { get; private set; }
 
@@ -304,11 +401,19 @@ public sealed class ProgressViewModelTests
         public bool ConfirmDelete(ProgressNode node) => DeleteConfirmed;
         public bool ConfirmYearlyPlanReplace(int existingNodeCount)
         {
+            events.Add("confirm-old");
             ConfirmedNodeCount = existingNodeCount;
+            return ReplaceConfirmed;
+        }
+        public bool ConfirmYearlyPlanReplace(ProgressImportImpact impact)
+        {
+            events.Add("confirm");
+            ConfirmedImpact = impact;
             return ReplaceConfirmed;
         }
         public string? PickYearlyPlanJson()
         {
+            events.Add("pick");
             PickCount++;
             return YearlyPlanPath;
         }

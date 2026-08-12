@@ -52,8 +52,10 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
         var columns = await database.GetColumnsAsync("items");
 
-        Assert.AreEqual(14, first.AppliedChangeCount);
+        Assert.AreEqual(15, first.AppliedChangeCount);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.AreEqual(1, columns.Count(column => column == "sj_last_status"));
     }
 
@@ -104,7 +106,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -113,7 +115,8 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
-        Assert.AreEqual(14, result.AppliedChangeCount);
+        Assert.IsTrue(result.EditLogBatchIdAdded);
+        Assert.AreEqual(15, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -130,7 +133,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -138,7 +141,8 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindAtAdded);
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
-        Assert.AreEqual(11, result.AppliedChangeCount);
+        Assert.IsTrue(result.EditLogBatchIdAdded);
+        Assert.AreEqual(12, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -157,16 +161,18 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", first.SchemaVersion);
+        Assert.AreEqual("1.9", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
-        Assert.AreEqual(10, first.AppliedChangeCount);
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(first.EditLogBatchIdAdded);
+        Assert.AreEqual(11, first.AppliedChangeCount);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
         Assert.IsFalse(second.TombstonesTableCreated);
         Assert.IsFalse(second.ProgressNodesLockedAdded);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.AreEqual(reminderLedgerCount, await database.GetCountAsync("reminder_fired"));
     }
@@ -179,11 +185,12 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(14, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(15, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
+        Assert.AreEqual(1, results.Count(result => result.EditLogBatchIdAdded));
         Assert.AreEqual(0L, await database.GetCountAsync("reminder_fired"));
     }
 
@@ -193,7 +200,7 @@ public sealed class SchemaMigrationTests
         await using var database = await TemporaryV11Database.CreateAsync();
         var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
 
-        await migrator.MigrateAsync();
+        var firstResult = await migrator.MigrateAsync();
         var itemCountAfterFirstRun = await database.GetCountAsync("items");
         var itemColumnCountAfterFirstRun = (await database.GetColumnsAsync("items")).Count;
         var recurrenceColumnCountAfterFirstRun = (await database.GetColumnsAsync("recurrences")).Count;
@@ -209,6 +216,8 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(secondResult.ReminderFiredTableCreated);
         Assert.IsFalse(secondResult.TombstonesTableCreated);
         Assert.IsFalse(secondResult.ProgressNodesLockedAdded);
+        Assert.IsTrue(firstResult.EditLogBatchIdAdded);
+        Assert.IsFalse(secondResult.EditLogBatchIdAdded);
         Assert.IsFalse(secondResult.SchemaVersionUpdated);
         Assert.AreEqual(itemCountAfterFirstRun, await database.GetCountAsync("items"));
         Assert.AreEqual(itemColumnCountAfterFirstRun, (await database.GetColumnsAsync("items")).Count);
@@ -298,7 +307,8 @@ public sealed class SchemaMigrationTests
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
-        Assert.AreEqual(14, result.AppliedChangeCount);
+        Assert.IsTrue(result.EditLogBatchIdAdded);
+        Assert.AreEqual(15, result.AppliedChangeCount);
     }
 
     [TestMethod]
@@ -367,7 +377,9 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
 
         Assert.IsTrue(first.TombstonesPrimaryKeyRebuilt);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.AreEqual(0, second.AppliedChangeCount);
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
@@ -392,22 +404,24 @@ public sealed class SchemaMigrationTests
 
         var first = await migrator.MigrateAsync();
         Assert.IsTrue(first.TombstonesPrimaryKeyRebuilt);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
 
         await database.ExecuteAsync("UPDATE meta SET v='1.1' WHERE k='schema_version'");
         var second = await migrator.MigrateAsync();
 
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
         Assert.IsTrue(second.SchemaVersionUpdated);
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsFalse(second.EditLogBatchIdAdded);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
     }
 
-    // ─────────────────────── 阶段 A 红灯：schema 1.6 -> 1.8 sync_conflicts ───────────────────────
+    // ─────────────────────── 阶段 B2 红灯：schema 1.6 -> 1.9 sync_conflicts 与审计批次 ───────────────────────
 
-    /// <summary>构造精确 1.6 状态：先完整迁移到目标版本，再摘除 1.7/1.8 产物并回写版本号。</summary>
+    /// <summary>构造精确 1.6 状态：先完整迁移到目标版本，再摘除后续产物并回写版本号。</summary>
     private static async Task<TemporaryV11Database> CreateV16BaselineAsync()
     {
         var database = await TemporaryV11Database.CreateAsync();
@@ -422,6 +436,11 @@ public sealed class SchemaMigrationTests
             await database.ExecuteAsync("ALTER TABLE progress_nodes DROP COLUMN plan_generation_id");
         }
 
+        if ((await database.GetColumnsAsync("edit_log")).Contains("batch_id", StringComparer.Ordinal))
+        {
+            await database.ExecuteAsync("ALTER TABLE edit_log DROP COLUMN batch_id");
+        }
+
         await database.ExecuteAsync("UPDATE meta SET v='1.6' WHERE k='schema_version'");
         return database;
     }
@@ -434,10 +453,11 @@ public sealed class SchemaMigrationTests
 
         var result = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", result.SchemaVersion);
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
-        Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.8 必须创建 sync_conflicts。");
-        Assert.AreEqual(2, result.AppliedChangeCount, "真实 1.6 副本迁移新增 sync_conflicts 与 plan_generation_id 两步。");
+        Assert.AreEqual("1.9", result.SchemaVersion);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.9 必须创建 sync_conflicts。");
+        Assert.IsTrue(result.EditLogBatchIdAdded);
+        Assert.AreEqual(3, result.AppliedChangeCount, "真实 1.6 副本迁移新增 sync_conflicts、plan_generation_id 与 edit_log.batch_id 三步。");
 
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
@@ -570,11 +590,13 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.SyncConflictsTableCreated);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.IsTrue(first.SyncConflictsTableCreated);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.AreEqual(1L, await database.GetCountAsync("items"), "重跑不得改动业务行。");
     }
 
@@ -584,9 +606,9 @@ public sealed class SchemaMigrationTests
         await using var database = await CreateV16BaselineAsync();
         await database.ExecuteAsync(
             """
-            CREATE TRIGGER trg_inject_v17_fail
+            CREATE TRIGGER trg_inject_v19_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='1.8'
+            WHEN NEW.k='schema_version' AND NEW.v='1.9'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -606,7 +628,7 @@ public sealed class SchemaMigrationTests
         Assert.AreEqual(0L, Convert.ToInt64(await command.ExecuteScalarAsync()), "表与索引必须回滚到迁移前。");
     }
 
-    // ─────────────────────── 阶段 A 红灯：schema 1.7 -> 1.8 plan_generation_id ───────────────────────
+    // ─────────────────────── 阶段 B2 红灯：schema 1.7 -> 1.9 plan_generation_id 与审计批次 ───────────────────────
 
     /// <summary>构造精确 1.7 状态：先完整迁移到目标版本，再摘除代际列与索引并回写版本号。</summary>
     private static async Task<TemporaryV11Database> CreateV17BaselineAsync()
@@ -620,8 +642,115 @@ public sealed class SchemaMigrationTests
             await database.ExecuteAsync("ALTER TABLE progress_nodes DROP COLUMN plan_generation_id");
         }
 
+        if ((await database.GetColumnsAsync("edit_log")).Contains("batch_id", StringComparer.Ordinal))
+        {
+            await database.ExecuteAsync("ALTER TABLE edit_log DROP COLUMN batch_id");
+        }
+
         await database.ExecuteAsync("UPDATE meta SET v='1.7' WHERE k='schema_version'");
         return database;
+    }
+
+    /// <summary>构造真实 1.8 基线：保留全部 1.8 产物，明确移除未来 1.9 的 batch_id。</summary>
+    private static async Task<TemporaryV11Database> CreateV18BaselineAsync()
+    {
+        var database = await TemporaryV11Database.CreateAsync();
+        await new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
+        if ((await database.GetColumnsAsync("edit_log")).Contains("batch_id", StringComparer.Ordinal))
+        {
+            await database.ExecuteAsync("ALTER TABLE edit_log DROP COLUMN batch_id");
+        }
+
+        await database.ExecuteAsync("UPDATE meta SET v='1.8' WHERE k='schema_version'");
+        return database;
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV18_AddsBatchIdExactlyPreservesLegacyRowsAndIsIdempotent()
+    {
+        await using var database = await CreateV18BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES
+              ('2026-08-12T08:00:00+08:00', 'pc', 'items', 'legacy-1', 'status', 'update', 'a', 'b', 'success'),
+              ('2026-08-12T08:01:00+08:00', 'pc', 'items', 'legacy-2', 'text', 'update', 'c', 'd', 'success')
+            """);
+        var countsBefore = await ReadUserTableCountsAsync(database.Path);
+        Assert.AreEqual(14, countsBefore.Count, "1.8 基线必须包含全部 14 张用户表。");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        var first = await migrator.MigrateAsync();
+        var second = await migrator.MigrateAsync();
+
+        Assert.AreEqual("1.9", first.SchemaVersion);
+        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
+        Assert.AreEqual(0, second.AppliedChangeCount);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+
+        var batchColumn = await ReadEditLogBatchColumnInfoAsync(database.Path);
+        Assert.IsNotNull(batchColumn, "edit_log.batch_id 必须存在。");
+        Assert.AreEqual("TEXT", batchColumn!.Type);
+        Assert.AreEqual(1L, batchColumn.NotNull);
+        Assert.AreEqual("''", batchColumn.DefaultValue);
+        Assert.AreEqual(0L, batchColumn.PrimaryKey);
+        Assert.AreEqual(2L, await ScalarCountAsync(database.Path, "SELECT COUNT(*) FROM edit_log WHERE batch_id=''"));
+        Assert.AreEqual("ok", await ReadIntegrityCheckAsync(database.Path));
+        AssertUserTableCountsEqual(countsBefore, await ReadUserTableCountsAsync(database.Path));
+    }
+
+    [DataTestMethod]
+    [DataRow("wrong-type")]
+    [DataRow("nullable")]
+    [DataRow("wrong-default")]
+    [DataRow("primary-key")]
+    public async Task MigrateAsync_FromV18_WhenBatchIdColumnMalformed_ThrowsBeforeVersionWriteAndLeavesZeroWrites(string variant)
+    {
+        await using var database = await CreateV18BaselineAsync();
+        await database.ExecuteAsync(
+            """
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES('2026-08-12T08:00:00+08:00', 'pc', 'items', 'legacy-malformed', 'status', 'update', 'a', 'b', 'success')
+            """);
+        await InstallMalformedEditLogBatchColumnAsync(database, variant);
+        var countsBefore = await ReadUserTableCountsAsync(database.Path);
+        var tableSqlBefore = await ReadTableSqlAsync(database.Path, "edit_log");
+        var columnBefore = await ReadEditLogBatchColumnInfoAsync(database.Path);
+        Assert.IsNotNull(columnBefore);
+        Assert.IsFalse(IsExactBatchIdColumn(columnBefore!), $"{variant} 必须构造出畸形 batch_id 列。");
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"), "畸形列必须在版本写入前中止迁移。");
+        Assert.AreEqual(tableSqlBefore, await ReadTableSqlAsync(database.Path, "edit_log"), "迁移不得猜测、修复或重建畸形列。");
+        AssertUserTableCountsEqual(countsBefore, await ReadUserTableCountsAsync(database.Path));
+    }
+
+    [TestMethod]
+    public async Task MigrateAsync_FromV18_WhenVersionWriteFails_RollsBackBatchIdColumn()
+    {
+        await using var database = await CreateV18BaselineAsync();
+        var countsBefore = await ReadUserTableCountsAsync(database.Path);
+        await database.ExecuteAsync(
+            """
+            CREATE TRIGGER trg_inject_v19_batch_fail
+            BEFORE UPDATE OF v ON meta
+            WHEN NEW.k='schema_version' AND NEW.v='1.9'
+            BEGIN
+              SELECT RAISE(ABORT, 'injected');
+            END
+            """);
+        var migrator = new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path);
+
+        await Assert.ThrowsExceptionAsync<SqliteException>(() => migrator.MigrateAsync());
+
+        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.IsNull(await ReadEditLogBatchColumnInfoAsync(database.Path), "版本写失败必须回滚先前 ALTER TABLE 的 batch_id 列。");
+        Assert.AreEqual("ok", await ReadIntegrityCheckAsync(database.Path));
+        AssertUserTableCountsEqual(countsBefore, await ReadUserTableCountsAsync(database.Path));
     }
 
     [TestMethod]
@@ -632,10 +761,11 @@ public sealed class SchemaMigrationTests
 
         var result = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", result.SchemaVersion);
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
-        Assert.IsTrue(result.ProgressNodesPlanGenerationAdded, "1.7 -> 1.8 必须新增代际列。");
-        Assert.AreEqual(1, result.AppliedChangeCount, "真实 1.7 副本迁移只新增 plan_generation_id 与索引一步。");
+        Assert.AreEqual("1.9", result.SchemaVersion);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.IsTrue(result.ProgressNodesPlanGenerationAdded, "1.7 -> 1.9 必须新增代际列。");
+        Assert.IsTrue(result.EditLogBatchIdAdded);
+        Assert.AreEqual(2, result.AppliedChangeCount, "真实 1.7 副本迁移新增 plan_generation_id 与 edit_log.batch_id 两步。");
 
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
@@ -673,11 +803,13 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(2, first.AppliedChangeCount);
         Assert.IsTrue(first.ProgressNodesPlanGenerationAdded);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.ProgressNodesPlanGenerationAdded);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.AreEqual(1L, await database.GetCountAsync("items"), "重跑不得改动业务行。");
     }
@@ -698,6 +830,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         Assert.IsTrue(result.ProgressNodesPlanGenerationAdded);
+        Assert.IsTrue(result.EditLogBatchIdAdded);
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
         await using (var command = connection.CreateCommand())
@@ -737,9 +870,9 @@ public sealed class SchemaMigrationTests
         await using var database = await CreateV17BaselineAsync();
         await database.ExecuteAsync(
             """
-            CREATE TRIGGER trg_inject_v18_fail
+            CREATE TRIGGER trg_inject_v19_plan_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='1.8'
+            WHEN NEW.k='schema_version' AND NEW.v='1.9'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -764,7 +897,7 @@ public sealed class SchemaMigrationTests
         }
     }
 
-    // ─────────────────── 阶段 A P1 纠正红灯：同名畸形结构必须显式失败，禁止静默写成 1.8 ───────────────────
+    // ─────────────────── 阶段 B2：同名畸形结构必须显式失败，禁止静默写成目标版本 ───────────────────
 
     [TestMethod]
     public async Task MigrateAsync_FromV17_WhenPlanGenerationColumnMalformed_ThrowsAndKeepsV17()
@@ -824,10 +957,12 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(first.ProgressNodesPlanGenerationAdded, "只缺索引时补齐索引也必须计入代际 feature。");
-        Assert.AreEqual(1, first.AppliedChangeCount);
+        Assert.IsTrue(first.EditLogBatchIdAdded);
+        Assert.AreEqual(2, first.AppliedChangeCount);
         Assert.IsFalse(second.ProgressNodesPlanGenerationAdded);
+        Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.AreEqual(0, second.AppliedChangeCount);
 
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
@@ -853,7 +988,7 @@ public sealed class SchemaMigrationTests
     public async Task MigrateAsync_FromV17_WhenColumnNocaseCollationAndIndexMissing_ThrowsRollsBackAndKeepsV17()
     {
         // 列声明 COLLATE NOCASE 时，本轮新建索引会继承非 BINARY collation。
-        // 写 schema 1.8 前必须二次 exact 自省：失败则整体回滚本轮新建索引，schema 保持 1.7。
+        // 写 schema 1.9 前必须二次 exact 自省：失败则整体回滚本轮新建索引，schema 保持 1.7。
         await using var database = await CreateV17BaselineAsync();
         await database.ExecuteAsync(
             "ALTER TABLE progress_nodes ADD COLUMN plan_generation_id TEXT COLLATE NOCASE NOT NULL DEFAULT ''");
@@ -988,6 +1123,135 @@ public sealed class SchemaMigrationTests
 
         Assert.AreEqual("1.7", await database.GetMetaAsync("schema_version"), "pk≠0 的列必须中止迁移并保持 1.7。");
     }
+
+    private static async Task InstallMalformedEditLogBatchColumnAsync(TemporaryV11Database database, string variant)
+    {
+        switch (variant)
+        {
+            case "wrong-type":
+                await database.ExecuteAsync("ALTER TABLE edit_log ADD COLUMN batch_id INTEGER NOT NULL DEFAULT ''");
+                return;
+            case "nullable":
+                await database.ExecuteAsync("ALTER TABLE edit_log ADD COLUMN batch_id TEXT");
+                return;
+            case "wrong-default":
+                await database.ExecuteAsync("ALTER TABLE edit_log ADD COLUMN batch_id TEXT NOT NULL DEFAULT 'wrong'");
+                return;
+            case "primary-key":
+                await database.ExecuteAsync(
+                    """
+                    ALTER TABLE edit_log RENAME TO edit_log_b2_malformed_source;
+                    CREATE TABLE edit_log (
+                      id INTEGER NOT NULL,
+                      at TEXT NOT NULL,
+                      source TEXT NOT NULL,
+                      tbl TEXT NOT NULL,
+                      item_id TEXT NOT NULL,
+                      field TEXT NOT NULL DEFAULT '',
+                      op TEXT NOT NULL DEFAULT 'update',
+                      old_value TEXT NOT NULL DEFAULT '',
+                      new_value TEXT NOT NULL DEFAULT '',
+                      result TEXT NOT NULL DEFAULT 'success',
+                      batch_id TEXT NOT NULL PRIMARY KEY
+                    );
+                    INSERT INTO edit_log(id, at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+                    SELECT id, at, source, tbl, item_id, field, op, old_value, new_value, result, printf('legacy-%d', id)
+                    FROM edit_log_b2_malformed_source;
+                    DROP TABLE edit_log_b2_malformed_source;
+                    """);
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(variant), variant, "未知 batch_id 畸形列变体。");
+        }
+    }
+
+    private static async Task<EditLogColumnInfo?> ReadEditLogBatchColumnInfoAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA table_info(edit_log)";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (!string.Equals(reader.GetString(1), "batch_id", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return new EditLogColumnInfo(
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetInt64(5));
+        }
+
+        return null;
+    }
+
+    private static bool IsExactBatchIdColumn(EditLogColumnInfo column) =>
+        column is { Type: "TEXT", NotNull: 1, DefaultValue: "''", PrimaryKey: 0 };
+
+    private static async Task<string> ReadIntegrityCheckAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check";
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static async Task<string> ReadTableSqlAsync(string path, string table)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name=$table";
+        command.Parameters.AddWithValue("$table", table);
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
+    private static async Task<IReadOnlyDictionary<string, long>> ReadUserTableCountsAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        var tables = new List<string>();
+        await using (var tableCommand = connection.CreateCommand())
+        {
+            tableCommand.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+            await using var reader = await tableCommand.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                tables.Add(reader.GetString(0));
+            }
+        }
+
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var table in tables)
+        {
+            await using var countCommand = connection.CreateCommand();
+            countCommand.CommandText = $"SELECT COUNT(*) FROM {QuoteIdentifier(table)}";
+            counts.Add(table, Convert.ToInt64(await countCommand.ExecuteScalarAsync()));
+        }
+
+        return counts;
+    }
+
+    private static void AssertUserTableCountsEqual(
+        IReadOnlyDictionary<string, long> expected,
+        IReadOnlyDictionary<string, long> actual)
+    {
+        Assert.AreEqual(expected.Count, actual.Count, "用户表数量不得变化。");
+        foreach (var (table, expectedCount) in expected)
+        {
+            Assert.IsTrue(actual.TryGetValue(table, out var actualCount), $"用户表 {table} 不得丢失。");
+            Assert.AreEqual(expectedCount, actualCount, $"用户表 {table} 行数不得变化。");
+        }
+    }
+
+    private static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
+
+    private sealed record EditLogColumnInfo(string Type, long NotNull, string? DefaultValue, long PrimaryKey);
 
     private static async Task<List<(string Id, string Table, string DeletedAt, string ByDevice)>> ReadTombstonesAsync(string path)
     {

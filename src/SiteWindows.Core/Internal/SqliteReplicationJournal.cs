@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -28,6 +29,9 @@ internal sealed class ReplicationCollector
     private readonly Dictionary<(string Table, string ItemId, string Field), int> _registerIndex =
         new();
     private bool _generationMarkerAdded;
+
+    /// <summary>同一 SQLite 事务的本地审计与 replication_ops 共用的批标识。</summary>
+    internal string BatchId { get; } = Guid.NewGuid().ToString("N");
 
     public bool HasMutations => _mutations.Count > 0;
 
@@ -244,6 +248,13 @@ internal sealed record RecordedReplicationOperation(
 /// </summary>
 internal static class SqliteReplicationJournal
 {
+    private sealed class TransactionBatch
+    {
+        public string BatchId { get; set; } = "";
+    }
+
+    private static readonly ConditionalWeakTable<SqliteTransaction, TransactionBatch> TransactionBatches = new();
+
     private const string RegisterFieldsSql = """
         SELECT tbl, item_id, field, logical_version, origin_device_id, op_id
         FROM replication_field_versions
@@ -303,7 +314,7 @@ internal static class SqliteReplicationJournal
 
         var deviceId = await SqlitePeerDeviceService.GetOrCreateDeviceIdAsync(
             connection, transaction, cancellationToken);
-        var batchId = Guid.NewGuid().ToString("N");
+        var batchId = GetOrCreateAuditBatchId(transaction, collector);
         var logicalVersion = await NextLogicalVersionAsync(connection, transaction, cancellationToken);
         var nextOriginSeq = await NextOriginSeqAsync(connection, transaction, deviceId, cancellationToken);
 
@@ -370,6 +381,36 @@ internal static class SqliteReplicationJournal
                 mutation.Field));
             nextOriginSeq++;
         }
+    }
+
+    /// <summary>
+    /// 为一个写事务分配审计批标识。带 collector 的路径必须在任何审计写入前绑定，
+    /// 以保证后续 replication_ops 使用同一个 batch_id；无复制面可懒分配。
+    /// </summary>
+    internal static string GetOrCreateAuditBatchId(
+        SqliteTransaction transaction,
+        ReplicationCollector? collector = null)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var state = TransactionBatches.GetOrCreateValue(transaction);
+        if (collector is not null)
+        {
+            if (string.IsNullOrEmpty(state.BatchId))
+            {
+                state.BatchId = collector.BatchId;
+            }
+            else if (!string.Equals(state.BatchId, collector.BatchId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("同一 SQLite 事务的审计 batch_id 与 replication collector 不一致。");
+            }
+        }
+
+        if (string.IsNullOrEmpty(state.BatchId))
+        {
+            state.BatchId = Guid.NewGuid().ToString("N");
+        }
+
+        return state.BatchId;
     }
 
     private static async Task<long> NextLogicalVersionAsync(
@@ -533,13 +574,19 @@ internal static class ReplicationSurface
         "enabled", "template", "rule", "lead_days", "next_due", "created_at",
     };
 
-    private static readonly HashSet<string> ProgressNodeFields = new(StringComparer.Ordinal)
+    private static readonly string[] ProgressNodeFieldList =
     {
         "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
         "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
         "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
         "gantt", "source", "plan_generation_id",
     };
+
+    private static readonly HashSet<string> ProgressNodeFieldSet =
+        new(ProgressNodeFieldList, StringComparer.Ordinal);
+
+    /// <summary>进度节点冻结 21 字段的唯一有序来源。</summary>
+    public static IReadOnlyList<string> ProgressNodeFields => ProgressNodeFieldList;
 
     private static readonly HashSet<string> DailyLogFields = new(StringComparer.Ordinal)
     {
@@ -559,7 +606,7 @@ internal static class ReplicationSurface
         {
             "items" => ItemFields,
             "recurrences" => RecurrenceFields,
-            "progress_nodes" => ProgressNodeFields,
+            "progress_nodes" => ProgressNodeFieldSet,
             "daily_logs" => DailyLogFields,
             _ => null,
         };

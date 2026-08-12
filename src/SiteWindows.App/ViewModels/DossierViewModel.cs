@@ -121,7 +121,8 @@ public sealed class DossierViewModel : ViewModelBase
         Item = card;
         ErrorText = "";
         BuildChecklist(card);
-        BuildInfoRows(card);
+        var nodes = await query.GetProgressNodesAsync(cancellationToken);
+        BuildInfoRows(card, nodes);
         await ReloadTimelineAsync(query, card.Id, cancellationToken);
     }
 
@@ -155,7 +156,7 @@ public sealed class DossierViewModel : ViewModelBase
         Raise(nameof(CanToggleChecklist));
     }
 
-    private void BuildInfoRows(ItemCardViewModel card)
+    private void BuildInfoRows(ItemCardViewModel card, IReadOnlyList<ProgressNode> nodes)
     {
         InfoRows.Clear();
         void Add(string key, string? value)
@@ -171,7 +172,21 @@ public sealed class DossierViewModel : ViewModelBase
         Add("严重度", card.Model.Severity);
         Add("截止", FormatDate(card.Model.DueAt));
         Add("提醒", FormatDate(card.Model.RemindAt));
-        Add("关联节点", card.Model.LinkedNode);
+        Add("关联节点", FormatLinkedNodes(card.Model.LinkedNode, nodes));
+    }
+
+    private static string FormatLinkedNodes(string linkedNode, IReadOnlyList<ProgressNode> nodes)
+    {
+        var current = nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var ids = LinkedNodeReferences.ParseIds(linkedNode);
+        if (ids.Count == 0)
+        {
+            return linkedNode;
+        }
+
+        return string.Join("，", ids.Select(id => current.TryGetValue(id, out var node)
+            ? string.IsNullOrWhiteSpace(node.Title) ? id : $"{id}（{node.Title}）"
+            : $"{id}（节点已移除）"));
     }
 
     private static string FormatDate(string? iso)

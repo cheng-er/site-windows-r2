@@ -114,6 +114,32 @@ public sealed class ReplicationV2GenerationTests
     }
 
     [TestMethod]
+    public async Task ApplySegment_WhenMarkerFieldVersionIsMissing_SelfDisablesBarrierAndUsesLegacyPath()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var orphanMarker = MarkerOp(
+            OpId(900),
+            $$"""{"plan_generation_id":"{{Generation}}","node_ids":[]}""",
+            ReplicationV2SegmentBuilder.NewBatchId()) with { OriginDeviceId = "pc-orphan01" };
+        await InsertOpsAsync(database, orphanMarker);
+        var batch = new List<ReplicationV2SegmentBuilder.BuildOp>(
+            ReplicationV2SegmentBuilder.ReplacementBatchOps(Generation, ["n1"]));
+        batch.RemoveAt(0);
+
+        var result = await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment(batch));
+
+        Assert.AreEqual(0L, await ScalarLongAsync(
+            database.Path,
+            "SELECT COUNT(*) FROM replication_field_versions WHERE tbl='progress_nodes' AND item_id='$plan' AND field='$generation'"));
+        Assert.AreEqual(batch.Count, result.InsertedOperationCount);
+        Assert.AreEqual(0, result.RetainedStaleCount);
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM progress_nodes WHERE id='n1'"));
+        Assert.AreEqual("", await ScalarTextAsync(database.Path, "SELECT plan_generation_id FROM progress_nodes WHERE id='n1'"));
+        Assert.AreEqual(batch.Count, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM edit_log WHERE result='applied'"));
+        Assert.AreEqual(batch.Count, await ScalarLongAsync(database.Path, "SELECT relay_cursor FROM replication_peer_cursors WHERE peer_id='pc-abcdefgh'"));
+    }
+
+    [TestMethod]
     public void UndeclaredDollarItem_EntityDelete_IsViolation()
     {
         // 除唯一 $plan marker 外，任何 node item ID 都不得以 $ 开头（含未声明 delete）。
@@ -194,16 +220,35 @@ public sealed class ReplicationV2GenerationTests
     }
 
     [TestMethod]
-    public void ReplacementBatchOps_CustomDeviceId_AllOpsShareSameDevice()
+    public async Task ReplacementBatchOps_CustomDeviceId_IsParsedAndPersistedByMergeService()
     {
+        await using var database = await CreateDatabaseAsync();
         var ops = ReplicationV2SegmentBuilder.ReplacementBatchOps(
             Generation,
             ["n1", "n2"],
             extraDeleteNodes: ["old1"],
             deviceId: "pc-custom01");
+        var segment = ReplicationV2SegmentBuilder.BuildSegment(ops, deviceId: "pc-custom01");
+        var request = new ReplicationV2ApplyRequest(
+            "pc-custom01",
+            ReplicationV2SegmentBuilder.Generation,
+            ReplicationV2SegmentBuilder.BuildSegmentFileName(segment),
+            1,
+            segment,
+            DateTimeOffset.Parse("2026-08-11T13:00:00+08:00"));
 
+        var result = await new SiteWindowsCoreFactory().OpenReplicationV2MergeService(database.Path)
+            .ApplySegmentAsync(request);
+
+        Assert.AreEqual(ops.Count, result.InsertedOperationCount);
         Assert.AreEqual(1, ops.Select(op => op.OriginDeviceId).Distinct().Count(), "marker/节点/删除项必须共用同一 device。");
         Assert.AreEqual("pc-custom01", ops[0].OriginDeviceId);
+        Assert.AreEqual(
+            "pc-custom01",
+            await ScalarTextAsync(database.Path, "SELECT origin_device_id FROM replication_ops ORDER BY relay_seq LIMIT 1"));
+        Assert.AreEqual(
+            1L,
+            await ScalarLongAsync(database.Path, "SELECT COUNT(DISTINCT origin_device_id) FROM replication_ops"));
     }
 
     [TestMethod]
@@ -1072,7 +1117,9 @@ public sealed class ReplicationV2GenerationTests
             connection, transaction, CancellationToken.None);
     }
 
-    private static async Task AssertReadCurrentGenerationThrowsAsync(TemporaryV11Database database)
+    private static async Task AssertReadCurrentGenerationThrowsAsync(
+        TemporaryV11Database database,
+        ReplicationV2ApplyErrorCode expectedCode = ReplicationV2ApplyErrorCode.OperationIdentityConflict)
     {
         await using var connection = new SqliteConnection($"Data Source={database.Path};Pooling=False");
         await connection.OpenAsync();
@@ -1080,7 +1127,7 @@ public sealed class ReplicationV2GenerationTests
         var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
             SqliteReplicationV2GenerationResolver.ReadCurrentGenerationAsync(
                 connection, transaction, CancellationToken.None));
-        Assert.AreEqual(ReplicationV2ApplyErrorCode.OperationIdentityConflict, exception.Code);
+        Assert.AreEqual(expectedCode, exception.Code);
     }
 
     [TestMethod]
@@ -1126,7 +1173,7 @@ public sealed class ReplicationV2GenerationTests
     }
 
     [TestMethod]
-    public async Task ReadCurrentGeneration_IllegalPayload_ThrowsOperationIdentityConflict()
+    public async Task ReadCurrentGeneration_IllegalMarkerPayload_PreservesCodecUnsupportedOperationCode()
     {
         await using var database = await CreateDatabaseAsync();
         var marker = MarkerOp(OpId(1), """{"plan_generation_id":"123","node_ids":[]}""", ReplicationV2SegmentBuilder.NewBatchId());
@@ -1134,13 +1181,20 @@ public sealed class ReplicationV2GenerationTests
         await InsertOpsAsync(database, marker);
         await SeedFieldVersionAsync(database, marker.OpId);
 
-        await AssertReadCurrentGenerationThrowsAsync(database);
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Pooling=False");
+        await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction();
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(() =>
+            SqliteReplicationV2GenerationResolver.ReadCurrentGenerationAsync(
+                connection, transaction, CancellationToken.None));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.UnsupportedOperation, exception.Code);
     }
 
     // ───────────────────── 阶段 D-1 设计复核 Finding 1：marker payload 严格校验 ─────────────────────
 
     [TestMethod]
-    public async Task ReadCurrentGeneration_MissingNodeIds_ThrowsOperationIdentityConflict()
+    public async Task ReadCurrentGeneration_MissingNodeIds_ThrowsUnsupportedOperation()
     {
         await using var database = await CreateDatabaseAsync();
         var marker = MarkerOp(OpId(1), $$"""{"plan_generation_id":"{{Generation}}"}""", ReplicationV2SegmentBuilder.NewBatchId());
@@ -1148,11 +1202,11 @@ public sealed class ReplicationV2GenerationTests
         await InsertOpsAsync(database, marker);
         await SeedFieldVersionAsync(database, marker.OpId);
 
-        await AssertReadCurrentGenerationThrowsAsync(database);
+        await AssertReadCurrentGenerationThrowsAsync(database, ReplicationV2ApplyErrorCode.UnsupportedOperation);
     }
 
     [TestMethod]
-    public async Task ReadCurrentGeneration_ExtraProperty_ThrowsOperationIdentityConflict()
+    public async Task ReadCurrentGeneration_ExtraProperty_ThrowsUnsupportedOperation()
     {
         await using var database = await CreateDatabaseAsync();
         var marker = MarkerOp(OpId(1), $$"""{"plan_generation_id":"{{Generation}}","node_ids":[],"extra":1}""", ReplicationV2SegmentBuilder.NewBatchId());
@@ -1160,11 +1214,11 @@ public sealed class ReplicationV2GenerationTests
         await InsertOpsAsync(database, marker);
         await SeedFieldVersionAsync(database, marker.OpId);
 
-        await AssertReadCurrentGenerationThrowsAsync(database);
+        await AssertReadCurrentGenerationThrowsAsync(database, ReplicationV2ApplyErrorCode.UnsupportedOperation);
     }
 
     [TestMethod]
-    public async Task ReadCurrentGeneration_DuplicateGenerationProperty_ThrowsOperationIdentityConflict()
+    public async Task ReadCurrentGeneration_DuplicateGenerationProperty_ThrowsUnsupportedOperation()
     {
         await using var database = await CreateDatabaseAsync();
         var marker = MarkerOp(
@@ -1175,14 +1229,14 @@ public sealed class ReplicationV2GenerationTests
         await InsertOpsAsync(database, marker);
         await SeedFieldVersionAsync(database, marker.OpId);
 
-        await AssertReadCurrentGenerationThrowsAsync(database);
+        await AssertReadCurrentGenerationThrowsAsync(database, ReplicationV2ApplyErrorCode.UnsupportedOperation);
     }
 
     [DataTestMethod]
     [DataRow("""{"plan_generation_id":"e0000000000000000000000000000005","node_ids":["n1","n1"]}""", "duplicate node id")]
     [DataRow("""{"plan_generation_id":"e0000000000000000000000000000005","node_ids":["$n1"]}""", "dollar node id")]
     [DataRow("""{"plan_generation_id":"e0000000000000000000000000000005","node_ids":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}""", "oversized node id")]
-    public async Task ReadCurrentGeneration_IllegalNodeIds_ThrowsOperationIdentityConflict(string payloadJson, string label)
+    public async Task ReadCurrentGeneration_IllegalNodeIds_ThrowsUnsupportedOperation(string payloadJson, string label)
     {
         await using var database = await CreateDatabaseAsync();
         var marker = MarkerOp(OpId(1), payloadJson, ReplicationV2SegmentBuilder.NewBatchId());
@@ -1190,7 +1244,7 @@ public sealed class ReplicationV2GenerationTests
         await InsertOpsAsync(database, marker);
         await SeedFieldVersionAsync(database, marker.OpId);
 
-        await AssertReadCurrentGenerationThrowsAsync(database);
+        await AssertReadCurrentGenerationThrowsAsync(database, ReplicationV2ApplyErrorCode.UnsupportedOperation);
     }
 
     // ──────────────── 阶段 D-1 设计复核 Finding 2：replay 路径也必须过 DB batch identity guard ────────────────
@@ -1517,6 +1571,44 @@ public sealed class ReplicationV2GenerationTests
         Assert.AreEqual(fvBefore, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM replication_field_versions"), "不得重复 FV。");
         Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"));
         Assert.AreEqual(opCount, await ScalarLongAsync(database.Path, "SELECT relay_cursor FROM replication_peer_cursors WHERE peer_id='pc-ijklmnop'"), "第二 peer cursor 正确推进。");
+    }
+
+    [TestMethod]
+    public async Task ApplySegment_DuplicateMarkerWithFirstSeenSibling_CountsEverySiblingAsRetainedStale()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var original = ReplicationV2SegmentBuilder.ReplacementBatchOps(Generation, []).Single();
+        await ApplyAsync(database, ReplicationV2SegmentBuilder.BuildSegment([original]));
+        var firstSeenSibling = new ReplicationV2SegmentBuilder.BuildOp(
+            ReplicationV2SegmentBuilder.NewOpId(),
+            original.OriginDeviceId,
+            2,
+            original.BatchId,
+            "progress_nodes",
+            "old-node",
+            "$entity",
+            "delete",
+            "null",
+            original.LogicalVersion,
+            "",
+            original.CreatedAt);
+        var replayWithSibling = ReplicationV2SegmentBuilder.BuildSegment(
+            [original, firstSeenSibling],
+            fromRelaySeq: 2);
+
+        var result = await ApplyAsync(database, replayWithSibling);
+
+        Assert.AreEqual(1, result.InsertedOperationCount);
+        Assert.AreEqual(1, result.DuplicateOperationCount);
+        Assert.AreEqual(1, result.RetainedStaleCount);
+        Assert.AreEqual(2L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM replication_ops"));
+        Assert.AreEqual(
+            "retained_stale",
+            await ScalarTextAsync(database.Path, "SELECT result FROM edit_log WHERE item_id='old-node' AND field='$entity'"));
+        Assert.AreEqual(2L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM edit_log"));
+        Assert.AreEqual(3L, await ScalarLongAsync(
+            database.Path,
+            "SELECT relay_cursor FROM replication_peer_cursors WHERE peer_id='pc-abcdefgh'"));
     }
 
     [TestMethod]
@@ -2507,6 +2599,42 @@ public sealed class ReplicationV2GenerationTests
         Assert.AreEqual("", await ScalarTextAsync(database.Path, "SELECT plan_generation_id FROM progress_nodes WHERE id='n1'"), "legacy restore 物理 generation 必须为空。");
         await AssertNodeFvsAsync(database, restore, "n1");
         Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM sync_conflicts"));
+    }
+
+    [TestMethod]
+    public async Task ApplySegment_LegacyRestoreWithUniformLogicalVersionNotWinningDelete_IsDomainInvariantViolationAndRollsBack()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var create = NodeCreateOps(ReplicationV2SegmentBuilder.NewBatchId(), "n1");
+        await ApplyAsync(database, await BuildSegmentNextAsync(database, create));
+        var entityBase = NodeOpId(create, "n1", "$entity");
+        var delete = ReplicationV2SegmentBuilder.EntityDeleteOp(
+            "progress_nodes",
+            "n1",
+            logicalVersion: 2,
+            baseOpId: entityBase);
+        await ApplyAsync(database, await BuildSegmentNextAsync(database, new[] { delete }));
+        var before = await SnapshotAsync(database.Path);
+
+        var restore = NodeCreateOps(ReplicationV2SegmentBuilder.NewBatchId(), "n1", logicalVersion: 2)
+            .Select(operation => operation with { OriginDeviceId = "pc-zzzzzzzz" })
+            .ToList();
+        for (var index = 0; index < restore.Count; index++)
+        {
+            restore[index] = restore[index] with
+            {
+                BaseOpId = string.Equals(restore[index].Field, "$entity", StringComparison.Ordinal)
+                    ? delete.OpId
+                    : NodeOpId(create, "n1", restore[index].Field),
+            };
+        }
+        var exception = await Assert.ThrowsExceptionAsync<ReplicationV2ApplyException>(async () =>
+            await ApplyAsync(database, await BuildSegmentNextAsync(database, restore)));
+
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.DomainInvariantViolation, exception.Code);
+        CollectionAssert.AreEqual(before, await SnapshotAsync(database.Path));
+        Assert.AreEqual(0L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM progress_nodes WHERE id='n1'"));
+        Assert.AreEqual(1L, await ScalarLongAsync(database.Path, "SELECT COUNT(*) FROM tombstones WHERE id='n1'"));
     }
 
     [TestMethod]

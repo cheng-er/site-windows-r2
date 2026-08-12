@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -87,6 +88,13 @@ public sealed class RecurrenceServiceTests
         CollectionAssert.AreEqual(
             new[] { "create", "update", "update", "delete" },
             audits.Select(log => log.Operation).ToArray());
+        var auditBatches = await ReadDistinctTextAsync(database,
+            "SELECT DISTINCT batch_id FROM edit_log WHERE tbl='recurrences' AND item_id='" + created.Id + "' ORDER BY batch_id");
+        var replicationBatches = await ReadDistinctTextAsync(database,
+            "SELECT DISTINCT batch_id FROM replication_ops WHERE tbl='recurrences' AND item_id='" + created.Id + "' ORDER BY batch_id");
+        Assert.AreEqual(4, auditBatches.Count, "每个 recurrence 写事务必须有独立非空审计批次。");
+        Assert.IsTrue(auditBatches.All(batch => !string.IsNullOrWhiteSpace(batch)));
+        CollectionAssert.AreEqual(replicationBatches, auditBatches, "Recurrence 审计批次必须对应同事务 replication_ops 批次。");
     }
 
     [TestMethod]
@@ -507,5 +515,21 @@ public sealed class RecurrenceServiceTests
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         return database;
+    }
+
+    private static async Task<List<string>> ReadDistinctTextAsync(TemporaryV11Database database, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        var values = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
     }
 }

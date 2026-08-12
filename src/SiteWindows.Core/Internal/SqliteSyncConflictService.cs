@@ -357,8 +357,8 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', $tbl, $itemId, $field, 'resolve_conflict', $oldValue, $newValue, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win', $tbl, $itemId, $field, 'resolve_conflict', $oldValue, $newValue, 'success', $batchId)
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$tbl", conflict.Table);
@@ -366,6 +366,7 @@ internal sealed class SqliteSyncConflictService(SqliteConnectionFactory connecti
         command.Parameters.AddWithValue("$field", conflict.Field);
         command.Parameters.AddWithValue("$oldValue", oldValueJson);
         command.Parameters.AddWithValue("$newValue", newValueJson);
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(ct);
     }
 

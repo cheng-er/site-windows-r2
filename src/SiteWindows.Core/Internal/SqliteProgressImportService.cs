@@ -21,60 +21,72 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
 
     public Task<ProgressImportResult> ImportYearlyPlanAsync(string jsonPath, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);
-        if (!File.Exists(jsonPath))
+        var json = ReadPlanJson(jsonPath);
+        return ImportJsonAsync(json, ct);
+    }
+
+    public async Task<ProgressImportImpact> PreviewYearlyPlanImpactAsync(
+        string jsonPath,
+        CancellationToken cancellationToken = default)
+    {
+        var incomingNodes = ParseIncomingNodes(ReadPlanJson(jsonPath));
+        var incomingIds = incomingNodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+
+        await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var existing = new List<ExistingNode>();
         {
-            throw new FileNotFoundException("年度计划文件不存在。", jsonPath);
+            await using var nodeCommand = connection.CreateCommand();
+            nodeCommand.CommandText = "SELECT id, sequence, title FROM progress_nodes ORDER BY id";
+            await using var nodeReader = await nodeCommand.ExecuteReaderAsync(cancellationToken);
+            while (await nodeReader.ReadAsync(cancellationToken))
+            {
+                existing.Add(new ExistingNode(
+                    nodeReader.GetString(0),
+                    nodeReader.IsDBNull(1) ? "" : nodeReader.GetString(1),
+                    nodeReader.IsDBNull(2) ? "" : nodeReader.GetString(2)));
+            }
         }
 
-        var json = File.ReadAllText(jsonPath);
-        return ImportJsonAsync(json, ct);
+        var removed = existing.Where(node => !incomingIds.Contains(node.Id)).ToArray();
+        var references = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var node in removed)
+        {
+            references[node.Id] = [];
+        }
+
+        {
+            await using var itemCommand = connection.CreateCommand();
+            itemCommand.CommandText = "SELECT id, linked_node FROM items WHERE linked_node<>'' ORDER BY id";
+            await using var itemReader = await itemCommand.ExecuteReaderAsync(cancellationToken);
+            while (await itemReader.ReadAsync(cancellationToken))
+            {
+                var itemId = itemReader.GetString(0);
+                var linkedNode = itemReader.IsDBNull(1) ? "" : itemReader.GetString(1);
+                foreach (var node in removed)
+                {
+                    if (LinkedNodeReferences.ContainsId(linkedNode, node.Id))
+                    {
+                        references[node.Id].Add(itemId);
+                    }
+                }
+            }
+        }
+
+        var impacts = removed
+            .Where(node => references[node.Id].Count > 0)
+            .Select(node => new ProgressImportLinkImpact(
+                node.Id,
+                node.Sequence,
+                node.Title,
+                references[node.Id]))
+            .ToArray();
+        return new ProgressImportImpact(existing.Count, incomingNodes.Count, impacts);
     }
 
     private async Task<ProgressImportResult> ImportJsonAsync(string json, CancellationToken ct)
     {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-        JsonElement.ArrayEnumerator source;
-        if (root.ValueKind == JsonValueKind.Array)
-        {
-            source = root.EnumerateArray();
-        }
-        else if (root.ValueKind == JsonValueKind.Object
-                 && root.TryGetProperty("progress_nodes", out var nodes)
-                 && nodes.ValueKind == JsonValueKind.Array)
-        {
-            source = nodes.EnumerateArray();
-        }
-        else
-        {
-            throw new InvalidDataException("年度计划 JSON 必须是节点数组，或包含 progress_nodes 数组。");
-        }
-
-        var incomingNodes = source.ToArray();
-        var incomingIds = new string[incomingNodes.Length];
-        var firstIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var index = 0; index < incomingNodes.Length; index++)
-        {
-            var id = incomingNodes[index].ValueKind == JsonValueKind.Object
-                ? ReadString(incomingNodes[index], "id")
-                : "";
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                throw new InvalidDataException($"年度计划第 {index + 1} 个节点缺少有效 id，未执行清空。");
-            }
-
-            ValidateNodeId(id, $"年度计划第 {index + 1} 个");
-
-            if (firstIndexById.TryGetValue(id, out var firstIndex))
-            {
-                throw new InvalidDataException(
-                    $"年度计划第 {index + 1} 个节点 id 与第 {firstIndex + 1} 个重复，未执行清空。");
-            }
-
-            incomingIds[index] = id;
-            firstIndexById.Add(id, index);
-        }
+        var incomingNodes = ParseIncomingNodes(json);
+        var incomingIds = incomingNodes.Select(node => node.Id).ToArray();
 
         return await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
@@ -94,10 +106,10 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
 
             // CR-034：年度导入是完整 replace，不是 diff。先对每个节点一次性规范化
             // （一次解析），领域 INSERT 与 journal value 都从同一份 NodeState 取数。
-            var states = new NodeState[incomingNodes.Length];
-            for (var index = 0; index < incomingNodes.Length; index++)
+            var states = new NodeState[incomingNodes.Count];
+            for (var index = 0; index < incomingNodes.Count; index++)
             {
-                states[index] = ReadNodeState(incomingNodes[index]);
+                states[index] = ReadNodeState(incomingNodes[index].Value);
             }
 
             // 完整 generation batch 构造（clear 前完成全部输入校验与限制预检）：
@@ -170,7 +182,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
                     connection, transaction, removedIds, at, deviceId, token);
             }
 
-            var loaded = incomingNodes.Length;
+            var loaded = incomingNodes.Count;
             await InsertImportAuditAsync(
                 connection, transaction, at, cleared, loaded, removedIds.Length, token);
             return new ProgressImportResult
@@ -216,6 +228,63 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         }
 
         return ids;
+    }
+
+    private static string ReadPlanJson(string jsonPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);
+        if (!File.Exists(jsonPath))
+        {
+            throw new FileNotFoundException("年度计划文件不存在。", jsonPath);
+        }
+
+        return File.ReadAllText(jsonPath);
+    }
+
+    /// <summary>导入与预览共用的 JSON 解析、ID 语义与重复校验。</summary>
+    private static IReadOnlyList<IncomingNode> ParseIncomingNodes(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        JsonElement.ArrayEnumerator source;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            source = root.EnumerateArray();
+        }
+        else if (root.ValueKind == JsonValueKind.Object
+                 && root.TryGetProperty("progress_nodes", out var nodes)
+                 && nodes.ValueKind == JsonValueKind.Array)
+        {
+            source = nodes.EnumerateArray();
+        }
+        else
+        {
+            throw new InvalidDataException("年度计划 JSON 必须是节点数组，或包含 progress_nodes 数组。");
+        }
+
+        var result = new List<IncomingNode>();
+        var firstIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var element in source)
+        {
+            var index = result.Count;
+            var id = element.ValueKind == JsonValueKind.Object ? ReadString(element, "id") : "";
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                throw new InvalidDataException($"年度计划第 {index + 1} 个节点缺少有效 id，未执行清空。");
+            }
+
+            ValidateNodeId(id, $"年度计划第 {index + 1} 个");
+            if (firstIndexById.TryGetValue(id, out var firstIndex))
+            {
+                throw new InvalidDataException(
+                    $"年度计划第 {index + 1} 个节点 id 与第 {firstIndex + 1} 个重复，未执行清空。");
+            }
+
+            firstIndexById.Add(id, index);
+            result.Add(new IncomingNode(id, element.Clone()));
+        }
+
+        return result;
     }
 
     private static async Task ClearNodesAsync(
@@ -329,14 +398,15 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win-mpp', 'progress_nodes', 'yearly-plan', '*', 'replace', $oldValue, $newValue, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win-mpp', 'progress_nodes', 'yearly-plan', '*', 'replace', $oldValue, $newValue, 'success', $batchId)
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$oldValue", cleared.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue(
             "$newValue",
             $"年度导入·清空 {cleared} 建 {loaded}·墓碑 {tombstones}");
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -387,6 +457,7 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             try
             {
                 var collector = new ReplicationCollector();
+                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var result = await operation(connection, transaction, collector, cancellationToken);
                 await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
@@ -430,13 +501,9 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
             ReadString(element, field, fallback));
     }
 
-    private static readonly string[] ReplicatedImportFields =
-    {
-        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
-        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
-        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
-    };
+    private static readonly string[] ReplicatedImportFields = ReplicationSurface.ProgressNodeFields
+        .Where(field => !string.Equals(field, "plan_generation_id", StringComparison.Ordinal))
+        .ToArray();
 
     private static readonly HashSet<string> IntegerImportFields = new(StringComparer.Ordinal)
     {
@@ -444,4 +511,8 @@ internal sealed class SqliteProgressImportService(SqliteConnectionFactory connec
     };
 
     private sealed record NodeState(IReadOnlyDictionary<string, JsonElement> Values);
+
+    private sealed record IncomingNode(string Id, JsonElement Value);
+
+    private sealed record ExistingNode(string Id, string Sequence, string Title);
 }

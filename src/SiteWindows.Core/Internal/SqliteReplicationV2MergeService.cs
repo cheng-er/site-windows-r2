@@ -400,7 +400,7 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
                 outcomeByOp[op.OpId] = V2OpOutcome.RetainedStale;
             }
 
-            return new GenerationBatchApplyResult(0, 0);
+            return new GenerationBatchApplyResult(0, firstSeenInBatch.Length);
         }
 
         var markerKey = RegisterKey("progress_nodes", "$plan", "$generation");
@@ -1108,8 +1108,8 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'c2c-v2', $table, $itemId, $field, $kind, '', $valueJson, $result)
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'c2c-v2', $table, $itemId, $field, $kind, '', $valueJson, $result, $batchId)
             """;
         command.Parameters.AddWithValue("$at", applyTime);
         command.Parameters.AddWithValue("$table", operation.Table);
@@ -1118,6 +1118,7 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Parameters.AddWithValue("$kind", operation.Kind);
         command.Parameters.AddWithValue("$valueJson", operation.Value.GetRawText());
         command.Parameters.AddWithValue("$result", token);
+        command.Parameters.AddWithValue("$batchId", operation.BatchId);
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -1175,9 +1176,9 @@ internal sealed class SqliteReplicationV2MergeService(SqliteConnectionFactory co
         command.Transaction = transaction;
         command.CommandText = "SELECT v FROM meta WHERE k='schema_version'";
         var version = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        if (!string.Equals(version, "1.8", StringComparison.Ordinal))
+        if (!string.Equals(version, "1.9", StringComparison.Ordinal))
         {
-            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.8（实际 {version ?? "(空)"}）。");
+            throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.DomainInvariantViolation, $"数据库 schema 非 1.9（实际 {version ?? "(空)"}）。");
         }
 
         await using var mode = connection.CreateCommand();
@@ -1511,7 +1512,7 @@ internal static class SqliteReplicationV2GenerationResolver
         }
         catch (ReplicationV2ApplyException)
         {
-            throw Conflict($"当前代际 marker 载荷不合法：{opId}");
+            throw;
         }
         catch (JsonException)
         {

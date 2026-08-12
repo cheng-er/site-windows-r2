@@ -57,6 +57,12 @@ public sealed class PeerMergeServiceTests
         Assert.AreEqual("9", await database.GetMetaAsync("peer_cursor:pc-peer"));
         Assert.IsTrue((await database.GetEditLogsAsync()).Any(log =>
             log.Source == "win-c2c" && log.ItemId == "shared" && log.Field == "text"));
+        var peerAuditBatch = await ScalarAsync<string>(database,
+            "SELECT batch_id FROM edit_log WHERE source='win-c2c' AND item_id='shared' AND field='text' ORDER BY id DESC LIMIT 1");
+        var peerReplicationBatch = await ScalarAsync<string>(database,
+            "SELECT batch_id FROM replication_ops WHERE tbl='items' AND item_id='shared' AND field='text' ORDER BY relay_seq DESC LIMIT 1");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(peerAuditBatch));
+        Assert.AreEqual(peerReplicationBatch, peerAuditBatch, "PeerMerge 审计与本地 relayed operation 必须共用 batch_id。");
 
         var logsBefore = await database.GetCountAsync("edit_log");
         var repeated = await merge.MergePeerStateAsync(

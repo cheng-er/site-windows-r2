@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -444,6 +445,12 @@ public sealed class WritePathTests
         Assert.AreEqual(3L, await database.GetCountAsync("edit_log"));
         Assert.IsTrue(timeline.All(entry => entry.ByEnd == "pc"));
         Assert.IsTrue((await database.GetEditLogsAsync()).All(log => log.Source == "win"));
+
+        var auditBatches = await ReadDistinctTextAsync(database, "SELECT DISTINCT batch_id FROM edit_log ORDER BY batch_id");
+        var replicationBatches = await ReadDistinctTextAsync(database, "SELECT DISTINCT batch_id FROM replication_ops ORDER BY batch_id");
+        Assert.AreEqual(3, auditBatches.Count, "三个本地写事务的审计批次必须各自非空且稳定。");
+        Assert.IsTrue(auditBatches.All(batch => !string.IsNullOrWhiteSpace(batch)));
+        CollectionAssert.AreEqual(replicationBatches, auditBatches, "每个 ItemWriter 审计批次必须与同一事务的复制批一致。");
     }
 
     [TestMethod]
@@ -501,6 +508,22 @@ public sealed class WritePathTests
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
         await new SiteWindows.Core.SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         return database;
+    }
+
+    private static async Task<List<string>> ReadDistinctTextAsync(TemporaryV11Database database, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        var values = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
     }
 
     private static void AssertPayload(string payload, IReadOnlyDictionary<string, string> expected)

@@ -32,18 +32,14 @@ internal static class SqliteReplicationV2DomainWriter
         "enabled", "template", "rule", "lead_days", "next_due", "created_at",
     };
 
-    private static readonly string[] ProgressNodeFrozenFields =
-    {
-        "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
-        "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
-        "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
-        "gantt", "source",
-    };
+    private static readonly string[] ProgressNodeFrozenFields = ReplicationSurface.ProgressNodeFields
+        .Where(field => !string.Equals(field, "plan_generation_id", StringComparison.Ordinal))
+        .ToArray();
 
     /// <summary>CR-034 D-3b：设计 31 §5.3 原 20 字段 + plan_generation_id（仅 current 存在时使用；
     /// legacy 路径仍用 20 字段，绝不把 generation 强制加入所有 create 的必填/可写集合）。</summary>
     private static readonly string[] ProgressNodeFrozenFieldsWithGeneration =
-        ProgressNodeFrozenFields.Append("plan_generation_id").ToArray();
+        ReplicationSurface.ProgressNodeFields.ToArray();
 
     private static readonly string[] DailyLogFrozenFields =
     {

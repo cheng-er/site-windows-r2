@@ -1,0 +1,81 @@
+B2 审计批次与关联语义测试证据
+================================
+
+日期：2026-08-12
+工作树：D:\CCSwitch\claude\site-windows-r2
+
+一、最终构建
+--------------
+
+1. Debug（fresh restore + build）
+   产物：work\BATCH\b2\terra-final-debug\artifacts
+   结果：0 warnings, 0 errors
+
+2. Release（fresh restore + build）
+   产物：work\BATCH\b2\terra-final-release-final\artifacts
+   结果：0 warnings, 0 errors
+
+二、全量测试（Debug）
+----------------------
+
+1. Core：537/537 passed, 0 failed, 0 skipped
+   TRX：work\BATCH\b2\terra-final-debug\results\core-all-debug.trx
+
+2. App：73/73 passed, 0 failed, 0 skipped
+   TRX：work\BATCH\b2\terra-final-debug\results\app-all-debug.trx
+
+三、B2 定向测试
+----------------
+
+1. C：审计 change-set 与十个写面：222/222
+   TRX：work\BATCH\b2\terra-final-focused\results\focused-c-audit-write.trx
+   覆盖 ItemWriter、Maintenance、PeerMerge、ProgressImport、ProgressNodeWriter、
+   Recurrence、Reminder、V2 Merge、SyncConflict、SyncService 的 edit_log.batch_id。
+   本地写面验证同一 SQLite 事务中的审计批次与 replication_ops.batch_id 对齐；
+   V2 merge 验证审计复用 incoming operation.BatchId；冲突恢复验证审计与新复制批对齐。
+
+2. D：计划导入、软链接与 App：16/16
+   TRX：work\BATCH\b2\terra-final-focused\results\focused-d-app.trx
+   覆盖 pick -> preview -> confirm -> import 顺序、取消/拒绝/失败安全返回、
+   仅按 linked_node ID 的匹配、历史“节点已移除”显示，以及 change-set header/字段明细渲染。
+
+3. E：CR-034 F1--F7：252/252
+   TRX：work\BATCH\b2\terra-final-focused\results\focused-e-f1-f7.trx
+   F1 使用真实 MergeService 的 uniform-lv restore 路径覆盖 DomainWriter 删除态守卫；
+   F2 覆盖 marker field-version 缺失时 self-disable 并走 legacy；
+   F3 覆盖 21 字段的 Codec/Journal/Import/ProgressNodeWriter/DomainWriter 产品路径；
+   F4 保留 ParseMarkerGeneration 的原 ReplicationV2ApplyException.Code；
+   F5 验证 duplicate marker + first-seen siblings 的 retainedStale 精确计数；
+   F6 由 diff --check 验证 Codec brace 格式；F7 经真实 MergeService 验证 custom device 持久化。
+
+4. 迁移契约：43/43
+   TRX：work\BATCH\b2\terra-final-focused\results\focused-migration.trx
+   覆盖 1.8 -> 1.9、精确 batch_id 列形状、幂等、畸形列拒绝、事务回滚与 diagnostics 默认值兼容。
+
+四、真实生产字节复证
+----------------------
+
+目录：work\STATION1\b2-postcode-proof-terra-20260812-0420
+输入：work\STATION1\run-20260811-233715\source-copy.db
+
+输入主文件只以 FileStream 见证，未由 SQLite 打开；在全新主文件副本 migration-target.db 上
+由当前 SiteWindowsCoreFactory.CreateMigrator(...).MigrateAsync() 实际执行两次。
+
+- source/baseline SHA-256：4EBDAEBD30B795EC7FD694AC5B261A2E5E013549987FCB9DFD3E88F73E6959EB
+- source/baseline length：606208；mtime 在前后比较中不变。
+- 第一次：AppliedChangeCount=1，EditLogBatchIdAdded=true。
+- 第二次：AppliedChangeCount=0，EditLogBatchIdAdded=false。
+- integrity_check=ok；schema_version=1.9。
+- PRAGMA table_info(edit_log) 的 batch_id：cid=10，TEXT，notnull=1，default=''，pk=0。
+- 297 条历史 edit_log 全部为 batch_id=''。
+- 14 张用户表逐表计数前后相等。
+
+机器可读结果：work\STATION1\b2-postcode-proof-terra-20260812-0420\proof-result.json
+标准输出：work\STATION1\b2-postcode-proof-terra-20260812-0420\proof-stdout.txt
+标准错误：work\STATION1\b2-postcode-proof-terra-20260812-0420\proof-stderr.txt（空）
+
+五、差异卫生
+--------------
+
+git diff --check -- src tests：通过（无空白错误）。
+未执行 git add、commit、push、amend、reset、checkout、stash 或 clean。

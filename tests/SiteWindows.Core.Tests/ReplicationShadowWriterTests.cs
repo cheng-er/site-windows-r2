@@ -22,7 +22,7 @@ public sealed class ReplicationShadowWriterTests
         await using var database = await CreateLegacyDatabaseAsync();
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
-        Assert.AreEqual("1.8", result.SchemaVersion);
+        Assert.AreEqual("1.9", result.SchemaVersion);
         Assert.IsTrue(result.ReplicationOpsTableCreated);
         Assert.IsTrue(result.ReplicationFieldVersionsTableCreated);
         Assert.IsTrue(result.ReplicationPeerCursorsTableCreated);
@@ -105,7 +105,7 @@ public sealed class ReplicationShadowWriterTests
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
         Assert.AreEqual("pc-fixed00", await database.GetMetaAsync("device_id"));
-        Assert.AreEqual("1.8", result.SchemaVersion);
+        Assert.AreEqual("1.9", result.SchemaVersion);
         var eventIds = await ReadTimelineEventIdsAsync(database.Path);
         Assert.IsTrue(eventIds.All(id => id.StartsWith("legacy:pc-fixed00:", StringComparison.Ordinal)));
     }
@@ -156,7 +156,7 @@ public sealed class ReplicationShadowWriterTests
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
         CollectionAssert.AreEqual(eventIdsAfterFirst, await ReadTimelineEventIdsAsync(database.Path));
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class ReplicationShadowWriterTests
 
         Assert.AreEqual(1, results.Count(result => result.ReplicationOpsTableCreated));
         Assert.AreEqual(1, results.Count(result => result.SchemaVersionUpdated));
-        Assert.AreEqual("1.8", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -230,7 +230,7 @@ public sealed class ReplicationShadowWriterTests
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
-        Assert.AreEqual("1.8", result.SchemaVersion);
+        Assert.AreEqual("1.9", result.SchemaVersion);
         await using var connection = await OpenReadOnlyAsync(database.Path);
         Assert.AreEqual(
             0L,
@@ -974,6 +974,52 @@ public sealed class ReplicationShadowWriterTests
         Assert.AreEqual("delete", ops[^1].Kind);
         Assert.AreEqual("$entity", ops[^1].Field);
         Assert.AreEqual(1L, await database.GetCountAsync("tombstones"));
+    }
+
+    [TestMethod]
+    public async Task F3_Journal_PersistsEveryFrozenProgressNodeFieldAndRejectsUnknownField()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        var fields = new[]
+        {
+            "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary", "is_leaf",
+            "status", "planned_start", "target_finish", "latest_progress", "actual_finish_date",
+            "delay_reason", "impact_assessment", "recovery_action", "delay_note", "needs_report",
+            "gantt", "source", "plan_generation_id",
+        };
+        const string at = "2026-08-11T10:00:00.000+08:00";
+
+        await FlushInOwnTransactionAsync(database.Path, collector =>
+        {
+            foreach (var field in fields)
+            {
+                var value = field switch
+                {
+                    "is_summary" or "is_leaf" or "needs_report" => JsonSerializer.SerializeToElement(1),
+                    "gantt" or "source" => JsonSerializer.SerializeToElement(new { f3 = field }),
+                    "plan_generation_id" => JsonSerializer.SerializeToElement("a0000000000000000000000000000001"),
+                    _ => JsonSerializer.SerializeToElement("f3-" + field),
+                };
+                collector.AddRegister("progress_nodes", "f3-node", field, "set", value, at);
+            }
+        });
+
+        var persisted = (await ReadOpsAsync(database.Path))
+            .Where(op => op.Tbl == "progress_nodes" && op.ItemId == "f3-node")
+            .Select(op => op.Field)
+            .ToArray();
+        CollectionAssert.AreEquivalent(fields, persisted, "Journal 必须逐个持久化 21 个冻结字段。");
+
+        var rejected = new ReplicationCollector();
+        Assert.ThrowsException<ArgumentException>(() =>
+            rejected.AddRegister(
+                "progress_nodes",
+                "f3-node",
+                "unknown_f3_field",
+                "set",
+                JsonSerializer.SerializeToElement("x"),
+                at));
+        Assert.AreEqual(0, rejected.Mutations.Count, "未知字段不得留下 journal mutation。");
     }
 
     [TestMethod]

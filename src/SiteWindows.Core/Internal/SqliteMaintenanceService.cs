@@ -480,8 +480,8 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', 'meta', 'daily_backup', 'snapshot', 'backup', '', $newValue, $result)
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win', 'meta', 'daily_backup', 'snapshot', 'backup', '', $newValue, $result, $batchId)
             """;
         command.Parameters.AddWithValue("$at", FormatTimestamp(backupAt));
         var reconciledField = reconciled ? ",\"reconciled\":true" : "";
@@ -489,6 +489,7 @@ internal sealed class SqliteMaintenanceService : IMaintenanceService
             "$newValue",
             $"{{\"run\":\"{backupRunId}\",\"chain\":\"{chainId}\",\"path\":\"{Path.GetFileName(path)}\",\"count\":{backupCount},\"pruned\":{prunedCount}{reconciledField}}}");
         command.Parameters.AddWithValue("$result", reconciled ? "reconciled" : "success");
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

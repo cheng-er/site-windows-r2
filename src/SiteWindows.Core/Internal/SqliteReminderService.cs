@@ -267,13 +267,14 @@ internal static class ReminderLedger
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win', 'reminder_fired', $itemId, $kind, 'create', '', $reminderAt, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win', 'reminder_fired', $itemId, $kind, 'create', '', $reminderAt, 'success', $batchId)
             """;
         command.Parameters.AddWithValue("$at", auditAt);
         command.Parameters.AddWithValue("$itemId", itemId);
         command.Parameters.AddWithValue("$kind", kind);
         command.Parameters.AddWithValue("$reminderAt", reminderAt);
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

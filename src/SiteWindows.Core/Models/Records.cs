@@ -115,6 +115,7 @@ public sealed record AuditLogEntry
 {
     [JsonPropertyName("id")] public long Id { get; init; }
     [JsonPropertyName("at")] public string At { get; init; } = "";
+    [JsonPropertyName("batch_id")] public string BatchId { get; init; } = "";
     [JsonPropertyName("source")] public string Source { get; init; } = "";
     [JsonPropertyName("tbl")] public string Table { get; init; } = "";
     [JsonPropertyName("item_id")] public string ItemId { get; init; } = "";
@@ -132,8 +133,15 @@ public sealed record AuditLogFilter
     public string? ToDate { get; init; }
     public string? ItemId { get; init; }
     public string? Source { get; init; }
+    public string? BatchId { get; init; }
     public int? Limit { get; init; }
 }
+
+public sealed record AuditChangeSet(
+    string BatchId,
+    string FirstAt,
+    string LastAt,
+    IReadOnlyList<AuditLogEntry> Entries);
 
 public sealed record SyncOutboxEntry
 {
@@ -301,6 +309,17 @@ public sealed record ProgressImportResult
     public int Loaded { get; init; }
 }
 
+public sealed record ProgressImportLinkImpact(
+    string NodeId,
+    string Sequence,
+    string Title,
+    IReadOnlyList<string> ReferencingItemIds);
+
+public sealed record ProgressImportImpact(
+    int ExistingNodeCount,
+    int IncomingNodeCount,
+    IReadOnlyList<ProgressImportLinkImpact> RemovedReferencedNodes);
+
 public sealed record MetaEntry
 {
     [JsonPropertyName("k")] public string Key { get; init; } = "";
@@ -336,7 +355,8 @@ public sealed record MigrationResult(
     bool ReplicationPeerCursorsTableCreated,
     bool TimelineEventIdAdded,
     bool SyncConflictsTableCreated,
-    bool ProgressNodesPlanGenerationAdded);
+    bool ProgressNodesPlanGenerationAdded,
+    bool EditLogBatchIdAdded = false);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

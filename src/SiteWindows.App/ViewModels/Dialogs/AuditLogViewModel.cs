@@ -25,6 +25,7 @@ public sealed class AuditLogViewModel : ViewModelBase
     }
 
     public ObservableCollection<AuditLogRowViewModel> Entries { get; } = [];
+    public ObservableCollection<AuditChangeSetViewModel> ChangeSets { get; } = [];
 
     private string _fromDate = "";
     public string FromDate
@@ -81,11 +82,19 @@ public sealed class AuditLogViewModel : ViewModelBase
         try
         {
             var filter = BuildFilter();
-            var entries = await _store.QueryAsync(filter);
+            var changeSets = await _store.QueryChangeSetsAsync(filter);
             Entries.Clear();
-            foreach (var entry in entries)
-                Entries.Add(new AuditLogRowViewModel(entry));
-            StatusText = $"共 {Entries.Count} 条";
+            ChangeSets.Clear();
+            foreach (var changeSet in changeSets)
+            {
+                var viewModel = new AuditChangeSetViewModel(changeSet);
+                ChangeSets.Add(viewModel);
+                foreach (var entry in viewModel.Entries)
+                {
+                    Entries.Add(entry);
+                }
+            }
+            StatusText = $"共 {Entries.Count} 条 / {ChangeSets.Count} 个变更集";
         }
         catch (Exception ex)
         {
@@ -181,4 +190,23 @@ public sealed class AuditLogRowViewModel
 
     private static string Trim(string value) =>
         value.Length > 80 ? value[..77] + "…" : value;
+}
+
+public sealed class AuditChangeSetViewModel
+{
+    public AuditChangeSetViewModel(AuditChangeSet changeSet)
+    {
+        BatchId = changeSet.BatchId;
+        FirstAt = changeSet.FirstAt;
+        LastAt = changeSet.LastAt;
+        Entries = changeSet.Entries.Select(entry => new AuditLogRowViewModel(entry)).ToArray();
+    }
+
+    public string BatchId { get; }
+    public string FirstAt { get; }
+    public string LastAt { get; }
+    public IReadOnlyList<AuditLogRowViewModel> Entries { get; }
+    public string HeaderText => string.IsNullOrEmpty(BatchId)
+        ? $"历史单条记录 · {FirstAt}"
+        : $"变更集 {BatchId} · {FirstAt} — {LastAt} · {Entries.Count} 条";
 }

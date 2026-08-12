@@ -2186,6 +2186,7 @@ internal sealed class SqliteSyncService(
             try
             {
                 var collector = new ReplicationCollector();
+                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var result = await operation(connection, transaction, collector, cancellationToken);
                 await SqliteReplicationJournal.FlushAsync(connection, transaction, collector, cancellationToken);
                 transaction.Commit();
@@ -2323,8 +2324,8 @@ internal sealed class SqliteSyncService(
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, $source, $table, $itemId, $field, $operation, $oldValue, $newValue, $result)
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, $source, $table, $itemId, $field, $operation, $oldValue, $newValue, $result, $batchId)
             """;
         command.Parameters.AddWithValue("$at", at);
         command.Parameters.AddWithValue("$source", source);
@@ -2335,6 +2336,7 @@ internal sealed class SqliteSyncService(
         command.Parameters.AddWithValue("$oldValue", oldValue);
         command.Parameters.AddWithValue("$newValue", newValue);
         command.Parameters.AddWithValue("$result", result);
+        command.Parameters.AddWithValue("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

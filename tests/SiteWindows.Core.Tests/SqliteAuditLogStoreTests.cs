@@ -11,6 +11,15 @@ namespace SiteWindows.Core.Tests;
 public sealed class SqliteAuditLogStoreTests
 {
     [TestMethod]
+    public void B2_QueryChangeSets_UsesFrozenInterfaceContract()
+    {
+        Func<IAuditLogStore, AuditLogFilter, CancellationToken, Task<IReadOnlyList<AuditChangeSet>>> query =
+            static (store, filter, cancellationToken) => store.QueryChangeSetsAsync(filter, cancellationToken);
+
+        Assert.IsNotNull(query);
+    }
+
+    [TestMethod]
     public async Task QueryAsync_NoFilter_ReturnsAllRowsOrderedByIdDescending()
     {
         await using var database = await CreateDatabaseWithLogsAsync();
@@ -18,8 +27,8 @@ public sealed class SqliteAuditLogStoreTests
 
         var entries = await store.QueryAsync(new AuditLogFilter());
 
-        Assert.AreEqual(4, entries.Count);
-        CollectionAssert.AreEqual(new long[] { 4, 3, 2, 1 }, entries.Select(e => e.Id).ToArray());
+        Assert.AreEqual(5, entries.Count);
+        CollectionAssert.AreEqual(new long[] { 5, 4, 3, 2, 1 }, entries.Select(e => e.Id).ToArray());
     }
 
     [TestMethod]
@@ -30,8 +39,8 @@ public sealed class SqliteAuditLogStoreTests
 
         var entries = await store.QueryAsync(new AuditLogFilter { ItemId = "item-a" });
 
-        Assert.AreEqual(2, entries.Count);
-        CollectionAssert.AreEqual(new long[] { 3, 1 }, entries.Select(e => e.Id).ToArray());
+        Assert.AreEqual(3, entries.Count);
+        CollectionAssert.AreEqual(new long[] { 3, 2, 1 }, entries.Select(e => e.Id).ToArray());
         Assert.IsTrue(entries.All(e => e.ItemId == "item-a"));
     }
 
@@ -56,13 +65,14 @@ public sealed class SqliteAuditLogStoreTests
         var entries = await store.QueryAsync(new AuditLogFilter { Limit = 2 });
 
         Assert.AreEqual(2, entries.Count);
-        CollectionAssert.AreEqual(new long[] { 4, 3 }, entries.Select(e => e.Id).ToArray());
+        CollectionAssert.AreEqual(new long[] { 5, 4 }, entries.Select(e => e.Id).ToArray());
     }
 
     [TestMethod]
     public async Task QueryAsync_DefaultLimit_Is500()
     {
         await using var database = await TemporaryV11Database.CreateAsync(includeSample: false);
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         await SeedManyLogsAsync(database, count: 600);
         var store = OpenStore(database);
 
@@ -83,8 +93,58 @@ public sealed class SqliteAuditLogStoreTests
             ToDate = "2026-08-08T11:00:00+08:00"
         });
 
-        Assert.AreEqual(1, entries.Count);
-        Assert.AreEqual(3, entries[0].Id);
+        Assert.AreEqual(2, entries.Count);
+        CollectionAssert.AreEqual(new long[] { 5, 4 }, entries.Select(entry => entry.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task QueryAsync_BatchIdFilterAndExportExposePersistedBatchId()
+    {
+        await using var database = await CreateDatabaseWithLogsAsync();
+        var store = OpenStore(database);
+
+        var entries = await store.QueryAsync(new AuditLogFilter { BatchId = "batch-a" });
+
+        CollectionAssert.AreEqual(new long[] { 3, 2 }, entries.Select(entry => entry.Id).ToArray());
+        Assert.IsTrue(entries.All(entry => entry.BatchId == "batch-a"));
+
+        var jsonl = await store.ExportJsonlAsync(new AuditLogFilter { BatchId = "batch-a" });
+        var lines = jsonl.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Assert.AreEqual(2, lines.Length);
+        foreach (var line in lines)
+        {
+            using var document = JsonDocument.Parse(line);
+            Assert.AreEqual("batch-a", document.RootElement.GetProperty("batch_id").GetString());
+        }
+    }
+
+    [TestMethod]
+    public async Task QueryChangeSetsAsync_GroupsBatchRowsAndKeepsEachLegacyRowSingleton()
+    {
+        await using var database = await CreateDatabaseWithLogsAsync();
+        var store = OpenStore(database);
+
+        var changeSets = await store.QueryChangeSetsAsync(new AuditLogFilter());
+
+        Assert.AreEqual(4, changeSets.Count);
+        AssertChangeSet(changeSets[0], "", "2026-08-08T11:00:00+08:00", "2026-08-08T11:00:00+08:00", 5);
+        AssertChangeSet(changeSets[1], "batch-b", "2026-08-08T10:00:00+08:00", "2026-08-08T10:00:00+08:00", 4);
+        AssertChangeSet(changeSets[2], "batch-a", "2026-08-08T09:00:00+08:00", "2026-08-08T12:00:00+08:00", 2, 3);
+        AssertChangeSet(changeSets[3], "", "2026-08-08T08:00:00+08:00", "2026-08-08T08:00:00+08:00", 1);
+    }
+
+    [TestMethod]
+    public async Task QueryChangeSetsAsync_ItemTimelineUsesTheSameFilterAsGlobalOverview()
+    {
+        await using var database = await CreateDatabaseWithLogsAsync();
+        var store = OpenStore(database);
+
+        var itemTimeline = await store.QueryChangeSetsAsync(new AuditLogFilter { ItemId = "item-a" });
+
+        Assert.AreEqual(2, itemTimeline.Count);
+        AssertChangeSet(itemTimeline[0], "batch-a", "2026-08-08T09:00:00+08:00", "2026-08-08T12:00:00+08:00", 2, 3);
+        AssertChangeSet(itemTimeline[1], "", "2026-08-08T08:00:00+08:00", "2026-08-08T08:00:00+08:00", 1);
+        Assert.IsTrue(itemTimeline.SelectMany(changeSet => changeSet.Entries).All(entry => entry.ItemId == "item-a"));
     }
 
     [TestMethod]
@@ -96,7 +156,7 @@ public sealed class SqliteAuditLogStoreTests
         var jsonl = await store.ExportJsonlAsync(new AuditLogFilter());
         var lines = jsonl.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
 
-        Assert.AreEqual(4, lines.Length);
+        Assert.AreEqual(5, lines.Length);
         foreach (var line in lines)
         {
             var doc = JsonDocument.Parse(line);
@@ -110,6 +170,7 @@ public sealed class SqliteAuditLogStoreTests
             Assert.IsTrue(doc.RootElement.TryGetProperty("old_value", out _));
             Assert.IsTrue(doc.RootElement.TryGetProperty("new_value", out _));
             Assert.IsTrue(doc.RootElement.TryGetProperty("result", out _));
+            Assert.IsTrue(doc.RootElement.TryGetProperty("batch_id", out _));
         }
     }
 
@@ -145,6 +206,7 @@ public sealed class SqliteAuditLogStoreTests
     private static async Task<TemporaryV11Database> CreateDatabaseWithLogsAsync()
     {
         var database = await TemporaryV11Database.CreateAsync(includeSample: false);
+        await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
         await database.ExecuteAsync(
             """
             INSERT INTO edit_log(id, at, source, tbl, item_id, field, op, old_value, new_value, result)
@@ -154,7 +216,40 @@ public sealed class SqliteAuditLogStoreTests
               (3, '2026-08-08T10:00:00+08:00', 'pc', 'items', 'item-a', 'due_at', 'update', '', '2026-08-09T09:00:00+08:00', 'success'),
               (4, '2026-08-08T12:00:00+08:00', 'pc', 'items', 'item-c', 'result', 'update', '', '完成', 'success')
             """);
+        await database.ExecuteAsync(
+            """
+            UPDATE edit_log
+            SET batch_id = CASE id
+                WHEN 2 THEN 'batch-a'
+                WHEN 3 THEN 'batch-a'
+                WHEN 4 THEN 'batch-b'
+                ELSE ''
+            END,
+            item_id = CASE WHEN id = 2 THEN 'item-a' ELSE item_id END,
+            at = CASE id
+                WHEN 2 THEN '2026-08-08T12:00:00+08:00'
+                WHEN 3 THEN '2026-08-08T09:00:00+08:00'
+                WHEN 4 THEN '2026-08-08T10:00:00+08:00'
+                ELSE at
+            END;
+
+            INSERT INTO edit_log(id, at, source, tbl, item_id, field, op, old_value, new_value, result)
+            VALUES(5, '2026-08-08T11:00:00+08:00', 'pc', 'items', 'item-b', 'owner', 'update', '', 'owner', 'success');
+            """);
         return database;
+    }
+
+    private static void AssertChangeSet(
+        AuditChangeSet changeSet,
+        string batchId,
+        string firstAt,
+        string lastAt,
+        params long[] entryIds)
+    {
+        Assert.AreEqual(batchId, changeSet.BatchId);
+        Assert.AreEqual(firstAt, changeSet.FirstAt);
+        Assert.AreEqual(lastAt, changeSet.LastAt);
+        CollectionAssert.AreEqual(entryIds, changeSet.Entries.Select(entry => entry.Id).ToArray());
     }
 
     private static async Task SeedManyLogsAsync(TemporaryV11Database database, int count)

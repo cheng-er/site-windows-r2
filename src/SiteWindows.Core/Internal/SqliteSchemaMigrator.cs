@@ -83,7 +83,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) : ISchemaMigrator
 {
-    private const string TargetSchemaVersion = "1.8";
+    private const string TargetSchemaVersion = "1.9";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -96,10 +96,10 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
                 if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not "1.5" and not "1.6" and not "1.7" and not TargetSchemaVersion)
+                    and not "1.5" and not "1.6" and not "1.7" and not "1.8" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -546,6 +546,29 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                         + "迁移器不允许猜测或重建已有列/索引；请人工修正后重试。");
                 }
 
+                // CR-034 B2：审计变更集批次。只允许精确的 TEXT NOT NULL DEFAULT '' 非主键列；
+                // 已存在但畸形的列必须显式失败，绝不重建或猜测性修复。
+                var editLogBatchIdAdded = false;
+                var editLogBatchIdColumn = await GetEditLogBatchIdColumnInfoAsync(
+                    connection, transaction, cancellationToken);
+                if (editLogBatchIdColumn is null)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE edit_log ADD COLUMN batch_id TEXT NOT NULL DEFAULT ''",
+                        cancellationToken);
+                    editLogBatchIdAdded = true;
+                }
+                else if (editLogBatchIdColumn is not { Type: "TEXT", NotNull: true, DefaultValue: "''", PrimaryKey: false })
+                {
+                    throw new InvalidOperationException(
+                        "schema 1.9 迁移中止：edit_log.batch_id 已存在但结构不精确"
+                        + $"（type={editLogBatchIdColumn.Type}, notnull={editLogBatchIdColumn.NotNull},"
+                        + $" dflt_value={editLogBatchIdColumn.DefaultValue ?? "(null)"}, pk={editLogBatchIdColumn.PrimaryKey}）。"
+                        + "迁移器不允许猜测或重建已有列；请人工修正后重试。");
+                }
+
                 // CR-031：固定本地激活态 meta。CR-035 之前只允许 shadow。
                 await ExecuteNonQueryAsync(
                     connection,
@@ -555,6 +578,20 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     ON CONFLICT(k) DO UPDATE SET v=excluded.v
                     """,
                     cancellationToken);
+
+                // 最终写入 schema_version 前再次精确自省。若任一步骤使定义不满足契约，
+                // 调用方 catch 将回滚本事务内的 ALTER、meta 写入和版本更新。
+                var verifiedEditLogBatchIdColumn = await GetEditLogBatchIdColumnInfoAsync(
+                    connection, transaction, cancellationToken);
+                if (verifiedEditLogBatchIdColumn is not { Type: "TEXT", NotNull: true, DefaultValue: "''", PrimaryKey: false })
+                {
+                    throw new InvalidOperationException(
+                        "schema 1.9 迁移中止：写入 schema_version 前 edit_log.batch_id 结构不精确"
+                        + $"（type={verifiedEditLogBatchIdColumn?.Type ?? "(missing)"},"
+                        + $" notnull={verifiedEditLogBatchIdColumn?.NotNull},"
+                        + $" dflt_value={verifiedEditLogBatchIdColumn?.DefaultValue ?? "(null)"},"
+                        + $" pk={verifiedEditLogBatchIdColumn?.PrimaryKey}）。");
+                }
 
                 var schemaVersionUpdated = !string.Equals(
                     currentVersion,
@@ -586,7 +623,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     + Convert.ToInt32(replicationPeerCursorsTableCreated)
                     + Convert.ToInt32(timelineEventIdAdded)
                     + Convert.ToInt32(syncConflictsTableCreated)
-                    + Convert.ToInt32(progressNodesPlanGenerationAdded);
+                    + Convert.ToInt32(progressNodesPlanGenerationAdded)
+                    + Convert.ToInt32(editLogBatchIdAdded);
                 return new MigrationResult(
                     TargetSchemaVersion,
                     appliedChangeCount,
@@ -604,7 +642,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
                     replicationPeerCursorsTableCreated,
                     timelineEventIdAdded,
                     syncConflictsTableCreated,
-                    progressNodesPlanGenerationAdded);
+                    progressNodesPlanGenerationAdded,
+                    editLogBatchIdAdded);
             }
             catch
             {
@@ -708,6 +747,34 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
             }
 
             return new PlanGenerationColumnInfo(
+                reader.GetString(2),
+                reader.GetInt64(3) != 0,
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetInt64(5) != 0);
+        }
+
+        return null;
+    }
+
+    /// <summary>CR-034 B2：精确读取 edit_log.batch_id 列定义；不存在返回 null。</summary>
+    /// <remarks>PRAGMA table_info 列序：cid, name, type, notnull, dflt_value, pk。</remarks>
+    private static async Task<EditLogBatchIdColumnInfo?> GetEditLogBatchIdColumnInfoAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(edit_log)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (!string.Equals(reader.GetString(1), "batch_id", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return new EditLogBatchIdColumnInfo(
                 reader.GetString(2),
                 reader.GetInt64(3) != 0,
                 reader.IsDBNull(4) ? null : reader.GetString(4),
@@ -953,6 +1020,9 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections) 
 
     /// <summary>CR-034 P1：plan_generation_id 列的精确定义快照。</summary>
     private sealed record PlanGenerationColumnInfo(string Type, bool NotNull, string? DefaultValue, bool PrimaryKey);
+
+    /// <summary>CR-034 B2：edit_log.batch_id 列的精确定义快照。</summary>
+    private sealed record EditLogBatchIdColumnInfo(string Type, bool NotNull, string? DefaultValue, bool PrimaryKey);
 
     /// <summary>CR-034 P1：索引 key 列的精确排序/排序规则快照。</summary>
     private sealed record IndexKeyColumn(string Name, bool Descending, string Collation);

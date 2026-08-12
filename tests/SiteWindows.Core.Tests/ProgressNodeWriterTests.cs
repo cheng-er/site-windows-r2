@@ -36,6 +36,12 @@ public sealed class ProgressNodeWriterTests
             .ToArray();
         CollectionAssert.AreEquivalent(new[] { "latest_progress", "status" }, editLogs.Select(row => row.Field).ToArray());
         Assert.IsTrue(editLogs.All(row => row.Source == "win" && row.Operation == "update"));
+        var auditBatch = await ScalarTextAsync(database,
+            "SELECT batch_id FROM edit_log WHERE tbl='progress_nodes' AND item_id='node-1' ORDER BY id LIMIT 1");
+        var replicationBatch = await ScalarTextAsync(database,
+            "SELECT batch_id FROM replication_ops WHERE tbl='progress_nodes' AND item_id='node-1' ORDER BY relay_seq LIMIT 1");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(auditBatch));
+        Assert.AreEqual(replicationBatch, auditBatch, "ProgressNodeWriter 同事务的审计/复制批必须一致。");
     }
 
     [TestMethod]

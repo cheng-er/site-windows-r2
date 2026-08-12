@@ -70,6 +70,7 @@ internal sealed class SqlitePeerMergeService(
 
                 // CR-031：v1 真正应用的业务变化在本事务内生成本机 shadow operation。
                 var collector = new ReplicationCollector();
+                _ = SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction, collector);
                 var counts = new MergeCounts();
                 await MergeTombstonesAsync(connection, transaction, collector, state.Tombstones, at, counts, ct);
                 await MergeItemsAsync(connection, transaction, collector, state.Items, at, counts, ct);
@@ -1261,11 +1262,12 @@ internal sealed class SqlitePeerMergeService(
         CancellationToken ct) =>
         await ExecuteAsync(connection, transaction,
             """
-            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result)
-            VALUES($at, 'win-c2c', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success')
+            INSERT INTO edit_log(at, source, tbl, item_id, field, op, old_value, new_value, result, batch_id)
+            VALUES($at, 'win-c2c', $table, $itemId, $field, $operation, $oldValue, $newValue, 'success', $batchId)
             """, ct,
             ("$at", at), ("$table", table), ("$itemId", itemId), ("$field", field),
-            ("$operation", operation), ("$oldValue", oldValue), ("$newValue", newValue));
+            ("$operation", operation), ("$oldValue", oldValue), ("$newValue", newValue),
+            ("$batchId", SqliteReplicationJournal.GetOrCreateAuditBatchId(transaction)));
 
     private static async Task ExecuteAsync(
         SqliteConnection connection,

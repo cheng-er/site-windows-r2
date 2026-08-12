@@ -720,6 +720,50 @@ public sealed class ReplicationV2SegmentValidationTests
     }
 
     [TestMethod]
+    public void F3_Codec_AcceptsEveryFrozenProgressNodeFieldAndRejectsUnknownField()
+    {
+        var frozenValues = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        {
+            ["sequence"] = JsonSerializer.SerializeToElement("1"),
+            ["title"] = JsonSerializer.SerializeToElement("节点"),
+            ["level1"] = JsonSerializer.SerializeToElement("一级"),
+            ["unit"] = JsonSerializer.SerializeToElement("单位"),
+            ["workface"] = JsonSerializer.SerializeToElement("工作面"),
+            ["hierarchy"] = JsonSerializer.SerializeToElement("层级"),
+            ["is_summary"] = JsonSerializer.SerializeToElement(0),
+            ["is_leaf"] = JsonSerializer.SerializeToElement(1),
+            ["status"] = JsonSerializer.SerializeToElement("进行中"),
+            ["planned_start"] = JsonSerializer.SerializeToElement("2026-08-11"),
+            ["target_finish"] = JsonSerializer.SerializeToElement("2026-08-12"),
+            ["latest_progress"] = JsonSerializer.SerializeToElement("10%"),
+            ["actual_finish_date"] = JsonSerializer.SerializeToElement(""),
+            ["delay_reason"] = JsonSerializer.SerializeToElement(""),
+            ["impact_assessment"] = JsonSerializer.SerializeToElement(""),
+            ["recovery_action"] = JsonSerializer.SerializeToElement(""),
+            ["delay_note"] = JsonSerializer.SerializeToElement(""),
+            ["needs_report"] = JsonSerializer.SerializeToElement(0),
+            ["gantt"] = JsonSerializer.SerializeToElement(new { milestone = "2026-08-12" }),
+            ["source"] = JsonSerializer.SerializeToElement(new { source = "f3" }),
+            ["plan_generation_id"] = JsonSerializer.SerializeToElement("a0000000000000000000000000000001"),
+        };
+
+        Assert.AreEqual(21, frozenValues.Count, "F3 oracle 必须固定覆盖 21 个 progress_nodes 冻结字段。");
+        foreach (var (field, value) in frozenValues)
+        {
+            ReplicationV2SegmentCodec.ValidateOperationTuple("progress_nodes", "f3-node", field, "set", value);
+        }
+
+        var exception = Assert.ThrowsException<ReplicationV2ApplyException>(() =>
+            ReplicationV2SegmentCodec.ValidateOperationTuple(
+                "progress_nodes",
+                "f3-node",
+                "unknown_f3_field",
+                "set",
+                JsonSerializer.SerializeToElement("x")));
+        Assert.AreEqual(ReplicationV2ApplyErrorCode.UnsupportedOperation, exception.Code);
+    }
+
+    [TestMethod]
     public void MarkerValue_GenerationTrailingNewlineOrControlChars_AreRejected()
     {
         // .NET regex 的 $ 会匹配结尾换行之前；generation 必须 \A[0-9a-f]{32}\z 全串匹配。

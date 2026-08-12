@@ -83,6 +83,10 @@ public sealed class ReminderAndMaintenanceTests
             && log.Table == "reminder_fired"
             && log.ItemId == item.Id
             && log.Operation == "create"));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(await ScalarTextAsync(
+            database.Path,
+            "SELECT batch_id FROM edit_log WHERE tbl='reminder_fired' AND item_id='" + item.Id + "' ORDER BY id DESC LIMIT 1")),
+            "Reminder 审计行必须有非空 batch_id。");
     }
 
     [TestMethod]
@@ -264,6 +268,10 @@ public sealed class ReminderAndMaintenanceTests
         Assert.AreEqual(await database.GetCountAsync("items"), Convert.ToInt64(await integrity.ExecuteScalarAsync()));
         Assert.IsTrue((await database.GetEditLogsAsync()).Any(log =>
             log.Source == "win" && log.Table == "meta" && log.Operation == "backup"));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(await ScalarTextAsync(
+            database.Path,
+            "SELECT batch_id FROM edit_log WHERE tbl='meta' AND op='backup' ORDER BY id DESC LIMIT 1")),
+            "Maintenance 审计行必须有非空 batch_id。");
     }
 
     [TestMethod]
@@ -579,6 +587,15 @@ public sealed class ReminderAndMaintenanceTests
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
+    private static async Task<string> ScalarTextAsync(string path, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToString(await command.ExecuteScalarAsync()) ?? "";
+    }
+
     private static async Task CreateMinimalDatabaseAsync(string path)
     {
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
@@ -591,7 +608,8 @@ public sealed class ReminderAndMaintenanceTests
               source TEXT NOT NULL, tbl TEXT NOT NULL, item_id TEXT NOT NULL,
               field TEXT NOT NULL DEFAULT '', op TEXT NOT NULL DEFAULT 'update',
               old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '',
-              result TEXT NOT NULL DEFAULT 'success'
+              result TEXT NOT NULL DEFAULT 'success',
+              batch_id TEXT NOT NULL DEFAULT ''
             );
             INSERT INTO meta(k, v) VALUES('schema_version', '1.1');
             """;
