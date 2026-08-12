@@ -16,3 +16,4 @@ d1bfdfe9252db100816684eec23c6332c5eb5a1b / B3 · R5 视觉主题 / Debug 0 warni
 提交 8（B3R） / R-4 a/b/c + 契约扫描加固 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 538/0/0；App 78/0/0 / 无停点（命名色、代码冻结画刷及对话框遮罩均纳入主题契约门禁）
 
 提交 9（N-1） / AccentShade2/3/4 实色色带 + Coordination 独立取色 + L-9 / Debug 0 warning 0 error；Release 0 warning 0 error；Core 538/0/0；App 78/0/0 / 无停点（light/dark 键集全量相等；选中日期轮廓恢复较强语义令牌）
+17cbb8a / CR-063 V1 视觉改版 / Debug 0 warning 0 error、Release 0 warning 0 error、Core 538/0/0、App 79/0/0 / 暂停点（无；V1-g 圆角静态扫描四档豁免清单已记录于实现报告）
