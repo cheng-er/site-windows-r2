@@ -1,0 +1,54 @@
+source.copy.from=D:\CCSwitch\claude\v2.4运行中备份-2026-08-13\console.db
+source.sha256.before=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455
+target.copy.path=D:\CCSwitch\claude\site-windows-r2\work\RELEASE25\migration-target-final.db
+target.copy.sha256.before=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455
+source.opened.by.sqlite=False (hash + File.Copy only; migrator receives target copy path)
+migrator.entrypoint=SiteWindows.Core.SiteWindowsCoreFactory.CreateMigrator(target).MigrateAsync() x2
+pre.schema_version=1.9
+pre.integrity_check=ok
+pre.replication_v2_mode=shadow
+pre.count.daily_logs=3
+pre.count.edit_log=302
+pre.count.items=55
+pre.count.meta=92
+pre.count.progress_nodes=157
+pre.count.recurrences=0
+pre.count.reminder_fired=4
+pre.count.replication_field_versions=64
+pre.count.replication_ops=66
+pre.count.replication_peer_cursors=0
+pre.count.sync_conflicts=0
+pre.count.sync_outbox=0
+pre.count.timeline=55
+pre.count.tombstones=0
+run1.AppliedChangeCount=0
+run1.SchemaVersion=1.9
+run2.AppliedChangeCount=0
+run2.SchemaVersion=1.9
+1_source_untouched|PASS|before=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455, after=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455
+2_target_initially_byte_identical|PASS|source=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455, target=A8BED12CFB46C87E72DFF5EFBCAB7447DF65EC2B1461EFD82B493DEFA276C455
+3_pre_schema_is_1.9|PASS|1.9
+4_pre_integrity_check_ok|PASS|ok
+5_run1_applied_eq_0|PASS|0
+6_run1_schema_is_1.9|PASS|1.9
+7_run2_applied_eq_0|PASS|0
+8_run2_schema_is_1.9|PASS|1.9
+9_post_integrity_check_ok|PASS|ok
+10_post_schema_still_1.9|PASS|1.9
+11_replication_v2_mode_still_shadow|PASS|pre=shadow, post=shadow
+12_table_set_unchanged|PASS|pre=14, post=14
+13_count_unchanged_daily_logs|PASS|pre=3, post=3
+13_count_unchanged_edit_log|PASS|pre=302, post=302
+13_count_unchanged_items|PASS|pre=55, post=55
+13_count_unchanged_meta|PASS|pre=92, post=92
+13_count_unchanged_progress_nodes|PASS|pre=157, post=157
+13_count_unchanged_recurrences|PASS|pre=0, post=0
+13_count_unchanged_reminder_fired|PASS|pre=4, post=4
+13_count_unchanged_replication_field_versions|PASS|pre=64, post=64
+13_count_unchanged_replication_ops|PASS|pre=66, post=66
+13_count_unchanged_replication_peer_cursors|PASS|pre=0, post=0
+13_count_unchanged_sync_conflicts|PASS|pre=0, post=0
+13_count_unchanged_sync_outbox|PASS|pre=0, post=0
+13_count_unchanged_timeline|PASS|pre=55, post=55
+13_count_unchanged_tombstones|PASS|pre=0, post=0
+RESULT=ALL_PASS

@@ -17,4 +17,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SiteWindows.Core\SiteWindows.Core.csproj" />
   </ItemGroup>
+
+  <!-- L-16 / CR-063 F-1：仓库根在构建期固化进程序集元数据，避免树外 ArtifactsPath
+       令 Phase-C 双拷探针无法从测试输出目录反向定位源码树。 -->
+  <ItemGroup>
+    <AssemblyMetadata Include="RepositoryRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -3373,18 +3374,29 @@ public sealed class ReplicationV2GenerationTests
     /// <summary>定位仓库根。探针所有数据库都必须留在仓库内 ignored work\CR034，绝不进入系统 Temp。</summary>
     private static string ProbeRepositoryRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var attribute in typeof(ReplicationV2GenerationTests).Assembly
+                     .GetCustomAttributes<AssemblyMetadataAttribute>())
         {
-            if (File.Exists(System.IO.Path.Combine(directory.FullName, "SiteWindows.sln")))
+            if (string.Equals(attribute.Key, "RepositoryRoot", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(attribute.Value)
+                && File.Exists(System.IO.Path.Combine(attribute.Value, "SiteWindows.sln")))
             {
-                return directory.FullName;
+                return attribute.Value;
             }
-
-            directory = directory.Parent;
         }
 
-        throw new DirectoryNotFoundException("无法从测试输出目录定位 SiteWindows.sln 仓库根。");
+        foreach (var origin in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            for (var directory = new DirectoryInfo(origin); directory is not null; directory = directory.Parent)
+            {
+                if (File.Exists(System.IO.Path.Combine(directory.FullName, "SiteWindows.sln")))
+                {
+                    return directory.FullName;
+                }
+            }
+        }
+
+        throw new DirectoryNotFoundException("无法从程序集元数据或测试进程目录定位 SiteWindows.sln 仓库根。");
     }
 
     private const string ProbeEndpointGeneration = "c0000000000000000000000000000003";
