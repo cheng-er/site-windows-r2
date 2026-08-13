@@ -29,3 +29,4 @@ e574826 / CR065 W1 主题层 / 树外 ArtifactsPath：Debug 0 warning 0 error、
 7a544ac / CR065 W2 窗框与顶栏合并 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（渲染冒烟在离屏环境照常全绿，WindowChrome 惰性）
 2db4781 / CR065 W3 工作台重做 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（行点击/完成圈按旧 XAML 契约传条目 VM 而非 Card，OpenCommand 两分支均以 VM 命中）
 082fbeb / CR065 W4 时间流打磨 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（StatusText 三值 未处理/跟进中/已闭环 已确认，字符串触发器按实际值集挂）
+075aed9 / CR065 W5 待办与问题库扫尾 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（完成行标题划线降灰按无条件样式实现，与 W4-3 同型）
