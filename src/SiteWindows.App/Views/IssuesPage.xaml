@@ -404,7 +404,7 @@
                                                     <TextBlock Text="{Binding OverdueDaysText}" FontSize="{StaticResource FontCaption}"
                                                                Foreground="{DynamicResource CritBrush}" FontWeight="SemiBold"
                                                                VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
-                                                    <Button Style="{StaticResource BtnSmall}" Content="打开 →" MinHeight="40"
+                                                    <Button Style="{StaticResource BtnSmall}" Content="打开" MinHeight="40"
                                                             Margin="8,0,0,0" Command="{Binding OpenCommand}"
                                                             CommandParameter="{Binding}"/>
                                                 </StackPanel>
@@ -494,7 +494,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource BtnSmall}" Content="打开 →"
+                                        <Button Grid.Column="1" Style="{StaticResource BtnSmall}" Content="打开"
                                                 MinHeight="40" VerticalAlignment="Top"
                                                 Command="{Binding OpenCommand}" CommandParameter="{Binding}"/>
                                     </Grid>

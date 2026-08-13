@@ -88,7 +88,7 @@
                 <ItemsControl ItemsSource="{Binding Groups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="0,0,0,22">
+                            <StackPanel Margin="0,0,0,26">
                                 <!-- 组头 -->
                                 <Grid Margin="2,0,0,10">
                                     <StackPanel Orientation="Horizontal">
@@ -130,13 +130,12 @@
                                             <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="32"/>
-                                                <ColumnDefinition Width="26"/>
+                                                <ColumnDefinition Width="30"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="110"/>
                                                 <ColumnDefinition Width="110"/>
                                                 <ColumnDefinition Width="90"/>
                                                 <ColumnDefinition Width="104"/>
-                                                <ColumnDefinition Width="64"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="2" Text="标题 / 下一步" VerticalAlignment="Center"
                                                        FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Ink3Brush}"/>
@@ -147,8 +146,6 @@
                                             <TextBlock Grid.Column="5" Text="截止" VerticalAlignment="Center"
                                                        FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Ink3Brush}"/>
                                             <TextBlock Grid.Column="6" Text="优先级" VerticalAlignment="Center"
-                                                       FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Ink3Brush}"/>
-                                            <TextBlock Grid.Column="7" Text="操作" VerticalAlignment="Center"
                                                        FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Ink3Brush}"/>
                                             </Grid>
                                         </Border>
@@ -170,13 +167,12 @@
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="32"/>
-                                                            <ColumnDefinition Width="26"/>
+                                                            <ColumnDefinition Width="30"/>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="110"/>
                                                             <ColumnDefinition Width="110"/>
                                                             <ColumnDefinition Width="90"/>
                                                             <ColumnDefinition Width="104"/>
-                                                            <ColumnDefinition Width="64"/>
                                                         </Grid.ColumnDefinitions>
 
                                                         <!-- 勾选（批量改优先级用） -->
@@ -185,13 +181,13 @@
                                                                   IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
 
                                                         <!-- 完成圈（本页行均可闭环，圈恒显；F3 接闭环弹窗） -->
-                                                        <Button Grid.Column="1" Width="26" Height="40" Padding="0"
+                                                        <Button Grid.Column="1" Width="30" Height="40" Padding="0"
                                                                 VerticalAlignment="Top" Background="Transparent"
                                                                 BorderThickness="0" Cursor="Hand"
                                                                 Command="{Binding RingCommand}"
                                                                 CommandParameter="{Binding}">
-                                                            <Border Width="16" Height="16" CornerRadius="8"
-                                                                    BorderThickness="1.5"
+                                                            <Border Width="20" Height="20" CornerRadius="10"
+                                                                    BorderThickness="2"
                                                                     HorizontalAlignment="Left" Margin="0,2,0,0">
                                                                 <Border.Style>
                                                                     <Style TargetType="Border">
@@ -202,12 +198,15 @@
                                                                                 <Setter Property="Background" Value="{DynamicResource GoodBrush}"/>
                                                                                 <Setter Property="BorderBrush" Value="{DynamicResource GoodBrush}"/>
                                                                             </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource CritBrush}"/>
+                                                                            </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
                                                                 </Border.Style>
                                                                 <Path Data="{StaticResource IconCheck}" Stroke="{DynamicResource OnAccentBrush}"
-                                                                      StrokeThickness="1.6" Stretch="Uniform"
-                                                                      Width="10" Height="10"
+                                                                      StrokeThickness="2" Stretch="Uniform"
+                                                                      Width="12" Height="12"
                                                                       Visibility="{Binding Card.IsClosed, Converter={StaticResource BoolToVisibility}}"/>
                                                             </Border>
                                                         </Button>
@@ -215,17 +214,24 @@
                                                         <!-- 标题 + 下一步 -->
                                                         <StackPanel Grid.Column="2">
                                                             <StackPanel Orientation="Horizontal">
-                                                                <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding TypeLabel}"
-                                                                               FontSize="{StaticResource FontTiny}"
-                                                                               Foreground="{DynamicResource Ink4Brush}"/>
-                                                                </Border>
+                                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center">
+                                                                    <Ellipse.Style>
+                                                                        <Style TargetType="Ellipse">
+                                                                            <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding TypeLabel}" Value="问题">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource CritBrush}"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Ellipse.Style>
+                                                                </Ellipse>
                                                                 <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
                                                                            HorizontalAlignment="Left"
                                                                            MaxWidth="{StaticResource TextMaxWidth}"
-                                                                           Margin="10,0,0,0"
-                                                                           FontSize="{StaticResource FontTitle}"
-                                                                           FontWeight="SemiBold"/>
+                                                                           Margin="5,0,0,0"
+                                                                           FontSize="{StaticResource FontBody}"
+                                                                           FontWeight="Medium"/>
                                                             </StackPanel>
                                                             <!-- 单条兼容模式：沿用 next_action 文本。 -->
                                                             <Grid Margin="0,8,0,0"
@@ -490,15 +496,9 @@
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
-                                                                </ComboBox.Style>
-                                                            </ComboBox>
-                                                        </Grid>
-
-                                                        <!-- 打开卷宗 -->
-                                                        <Button Grid.Column="7" Style="{StaticResource BtnSmall}"
-                                                                Content="打开" MinHeight="40"
-                                                                Command="{Binding OpenCommand}"
-                                                                CommandParameter="{Binding}"/>
+                                                                    </ComboBox.Style>
+                                                                </ComboBox>
+                                                            </Grid>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -553,12 +553,18 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="110"/>
                                             <ColumnDefinition Width="100"/>
-                                            <ColumnDefinition Width="76"/>
                                         </Grid.ColumnDefinitions>
 
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
-                                                       FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"/>
+                                                       FontSize="{StaticResource FontSmall}" FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
+                                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding ResultText}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                        FontSize="{StaticResource FontCaption}"
                                                        Foreground="{DynamicResource Ink3Brush}"
@@ -566,11 +572,22 @@
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="1">
-                                            <Border Style="{StaticResource KindChip}" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding TypeLabel}"
-                                                           FontSize="{StaticResource FontTiny}"
-                                                           Foreground="{DynamicResource Ink4Brush}"/>
-                                            </Border>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding TypeLabel}" Value="问题">
+                                                                    <Setter Property="Fill" Value="{DynamicResource CritBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding TypeLabel}" Margin="5,0,0,0"
+                                                           FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource Ink3Brush}"/>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding ClosedText}" Margin="0,4,0,0"
                                                        FontSize="{StaticResource FontCaption}"
                                                        Foreground="{DynamicResource Ink3Brush}"
@@ -582,11 +599,6 @@
                                                    Foreground="{DynamicResource Ink2Brush}"
                                                    Typography.NumeralAlignment="Tabular"
                                                    VerticalAlignment="Center"/>
-
-                                        <Button Grid.Column="3" Style="{StaticResource BtnSmall}"
-                                                Content="打开" MinHeight="40"
-                                                Command="{Binding OpenCommand}"
-                                                CommandParameter="{Binding}"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
