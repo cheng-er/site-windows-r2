@@ -30,3 +30,4 @@ e574826 / CR065 W1 主题层 / 树外 ArtifactsPath：Debug 0 warning 0 error、
 2db4781 / CR065 W3 工作台重做 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（行点击/完成圈按旧 XAML 契约传条目 VM 而非 Card，OpenCommand 两分支均以 VM 命中）
 082fbeb / CR065 W4 时间流打磨 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（StatusText 三值 未处理/跟进中/已闭环 已确认，字符串触发器按实际值集挂）
 075aed9 / CR065 W5 待办与问题库扫尾 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（完成行标题划线降灰按无条件样式实现，与 W4-3 同型）
+e6d0b8d / CR065 W6 侧栏设置与契约扫描 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 90/0/0 / 无停点（①三处遗留 → 按字形禁令一并改写成 到/空格/斜杠，纳入扫描首跑即绿；②主窗 2×2 冒烟把 SITE_WINDOWS_DB 先指到不存在路径，InitializeAsync 走「库未找到」分支，全程零 SQLite 句柄；③冒烟收尾用 Hide() 而非 Close()——主窗 OnClosing 强转真实 App 类，测试宿主只有裸 Application，Close 会击穿进程；④角标文字按裁定复用 SwitchThumbBrush）
