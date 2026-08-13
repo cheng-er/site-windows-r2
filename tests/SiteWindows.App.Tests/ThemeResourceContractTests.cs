@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.IO;
@@ -76,19 +77,24 @@ public sealed class ThemeResourceContractTests
     }
 
     [TestMethod]
-    public void ViewsAndTheme_UseOnlyTheFourTierCornerRadii()
+    public void ViewsAndTheme_BanOversizedCornerRadiiAndKeepTheTierSystem()
     {
-        // R5 四档圆角体系：8（按钮/输入）/ 12（卡片）/ 16（弹窗抽屉）/ 999（全圆）。
-        // 显式豁免（pill 等价几何，数值 = 高度÷2，无法机械归一）：
-        //   "9"  18px 完成圈与滑块圆、30px 品牌方块（V1-e 设计稿固定值）
-        //   "3"  6px 高条形轨道（6÷2）
+        // R5 四档容器圆角体系：8（按钮/输入）/ 12（卡片）/ 16（弹窗抽屉）。
+        // CR-064：WPF Border 不会像 CSS 那样把超大圆角收敛为半高；999 会生成尖头透镜，必须硬禁。
+        // 显式豁免（pill / circle / bar 的具体几何，不能机械归入容器四档）：
+        //   "14" 28px 日历圆点与 BtnPill（半高）
+        //   "11" 节头计数签（恢复已验证的 pre-CR-063 值）
+        //   "9"  18px 完成圈、滑块圆、导航数量签与 30px 品牌方块
+        //   "5"  状态签与 mark chip（恢复已验证的 pre-CR-063 值）
+        //   "4"  横道图 ScheduleBar 与同步/待补全小签（条形或已验证基线）
+        //   "3"  6px 高统计/进度轨道（半高）
         //   "3,3,0,0"  柱状图柱顶圆弧
         //   "2"  MiniPanel 行首 4px 强调条
         //   "10" NavItem 圆角（V1-e 明确指令 8→10，四档之外的唯一例外）
         //   "16,0,0,16" 主窗抽屉左侧两角 16
         var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
-            "8", "12", "16", "999", "9", "3", "3,3,0,0", "2", "10", "16,0,0,16",
+            "8", "12", "16", "14", "11", "10", "9", "5", "4", "3", "3,3,0,0", "2", "16,0,0,16",
         };
 
         var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
@@ -96,7 +102,9 @@ public sealed class ThemeResourceContractTests
             .Append(Path.Combine(appDirectory, "Themes", "C2Theme.xaml"))
             .ToList();
 
-        var cornerRadius = new Regex(@"CornerRadius=""([^""]+)""", RegexOptions.CultureInvariant);
+        var cornerRadius = new Regex(
+            @"(?:CornerRadius=""(?<value>[^""]+)""|Property=""CornerRadius""\s+Value=""(?<value>[^""]+)"")",
+            RegexOptions.CultureInvariant);
         var violations = new List<string>();
         foreach (var path in files)
         {
@@ -104,15 +112,35 @@ public sealed class ThemeResourceContractTests
             var lines = File.ReadAllLines(path);
             for (var index = 0; index < lines.Length; index++)
             {
-                var match = cornerRadius.Match(lines[index]);
-                if (!match.Success) continue;
-                if (!allowed.Contains(match.Groups[1].Value))
-                    violations.Add($"{relative}:{index + 1} uses CornerRadius=\"{match.Groups[1].Value}\" outside the four-tier system.");
+                foreach (Match match in cornerRadius.Matches(lines[index]))
+                {
+                    var value = match.Groups["value"].Value;
+                    if (string.Equals(value, "999", StringComparison.Ordinal))
+                    {
+                        violations.Add(
+                            $"{relative}:{index + 1} uses banned CornerRadius=\"999\"; WPF does not CSS-clamp oversized radii and renders a pointed lens.");
+                        continue;
+                    }
+
+                    if (!value.Contains(',', StringComparison.Ordinal)
+                        && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var scalar)
+                        && scalar > 20)
+                    {
+                        violations.Add(
+                            $"{relative}:{index + 1} uses single-value CornerRadius=\"{value}\" above the hard maximum 20.");
+                        continue;
+                    }
+
+                    if (!allowed.Contains(value))
+                    {
+                        violations.Add($"{relative}:{index + 1} uses CornerRadius=\"{value}\" outside the tier system and concrete geometry exemptions.");
+                    }
+                }
             }
         }
 
         Assert.IsTrue(violations.Count == 0,
-            "CornerRadius literals must land on sm=8 / md=12 / lg=16 / pill=999 (or an allow-listed pill-equivalent):\n" +
+            "CornerRadius literals must avoid oversized WPF geometry and use sm=8 / md=12 / lg=16 or a concrete geometry exemption:\n" +
             string.Join("\n", violations));
     }
 

@@ -78,7 +78,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
-                            <Border x:Name="StatusChip" Background="{DynamicResource SideBrush}" CornerRadius="999"
+                            <Border x:Name="StatusChip" Background="{DynamicResource SideBrush}" CornerRadius="5"
                                     Padding="7,3">
                                 <TextBlock x:Name="StatusText" Text="{Binding Node.StatusText}"
                                            FontSize="{StaticResource FontTiny}"
@@ -174,7 +174,7 @@
                             </Canvas.Left>
                         </Border>
                         <Border x:Name="ScheduleBar" Height="14" MinWidth="3"
-                                Canvas.Top="19" CornerRadius="999"
+                                Canvas.Top="19" CornerRadius="4"
                                 Background="{DynamicResource NeutralBrush}"
                                 BorderBrush="Transparent" BorderThickness="1"
                                 Visibility="{Binding Node.HasSchedule, Converter={StaticResource BoolToVisibility}}">

@@ -52,11 +52,11 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                     VerticalAlignment="Center">
-                                            <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="999" Padding="8,3">
+                                            <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="4" Padding="8,3">
                                                 <TextBlock Text="胜方" Foreground="{DynamicResource WarnBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>
-                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="999" Padding="8,3" Margin="6,0,0,0">
+                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="4" Padding="8,3" Margin="6,0,0,0">
                                                 <TextBlock Text="败方" Foreground="{DynamicResource InfoBrush}"
                                                            FontSize="{StaticResource FontSmall}"/>
                                             </Border>

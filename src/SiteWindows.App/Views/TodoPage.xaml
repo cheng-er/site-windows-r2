@@ -17,7 +17,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,22">
             <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
                 <TextBlock Style="{StaticResource SectionHeader}" Text="筛选待办"/>
-                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
+                <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
                         Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource MetaText}"
                                Text="{Binding SummaryText}"
@@ -93,7 +93,7 @@
                                 <Grid Margin="2,0,0,10">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{Binding Title}" Style="{StaticResource SectionHeader}"/>
-                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
+                                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
                                                 VerticalAlignment="Center">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -520,7 +520,7 @@
                 <Grid Margin="2,6,0,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource SectionHeader}" Text="已完成"/>
-                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="999"
+                        <Border Margin="9,0,0,0" Padding="7,1" CornerRadius="11"
                                 Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource MetaText}"
                                        Text="{Binding CompletedCountText}"
