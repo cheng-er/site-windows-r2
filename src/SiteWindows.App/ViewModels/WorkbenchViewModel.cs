@@ -18,6 +18,12 @@ public sealed class ReminderItemViewModel
     public string DueSuffixText { get; init; } = "";
     /// <summary>逾期类时间文字用红色。</summary>
     public bool IsLate { get; init; }
+    /// <summary>R6：今天到期组条目（圈与时间列按琥珀警示着色）。</summary>
+    public bool IsDueToday { get; init; }
+    /// <summary>R6：右缘等宽时间列主行（逾期=「逾期 N 天」，其余=时间文字）。</summary>
+    public string DueMainText { get; init; } = "";
+    /// <summary>R6：时间列次行（仅逾期条目挂「截止 M-d」）。</summary>
+    public string DueSubText { get; init; } = "";
     public ICommand? OpenCommand { get; set; }
     public ICommand? PostponeCommand { get; set; }
     public ICommand? CompleteCommand { get; set; }
@@ -32,16 +38,6 @@ public sealed class ReminderGroupViewModel
     public bool IsLateGroup { get; init; }
     public int Count => Items.Count;
     public string CountText => $"{Count} 条";
-}
-
-/// <summary>指标带一格：大数字 + 小标签（C2 .stats .s）。</summary>
-public sealed class StatCellViewModel
-{
-    public required string NumberText { get; init; }
-    public required string LabelText { get; init; }
-    public bool IsCrit { get; init; }
-    /// <summary>R1：值为 0 或「—」时降灰。</summary>
-    public bool IsDim => NumberText == "0" || NumberText == "—";
 }
 
 /// <summary>R5 统计瓦片：色帽 + 大字数字 + 脚注（CV Rev 首页流量卡形态）。</summary>
@@ -182,8 +178,6 @@ public sealed class WorkbenchViewModel : ViewModelBase
         get => _focusMainIsCrit;
         private set => Set(ref _focusMainIsCrit, value);
     }
-
-    public ObservableCollection<StatCellViewModel> Stats { get; } = [];
 
     // ══ R5 顶部四枚统计瓦片（数据全部来自 Build 已载入的 items/nodes，零新查询） ══
     public ObservableCollection<StatTileViewModel> StatTiles { get; } = [];
@@ -449,7 +443,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var dueToday = open
             .Where(i => DayOf(i.DueAt) is { } d && d == today)
             .OrderBy(i => i.DueAt, StringComparer.Ordinal)
-            .Select(i => MakeReminder(i, DueTodayText(i), isLate: false))
+            .Select(i => MakeReminder(i, DueTodayText(i), isLate: false, isDueToday: true))
             .ToList();
 
         ReminderGroups.Clear();
@@ -485,15 +479,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var doneLeaves = leaves.Count(n => n.Status == "已完成" || !string.IsNullOrWhiteSpace(n.ActualFinishDate));
         var pct = leaves.Count > 0 ? (int)Math.Round(doneLeaves * 100.0 / leaves.Count) : 0;
 
-        BuildStatTiles(items, open, openTasks, openIssues, today);
-
-        Stats.Clear();
-        Stats.Add(new StatCellViewModel { NumberText = overdue.Count.ToString(), LabelText = "已逾期", IsCrit = overdue.Count > 0 });
-        Stats.Add(new StatCellViewModel { NumberText = noNext.ToString(), LabelText = "缺下一步", IsCrit = noNext > 0 });
-        Stats.Add(new StatCellViewModel { NumberText = openTasks.ToString(), LabelText = "在办事项" });
-        Stats.Add(new StatCellViewModel { NumberText = openIssues.ToString(), LabelText = "未闭环问题", IsCrit = openIssues > 0 });
-        Stats.Add(new StatCellViewModel { NumberText = $"{doneLeaves}/{leaves.Count}", LabelText = $"节点完成 {pct}%" });
-        Stats.Add(new StatCellViewModel { NumberText = "—", LabelText = "最近日报" });
+        BuildStatTiles(items, open, openTasks, openIssues, today, doneLeaves, leaves.Count, pct);
 
         // ③ 待补全队列（02§五：仅未闭环；issue 缺 分类|部位|下一步，task 缺 截止|下一步）
         CompletionQueue.Clear();
@@ -525,77 +511,75 @@ public sealed class WorkbenchViewModel : ViewModelBase
         BuildSyncRows();
     }
 
-    private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
-
-    /// <summary>R5 四枚统计瓦片：今日待办 / 已逾期 / 待复查问题 / 本周闭环。全部取自已载入内存的数据。</summary>
+    /// <summary>R6 四枚统计瓦片：已逾期 / 今天到期 / 在办事项 / 节点完成。全部取自已载入内存的数据。</summary>
     private void BuildStatTiles(
         IReadOnlyList<SiteItem> items,
         IReadOnlyList<SiteItem> open,
         int openTasks,
         int openIssues,
-        DateOnly today)
+        DateOnly today,
+        int doneLeaves,
+        int leavesCount,
+        int pct)
     {
         static DateOnly? DayOfClosed(SiteItem i) =>
             !string.IsNullOrWhiteSpace(i.ClosedAt) ? Services.TimeText.DayOf(i.ClosedAt) : null;
-        static DateOnly? DayOfCreated(SiteItem i) => Services.TimeText.DayOf(i.CreatedAt);
 
         var overdueItems = open
             .Where(i => Services.TimeText.DayOf(i.DueAt) is { } d && d < today)
             .ToList();
-        var weekStart = MondayOf(today);
-        var lastWeekStart = weekStart.AddDays(-7);
         var closed = items.Where(i => i.Status == "已闭环").ToList();
         var closedToday = closed.Count(i => DayOfClosed(i) == today);
-        var closedThisWeek = closed.Count(i => DayOfClosed(i) is { } d && d >= weekStart && d <= today);
-        var closedLastWeek = closed.Count(i => DayOfClosed(i) is { } d && d >= lastWeekStart && d < weekStart);
         var maxOverdueDays = overdueItems
             .Select(i => Services.TimeText.DayOf(i.DueAt))
             .Where(d => d is { })
             .Select(d => today.DayNumber - d!.Value.DayNumber)
             .DefaultIfEmpty(0)
             .Max();
-        var issuesNewThisWeek = items.Count(i =>
-            i.ItemType == "issue" && DayOfCreated(i) is { } d && d >= weekStart && d <= today);
-        var closedDelta = closedThisWeek - closedLastWeek;
 
         var capAccent = ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
         var capCrit = ThemeService.ResolveBrush("CritBrush", Brushes.Red);
         var capWarn = ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
         var capGood = ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
 
+        var overdueNoNext = overdueItems.Count(i => NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false));
+        var dueTodayCount = open.Count(i => Services.TimeText.DayOf(i.DueAt) is { } d && d == today);
+
         StatTiles.Clear();
-        StatTiles.Add(new StatTileViewModel
-        {
-            Label = "今日待办",
-            NumberText = openTasks.ToString(),
-            FootText = $"已完成 {closedToday} 项",
-            CapBrush = capAccent,
-        });
         StatTiles.Add(new StatTileViewModel
         {
             Label = "已逾期",
             NumberText = overdueItems.Count.ToString(),
-            FootText = overdueItems.Count > 0 ? $"最久 {maxOverdueDays} 天" : "全部按期",
+            FootText = overdueItems.Count == 0 ? "全部按期"
+                : overdueNoNext > 0 ? $"{overdueNoNext} 件还没写下一步"
+                : $"最久 {maxOverdueDays} 天",
             CapBrush = capCrit,
             IsCrit = overdueItems.Count > 0,
         });
         StatTiles.Add(new StatTileViewModel
         {
-            Label = "待复查问题",
-            NumberText = openIssues.ToString(),
-            FootText = $"本周新增 {issuesNewThisWeek} 项",
+            Label = "今天到期",
+            NumberText = dueTodayCount.ToString(),
+            FootText = $"今日已闭环 {closedToday} 项",
             CapBrush = capWarn,
         });
         StatTiles.Add(new StatTileViewModel
         {
-            Label = "本周闭环",
-            NumberText = closedThisWeek.ToString(),
-            FootText = closedDelta >= 0 ? $"较上周 +{closedDelta}" : $"较上周 {closedDelta}",
+            Label = "在办事项",
+            NumberText = openTasks.ToString(),
+            FootText = $"未闭环问题 {openIssues}",
+            CapBrush = capAccent,
+        });
+        StatTiles.Add(new StatTileViewModel
+        {
+            Label = "节点完成",
+            NumberText = $"{doneLeaves}/{leavesCount}",
+            FootText = $"完成率 {pct}%",
             CapBrush = capGood,
         });
     }
 
-    private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate, string overdueText = "", string dueSuffixText = "") => new()
+    private ReminderItemViewModel MakeReminder(SiteItem i, string timeText, bool isLate, string overdueText = "", string dueSuffixText = "", bool isDueToday = false) => new()
     {
         Card = new ItemCardViewModel(i),
         Title = FirstLine(i.Text),
@@ -603,6 +587,9 @@ public sealed class WorkbenchViewModel : ViewModelBase
         OverdueText = overdueText,
         DueSuffixText = dueSuffixText,
         IsLate = isLate,
+        IsDueToday = isDueToday,
+        DueMainText = isLate ? overdueText : timeText,
+        DueSubText = isLate ? dueSuffixText.TrimStart(' ', '·').Trim() : "",
         OpenCommand = OpenCommand,
         PostponeCommand = PostponeCommand,
         CompleteCommand = CompleteCommand,
