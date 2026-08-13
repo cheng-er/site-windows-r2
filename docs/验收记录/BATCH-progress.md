@@ -27,3 +27,4 @@ T6（R7 MainViewModel 拆分）完成 / 纯移动拆出 AiSessionHost（AI 三 g
 CR-064 完成 / 逐元素按 3bce6b8 恢复 18 个直接 999 圆角（BtnPill=14、ScheduleBar=4）并把 KindChip Setter 改为实际半高 11；契约硬禁 999 与任何单值 >20 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 暂停点（无）
 e574826 / CR065 W1 主题层 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（契约测试补两条具体几何豁免：细滚动条 7px 滑块半高 3.5、主按钮内层 1px 高光内缩半径 7）
 7a544ac / CR065 W2 窗框与顶栏合并 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（渲染冒烟在离屏环境照常全绿，WindowChrome 惰性）
+2db4781 / CR065 W3 工作台重做 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（行点击/完成圈按旧 XAML 契约传条目 VM 而非 Card，OpenCommand 两分支均以 VM 命中）
