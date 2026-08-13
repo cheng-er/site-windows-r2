@@ -26,3 +26,4 @@ T5（Nit 1-12 + L-1、L-7、L-10、L-12~L-18）完成 / Nit1 版本常量单一�
 T6（R7 MainViewModel 拆分）完成 / 纯移动拆出 AiSessionHost（AI 三 gate+客户端生命周期）、SyncHost（手机+C2C 编排）、DailyOperationsHost（备份/结算/提醒），MainViewModel 1481→838 行保留导航与 IWriteHost 门面；七个关停步骤主体原样移入宿主、顺序与 gate 语义零改动；公共行为/签名全部保留 / Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 暂停点（无）
 CR-064 完成 / 逐元素按 3bce6b8 恢复 18 个直接 999 圆角（BtnPill=14、ScheduleBar=4）并把 KindChip Setter 改为实际半高 11；契约硬禁 999 与任何单值 >20 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 暂停点（无）
 e574826 / CR065 W1 主题层 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（契约测试补两条具体几何豁免：细滚动条 7px 滑块半高 3.5、主按钮内层 1px 高光内缩半径 7）
+7a544ac / CR065 W2 窗框与顶栏合并 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（渲染冒烟在离屏环境照常全绿，WindowChrome 惰性）
