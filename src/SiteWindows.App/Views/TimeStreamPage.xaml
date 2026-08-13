@@ -283,7 +283,7 @@
                 <ItemsControl x:Name="SectionsList" ItemsSource="{Binding Sections}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="0,0,0,22">
+                            <StackPanel Margin="0,0,0,26">
                                 <!-- 节头 -->
                                 <Grid Margin="2,0,0,10">
                                     <StackPanel Orientation="Horizontal">
@@ -295,7 +295,7 @@
                                                        Text="{Binding CountText}"
                                                        Typography.NumeralAlignment="Tabular"/>
                                         </Border>
-                                        <Button Style="{StaticResource BtnSmall}" Content="📄 当天日报"
+                                        <Button Style="{StaticResource BtnSmall}" Content="当天日报"
                                                 Margin="10,0,0,0" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.ToggleDailyLogCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}">
@@ -337,19 +337,19 @@
                                                     </Border.Style>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="26"/>
+                                                            <ColumnDefinition Width="30"/>
                                                             <ColumnDefinition Width="*"/>
                                                         </Grid.ColumnDefinitions>
 
                                                         <!-- 左缘完成圈（闭环类；F3 接闭环弹窗） -->
-                                                        <Button Grid.Column="0" Width="26" Height="40" Padding="0"
+                                                        <Button Grid.Column="0" Width="30" Height="40" Padding="0"
                                                                 VerticalAlignment="Top" Background="Transparent"
                                                                 BorderThickness="0" Cursor="Hand"
                                                                 Command="{Binding RingCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Visibility="{Binding IsClosable, Converter={StaticResource BoolToVisibility}}">
-                                                            <Border x:Name="Ring" Width="16" Height="16" CornerRadius="8"
-                                                                    BorderThickness="1.5"
+                                                            <Border x:Name="Ring" Width="20" Height="20" CornerRadius="10"
+                                                                    BorderThickness="2"
                                                                     HorizontalAlignment="Left" Margin="0,2,0,0">
                                                                 <Border.Style>
                                                                     <Style TargetType="Border">
@@ -364,30 +364,34 @@
                                                                     </Style>
                                                                 </Border.Style>
                                                                 <Path Data="{StaticResource IconCheck}" Stroke="{DynamicResource OnAccentBrush}"
-                                                                      StrokeThickness="1.6" Stretch="Uniform"
-                                                                      Width="10" Height="10"
+                                                                      StrokeThickness="2" Stretch="Uniform"
+                                                                      Width="12" Height="12"
                                                                       Visibility="{Binding IsClosed, Converter={StaticResource BoolToVisibility}}"/>
                                                             </Border>
                                                         </Button>
 
                                                         <StackPanel Grid.Column="1">
-                                                            <!-- ① 原文：与下一步共用定宽标签列 -->
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="42"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="原文" FontSize="{StaticResource FontTiny}"
-                                                                           Foreground="{DynamicResource Ink4Brush}"/>
-                                                                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
-                                                                           HorizontalAlignment="Left"
-                                                                           MaxWidth="{StaticResource TextMaxWidth}"
-                                                                           FontSize="{StaticResource FontTitle}"
-                                                                           FontWeight="SemiBold" LineHeight="20"/>
-                                                            </Grid>
+                                                            <!-- ① 原文：通栏标题，闭环后划线降灰 -->
+                                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                                                       HorizontalAlignment="Left"
+                                                                       MaxWidth="{StaticResource TextMaxWidth}"
+                                                                       FontSize="{StaticResource FontBody}"
+                                                                       FontWeight="Medium" LineHeight="20">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsClosed}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
+                                                                                <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
 
-                                                            <!-- ② 下一步动作独立成行：标签定宽、正文起点对齐，空则警示色 -->
-                                                            <Grid Margin="0,7,0,0">
+                                                            <!-- ② 下一步动作独立成行：空则整行隐藏（教学句只在补全弹窗出现） -->
+                                                            <Grid Margin="0,7,0,0"
+                                                                  Visibility="{Binding NextActionIsWarning, Converter={StaticResource BoolToVisibilityInvert}}">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="42"/>
                                                                     <ColumnDefinition Width="*"/>
@@ -399,17 +403,7 @@
                                                                            MaxWidth="{StaticResource TextMaxWidth}"
                                                                            FontSize="{StaticResource FontSmall}"
                                                                            Foreground="{DynamicResource Ink2Brush}"
-                                                                           LineHeight="20">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding NextActionIsWarning}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
+                                                                           LineHeight="20"/>
                                                             </Grid>
 
                                                             <!-- ③ 照片缩略 -->
@@ -441,41 +435,72 @@
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>
 
-                                                            <!-- ④ 元数据行：类型/类别/提醒/状态点/待补全标/来源端 -->
+                                                            <!-- ④ 元数据行：类型/类别/提醒/状态/待补全标/来源端 -->
                                                             <Grid Margin="0,10,0,0">
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                    <Border Style="{StaticResource KindChip}" VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding TypeLabel}" FontSize="{StaticResource FontTiny}"
-                                                                                   Foreground="{DynamicResource Ink4Brush}">
-                                                                            <TextBlock.Style>
-                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                                                    <Style.Triggers>
-                                                                                        <DataTrigger Binding="{Binding IsIssue}" Value="True">
-                                                                                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}"/>
-                                                                                        </DataTrigger>
-                                                                                    </Style.Triggers>
-                                                                                </Style>
-                                                                            </TextBlock.Style>
-                                                                        </TextBlock>
+                                                                    <Ellipse Width="6" Height="6" VerticalAlignment="Center">
+                                                                        <Ellipse.Style>
+                                                                            <Style TargetType="Ellipse">
+                                                                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsIssue}" Value="True">
+                                                                                        <Setter Property="Fill" Value="{DynamicResource CritBrush}"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Ellipse.Style>
+                                                                    </Ellipse>
+                                                                    <TextBlock Text="{Binding TypeLabel}" Margin="5,0,0,0"
+                                                                               FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource Ink3Brush}"/>
+                                                                    <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="11" Padding="10,2"
+                                                                            Margin="14,0,0,0" VerticalAlignment="Center"
+                                                                            Visibility="{Binding NextActionIsWarning, Converter={StaticResource BoolToVisibility}}">
+                                                                        <TextBlock Text="缺下一步" FontSize="{StaticResource FontLabel}" FontWeight="Medium"
+                                                                                   Foreground="{DynamicResource WarnBrush}"/>
                                                                     </Border>
+                                                                </StackPanel>
+                                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                                     <TextBlock Style="{StaticResource MetaText}" Margin="14,0,0,0"
                                                                                Text="{Binding CategoryText}"
                                                                                Visibility="{Binding CategoryText, Converter={StaticResource EmptyToCollapsed}}"/>
                                                                     <TextBlock Style="{StaticResource MetaText}" Margin="14,0,0,0"
                                                                                Text="{Binding RemindText}" Typography.NumeralAlignment="Tabular"
                                                                                Visibility="{Binding RemindText, Converter={StaticResource EmptyToCollapsed}}"/>
-                                                                    <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-                                                                        <Ellipse Width="5" Height="5" Fill="{Binding StatusDot}"
-                                                                                 VerticalAlignment="Center"/>
-                                                                        <TextBlock Margin="6,0,0,0" FontSize="{StaticResource FontCaption}"
-                                                                                   Foreground="{DynamicResource Ink2Brush}"
-                                                                                   Text="{Binding StatusText}" VerticalAlignment="Center"/>
-                                                                    </StackPanel>
-                                                                    <Border Background="{DynamicResource CritBgBrush}" CornerRadius="4"
-                                                                            Padding="7,1" Margin="14,0,0,0" VerticalAlignment="Center"
+                                                                    <Border CornerRadius="11" Padding="10,2" Margin="14,0,0,0" VerticalAlignment="Center">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border">
+                                                                                <Setter Property="Background" Value="{DynamicResource ControlFillBrush}"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding StatusText}" Value="跟进中">
+                                                                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding StatusText}" Value="已闭环">
+                                                                                        <Setter Property="Background" Value="{DynamicResource GoodBgBrush}"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontLabel}" FontWeight="Medium">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding StatusText}" Value="跟进中">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                                        </DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding StatusText}" Value="已闭环">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource GoodBrush}"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                    </Border>
+                                                                    <Border Background="{DynamicResource WarnBgBrush}" CornerRadius="11"
+                                                                            Padding="10,2" Margin="14,0,0,0" VerticalAlignment="Center"
                                                                             Visibility="{Binding NeedsCompletion, Converter={StaticResource BoolToVisibility}}">
-                                                                        <TextBlock Text="待补全" FontSize="{StaticResource FontMini}"
-                                                                                   Foreground="{DynamicResource CritBrush}"/>
+                                                                        <TextBlock Text="待补全" FontSize="{StaticResource FontLabel}"
+                                                                                   Foreground="{DynamicResource WarnBrush}"/>
                                                                     </Border>
                                                                     <TextBlock Style="{StaticResource MetaText}" Margin="14,0,0,0"
                                                                                Text="{Binding SourceText}"
@@ -484,7 +509,7 @@
                                                                 <!-- note 右缘升格按钮（F3 接升格弹窗） -->
                                                                 <Button Style="{StaticResource BtnSmall}" HorizontalAlignment="Right"
                                                                         Command="{Binding PromoteCommand}" CommandParameter="{Binding}"
-                                                                        Content="升格 →"
+                                                                        Content="升格"
                                                                         Visibility="{Binding IsNote, Converter={StaticResource BoolToVisibility}}"/>
                                                             </Grid>
                                                         </StackPanel>
