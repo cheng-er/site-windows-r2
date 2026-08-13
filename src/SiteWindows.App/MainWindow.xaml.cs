@@ -25,6 +25,8 @@ public partial class MainWindow : Window
         Closing += OnClosing;
         PreviewMouseDown += (_, _) => _ = _vm.EnsureDailyBackupAsync();
         PreviewKeyDown += (_, _) => _ = _vm.EnsureDailyBackupAsync();
+        StateChanged += (_, _) => ApplyMaximizedPadding();
+        ApplyMaximizedPadding();
 
         // 验收截图参数：--width / --height / --page（见 AppEnvironment）
         if (AppEnvironment.WindowWidth is { } w) Width = w;
@@ -85,6 +87,22 @@ public partial class MainWindow : Window
     }
 
     private void OnDrawerMaskClick(object sender, MouseButtonEventArgs e) => _vm.IsDrawerOpen = false;
+
+    /// <summary>最大化无边框窗口会超出工作区四周各 7px（resize border），用内边距补偿。</summary>
+    private void ApplyMaximizedPadding()
+    {
+        RootLayout.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void OnMaxRestoreClick(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     /// <summary>Nit 12：导航副作用走显式 Select()；IsSelected 只承担视觉状态。</summary>
     private void OnNavItemChecked(object sender, RoutedEventArgs e)

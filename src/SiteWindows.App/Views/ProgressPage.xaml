@@ -481,7 +481,7 @@
                     </Grid>
                 </ScrollViewer>
 
-                <ScrollBar x:Name="GanttHScroll" Orientation="Horizontal"
+                <ScrollBar x:Name="GanttHScroll" Orientation="Horizontal" Style="{x:Null}"
                            Grid.Row="2" Grid.Column="1"
                            Height="12" Margin="0,2,0,0"
                            Visibility="Collapsed"
