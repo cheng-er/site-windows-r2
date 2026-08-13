@@ -22,8 +22,8 @@
     <Color x:Key="NeutralColor">#9AA0A6</Color>
     <Color x:Key="TrackColor">#EEEFEF</Color>
     <Color x:Key="ShadowColor">#1F2937</Color>
-    <Color x:Key="BrandStartColor">#28292F</Color>
-    <Color x:Key="BrandEndColor">#121315</Color>
+    <Color x:Key="BrandStartColor">#6B77E8</Color>
+    <Color x:Key="BrandEndColor">#4A54B8</Color>
 
     <SolidColorBrush x:Key="CanvasBrush" Color="#FBFBFA"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
@@ -50,8 +50,8 @@
     <SolidColorBrush x:Key="GoodBgBrush" Color="#142B8A3E"/>
     <SolidColorBrush x:Key="NeutralBrush" Color="#9AA0A6"/>
     <SolidColorBrush x:Key="TrackBrush" Color="#EEEFEF"/>
-    <SolidColorBrush x:Key="PageBgBrush" Color="#F4F5F7"/>
-    <SolidColorBrush x:Key="TopbarBrush" Color="#E0FBFBFA"/>
+    <SolidColorBrush x:Key="PageBgBrush" Color="#F1F2F5"/>
+    <SolidColorBrush x:Key="TopbarBrush" Color="Transparent"/>
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#5260C4"/>
     <SolidColorBrush x:Key="ControlFillBrush" Color="#F1F2F5"/>
@@ -67,4 +67,17 @@
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#121315"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#2E9BF0"/>
+    <LinearGradientBrush x:Key="AccentPrimaryBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#6873DE" Offset="0"/>
+        <GradientStop Color="#5560CC" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentPrimaryHoverBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#6F7AE2" Offset="0"/>
+        <GradientStop Color="#5B66D2" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#4E59C0"/>
+    <SolidColorBrush x:Key="AccentTopGlossBrush" Color="#29FFFFFF"/>
+    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#295E6AD2"/>
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#59787D87"/>
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8C787D87"/>
 </ResourceDictionary>

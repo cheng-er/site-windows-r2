@@ -22,8 +22,8 @@
     <Color x:Key="NeutralColor">#8792A2</Color>
     <Color x:Key="TrackColor">#343A45</Color>
     <Color x:Key="ShadowColor">#000000</Color>
-    <Color x:Key="BrandStartColor">#303846</Color>
-    <Color x:Key="BrandEndColor">#171B21</Color>
+    <Color x:Key="BrandStartColor">#6B77E8</Color>
+    <Color x:Key="BrandEndColor">#4A54B8</Color>
 
     <SolidColorBrush x:Key="CanvasBrush" Color="#181B21"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#20242C"/>
@@ -51,7 +51,7 @@
     <SolidColorBrush x:Key="NeutralBrush" Color="#8792A2"/>
     <SolidColorBrush x:Key="TrackBrush" Color="#343A45"/>
     <SolidColorBrush x:Key="PageBgBrush" Color="#16191F"/>
-    <SolidColorBrush x:Key="TopbarBrush" Color="#E0181B21"/>
+    <SolidColorBrush x:Key="TopbarBrush" Color="Transparent"/>
     <SolidColorBrush x:Key="OnAccentBrush" Color="#141820"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#AEB9FF"/>
     <SolidColorBrush x:Key="ControlFillBrush" Color="#2A303A"/>
@@ -67,4 +67,17 @@
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#E8EAED"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#171B21"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#72B7FF"/>
+    <LinearGradientBrush x:Key="AccentPrimaryBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#A6B2FF" Offset="0"/>
+        <GradientStop Color="#8E9CF5" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentPrimaryHoverBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#B4BEFF" Offset="0"/>
+        <GradientStop Color="#9AA7F8" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#7D8BE8"/>
+    <SolidColorBrush x:Key="AccentTopGlossBrush" Color="#40FFFFFF"/>
+    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#4098A6FF"/>
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#38FFFFFF"/>
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#59FFFFFF"/>
 </ResourceDictionary>

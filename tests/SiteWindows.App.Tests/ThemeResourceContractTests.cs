@@ -92,9 +92,11 @@ public sealed class ThemeResourceContractTests
         //   "2"  MiniPanel 行首 4px 强调条
         //   "10" NavItem 圆角（V1-e 明确指令 8→10，四档之外的唯一例外）
         //   "16,0,0,16" 主窗抽屉左侧两角 16
+        //   "3.5" R6 全局细滚动条 7px 圆头滑块（半高）
+        //   "7"  R6 主按钮内层 1px 顶高光 Border（外层 8 减描边 1 后的内缩半径）
         var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
-            "8", "12", "16", "14", "11", "10", "9", "5", "4", "3", "3,3,0,0", "2", "16,0,0,16",
+            "8", "12", "16", "14", "11", "10", "9", "5", "4", "3", "3,3,0,0", "2", "16,0,0,16", "3.5", "7",
         };
 
         var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
