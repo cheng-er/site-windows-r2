@@ -52,6 +52,20 @@ public sealed class AppSettingsService
         }
     }
 
+    public bool SidebarDark
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return !string.Equals(key?.GetValue("SidebarDark") as string, "off", StringComparison.OrdinalIgnoreCase);
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("SidebarDark", value ? "on" : "off", RegistryValueKind.String);
+        }
+    }
+
     public bool IsAutoStartEnabled
     {
         get

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -38,6 +39,52 @@ public sealed class XamlRenderSmokeTests
         });
     }
 
+    [TestMethod]
+    public void MainWindow_RendersWithoutBindingErrors_UnderBothThemesAndSidebarPalettes()
+    {
+        // 主窗冒烟绝不能碰生产库：先把 AppEnvironment 指到不存在的临时路径，
+        // InitializeAsync 走「库未找到」分支，全程零 SQLite 句柄。
+        Environment.SetEnvironmentVariable(
+            "SITE_WINDOWS_DB",
+            Path.Combine(Path.GetTempPath(), "cr065-smoke-mainwindow-missing.db"));
+        WpfTestHost.Run(() =>
+        {
+            var application = CreateOrConfigureApplication();
+            using var bindingErrors = new BindingErrorScope();
+            try
+            {
+                Assert.AreNotEqual(
+                    @"D:\CCSwitch\claude\site-console\data\console.db",
+                    AppEnvironment.DatabasePath,
+                    "主窗冒烟禁止解析到生产库路径。");
+                foreach (var (theme, sidebarDark, expectedNav) in SidebarCombos())
+                {
+                    ThemeService.Apply(theme);
+                    ThemeService.ApplySidebar(theme, sidebarDark);
+                    application.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var nav = (SolidColorBrush)application.TryFindResource("NavBrush");
+                    Assert.IsNotNull(nav, $"组合 {theme}/sidebar-{sidebarDark} 未解析 NavBrush。");
+                    Assert.AreEqual(expectedNav, nav.Color,
+                        $"组合 {theme}/sidebar-{(sidebarDark ? "dark" : "light")} 的 NavBrush 未按侧栏色板解析。");
+                    RenderMainWindow();
+                    bindingErrors.AssertNone($"{theme}/sidebar-{(sidebarDark ? "dark" : "light")}");
+                }
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
+    private static IEnumerable<(string Theme, bool SidebarDark, Color ExpectedNav)> SidebarCombos()
+    {
+        yield return (ThemeService.Light, true, Color.FromRgb(0x1E, 0x21, 0x26));
+        yield return (ThemeService.Light, false, Color.FromRgb(0xF5, 0xF5, 0xF4));
+        yield return (ThemeService.Dark, true, Color.FromRgb(0x1E, 0x21, 0x26));
+        yield return (ThemeService.Dark, false, Color.FromRgb(0x1E, 0x21, 0x26));
+    }
+
     private static void RenderAllSurfaces(BindingErrorScope bindingErrors, string theme)
     {
         foreach (var (name, factory) in PageFactories())
@@ -64,6 +111,10 @@ public sealed class XamlRenderSmokeTests
         });
         application.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
+            Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/SidebarPalette.Dark.xaml"),
+        });
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
             Source = new Uri("pack://application:,,,/SiteWindows.App;component/Themes/C2Theme.xaml"),
         });
         return application;
@@ -74,6 +125,7 @@ public sealed class XamlRenderSmokeTests
         for (var index = application.Resources.MergedDictionaries.Count - 1; index >= 0; index--)
         {
             if (application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("ThemePalette.", StringComparison.OrdinalIgnoreCase) == true ||
+                application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("SidebarPalette.", StringComparison.OrdinalIgnoreCase) == true ||
                 application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("C2Theme.xaml", StringComparison.OrdinalIgnoreCase) == true)
                 application.Resources.MergedDictionaries.RemoveAt(index);
         }
@@ -172,6 +224,29 @@ public sealed class XamlRenderSmokeTests
         finally
         {
             window.Close();
+        }
+    }
+
+    private static void RenderMainWindow()
+    {
+        // 主窗的 OnClosing 会经 App.Current（强转真实 App 类）走托盘隐藏/退出；
+        // 测试宿主只有裸 Application，Close() 会 InvalidCast 击穿进程，故用 Hide() 收尾。
+        var window = new MainWindow();
+        try
+        {
+            window.Show();
+            PumpLayout(window);
+            if (FindVisualChild<ScrollViewer>(window) is { } scroller)
+            {
+                scroller.ScrollToEnd();
+                PumpLayout(window);
+                scroller.ScrollToHome();
+                PumpLayout(window);
+            }
+        }
+        finally
+        {
+            window.Hide();
         }
     }
 

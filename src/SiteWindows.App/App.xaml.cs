@@ -24,7 +24,9 @@ public partial class App : System.Windows.Application
 
         try
         {
-            ThemeService.Apply(new AppSettingsService().ThemeMode);
+            var settings = new AppSettingsService();
+            ThemeService.Apply(settings.ThemeMode);
+            ThemeService.ApplySidebar(settings.ThemeMode, settings.SidebarDark);
         }
         catch (Exception ex)
         {

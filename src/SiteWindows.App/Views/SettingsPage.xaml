@@ -8,15 +8,27 @@
                        Foreground="{DynamicResource Ink3Brush}"/>
 
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">
-                <Grid>
-                    <StackPanel>
-                        <TextBlock Text="主题外观" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
-                        <TextBlock Text="在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。"
-                                   Margin="0,5,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggle}"
-                              Content="深色主题" IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"/>
-                </Grid>
+                <StackPanel>
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="主题外观" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                            <TextBlock Text="在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。"
+                                       Margin="0,5,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggle}"
+                                  Content="深色主题" IsChecked="{Binding IsDarkTheme, Mode=TwoWay}"/>
+                    </Grid>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0" Margin="0,18,0,18"/>
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="深色侧栏" FontSize="{StaticResource FontTopbar}" FontWeight="SemiBold"/>
+                            <TextBlock Text="侧栏使用深色底以突出内容区；仅浅色主题下生效，深色主题恒用深色侧栏。"
+                                       Margin="0,5,0,0" Style="{StaticResource MetaText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggle}"
+                                  Content="深色侧栏" IsChecked="{Binding IsDarkSidebar, Mode=TwoWay}"/>
+                    </Grid>
+                </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardPanel}" Padding="22" Margin="0,0,0,16">

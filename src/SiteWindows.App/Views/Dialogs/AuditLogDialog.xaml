@@ -97,7 +97,7 @@
                                 <TextBlock Grid.Column="1" Text="来源" Style="{StaticResource MetaText}"/>
                                 <TextBlock Grid.Column="2" Text="表.字段" Style="{StaticResource MetaText}"/>
                                 <TextBlock Grid.Column="3" Text="操作" Style="{StaticResource MetaText}"/>
-                                <TextBlock Grid.Column="4" Text="旧值 → 新值" Style="{StaticResource MetaText}"/>
+                                <TextBlock Grid.Column="4" Text="旧值 / 新值" Style="{StaticResource MetaText}"/>
                                 <TextBlock Grid.Column="5" Text="结果" Style="{StaticResource MetaText}"/>
                             </Grid>
                         </Border>

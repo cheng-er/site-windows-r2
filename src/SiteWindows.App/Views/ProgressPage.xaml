@@ -615,7 +615,7 @@
                                    Visibility="{Binding HasRelatedItems, Converter={StaticResource BoolToVisibilityInvert}}"/>
 
                         <Border Background="{DynamicResource SideBrush}" CornerRadius="12" Padding="12,9" Margin="0,18,0,0">
-                            <TextBlock Text="节点新增、修改、删除均记录到 设置→系统→审计，可按节点编号查询历史。"
+                            <TextBlock Text="节点新增、修改、删除均记录到 设置 / 系统 / 审计，可按节点编号查询历史。"
                                        FontSize="{StaticResource FontTiny}" Foreground="{DynamicResource Ink3Brush}"
                                        TextWrapping="Wrap"/>
                         </Border>

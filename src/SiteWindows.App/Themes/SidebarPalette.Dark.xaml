@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- R6 sidebar tokens. Nav* keys are consumed only by MainWindow chrome + NavItem styles. -->
+    <SolidColorBrush x:Key="NavBrush" Color="#1E2126"/>
+    <SolidColorBrush x:Key="NavInkBrush" Color="#C6CAD2"/>
+    <SolidColorBrush x:Key="NavInkDimBrush" Color="#7C818B"/>
+    <SolidColorBrush x:Key="NavGroupBrush" Color="#6C717B"/>
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#0EFFFFFF"/>
+    <SolidColorBrush x:Key="NavSelBrush" Color="#475E6AD2"/>
+    <SolidColorBrush x:Key="NavSelInkBrush" Color="#C7CDFF"/>
+    <SolidColorBrush x:Key="NavHairBrush" Color="#12FFFFFF"/>
+    <SolidColorBrush x:Key="NavCountBgBrush" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="NavCountInkBrush" Color="#C6CAD2"/>
+</ResourceDictionary>

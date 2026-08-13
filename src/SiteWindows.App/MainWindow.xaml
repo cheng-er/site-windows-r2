@@ -12,7 +12,7 @@
                       UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
-        <!-- VM → 页 映射 -->
+        <!-- VM 到 页 映射 -->
         <DataTemplate DataType="{x:Type vm:PlaceholderPageViewModel}">
             <views:PlaceholderPage/>
         </DataTemplate>
@@ -51,8 +51,8 @@
         </Grid.ColumnDefinitions>
 
         <!-- ══ 左侧导航（C2 aside，236px） ══ -->
-        <Border Grid.Column="0" Background="{DynamicResource SideBrush}"
-                BorderBrush="{DynamicResource HairBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource NavBrush}"
+                BorderBrush="{DynamicResource NavHairBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -76,7 +76,8 @@
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Text="工程管理" Margin="11,0,0,0" FontSize="{StaticResource FontTitle}"
-                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                               FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{DynamicResource NavInkBrush}"/>
                 </StackPanel>
 
                 <!-- 三组八项（R5：容器内边距 10，条目贴 8 栅格） -->
@@ -117,13 +118,13 @@
                 </ScrollViewer>
 
                 <!-- 栏底同步状态点 -->
-                <Border Grid.Row="2" BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
+                <Border Grid.Row="2" BorderBrush="{DynamicResource NavHairBrush}" BorderThickness="0,1,0,0"
                         Padding="16,14,16,14">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="6" Height="6" Fill="{Binding SyncDot}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SyncStatusText}" Margin="8,0,0,0"
                                    FontSize="{StaticResource FontLabel}"
-                                   Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource NavInkDimBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
             </Grid>

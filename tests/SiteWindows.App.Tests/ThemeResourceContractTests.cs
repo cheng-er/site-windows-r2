@@ -30,6 +30,8 @@ public sealed class ThemeResourceContractTests
         "InfoSoftBrush", "ChoiceBorderBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush",
         "SelectionOutlineBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
         "BrandMarkBrush", "BrandMarkAccentBrush", "SwitchThumbBrush", "CoordinationBrush",
+        "AccentPrimaryBrush", "AccentPrimaryHoverBrush", "AccentEdgeBrush", "AccentTopGlossBrush",
+        "AccentSoftHoverBrush", "ScrollThumbBrush", "ScrollThumbHoverBrush",
     ];
 
     [TestMethod]
@@ -74,6 +76,53 @@ public sealed class ThemeResourceContractTests
             Assert.IsTrue(solidToken.IsMatch(light), $"Light {key} must be an opaque solid-color token.");
             Assert.IsTrue(solidToken.IsMatch(dark), $"Dark {key} must be an opaque solid-color token.");
         }
+    }
+
+    [TestMethod]
+    public void SidebarPalettes_ExposeTheSameTokenContract()
+    {
+        var themeDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Themes");
+        var darkPath = Path.Combine(themeDirectory, "SidebarPalette.Dark.xaml");
+        var lightPath = Path.Combine(themeDirectory, "SidebarPalette.Light.xaml");
+
+        Assert.IsTrue(File.Exists(darkPath), "Dark sidebar palette is missing.");
+        Assert.IsTrue(File.Exists(lightPath), "Light sidebar palette is missing.");
+
+        var dark = File.ReadAllText(darkPath);
+        var light = File.ReadAllText(lightPath);
+        var keyPattern = new Regex("x:Key=\\\"([^\\\"]+)\\\"", RegexOptions.CultureInvariant);
+        var darkKeys = keyPattern.Matches(dark).Select(match => match.Groups[1].Value).Order().ToArray();
+        var lightKeys = keyPattern.Matches(light).Select(match => match.Groups[1].Value).Order().ToArray();
+        CollectionAssert.AreEqual(darkKeys, lightKeys,
+            "Light and dark sidebar palettes must expose identical key sets.");
+
+        Assert.IsTrue(darkKeys.Length > 0, "Sidebar palettes must declare Nav* tokens.");
+        foreach (var key in darkKeys)
+            StringAssert.StartsWith(key, "Nav",
+                "Sidebar palettes may only declare Nav* tokens; content-area keys belong in ThemePalette.");
+    }
+
+    [TestMethod]
+    public void ViewsAndMainWindow_BanCharacterGlyphIcons()
+    {
+        // R6 文字字形禁令：UI 字符串里不许出现 → / 📄 等字符式图标，图形一律用矢量 Path/StreamGeometry。
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var glyph = new Regex("[\u2192\U0001F4C4]", RegexOptions.CultureInvariant);
+        var violations = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(appDirectory, "Views"), "*.xaml", SearchOption.AllDirectories)
+                     .Append(Path.Combine(appDirectory, "MainWindow.xaml")))
+        {
+            var relative = Path.GetRelativePath(appDirectory, path);
+            var lines = File.ReadAllLines(path);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                if (glyph.IsMatch(lines[index]))
+                    violations.Add($"{relative}:{index + 1}");
+            }
+        }
+        Assert.IsTrue(violations.Count == 0,
+            "R6 文字字形禁令：UI 字符串中不得出现 → / 📄 等字符式图标（图形一律用矢量 Path/StreamGeometry）：\n" +
+            string.Join("\n", violations));
     }
 
     [TestMethod]
@@ -189,13 +238,15 @@ public sealed class ThemeResourceContractTests
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories)
-                     .Where(path => !Path.GetFileName(path).StartsWith("ThemePalette.", StringComparison.Ordinal)))
+                     .Where(path =>
+                         !Path.GetFileName(path).StartsWith("ThemePalette.", StringComparison.Ordinal) &&
+                         !Path.GetFileName(path).StartsWith("SidebarPalette.", StringComparison.Ordinal)))
         {
             var relative = Path.GetRelativePath(appDirectory, path);
             var source = File.ReadAllText(path);
             Assert.IsFalse(staticSemanticBrush.IsMatch(source), $"{relative} pins a theme brush with StaticResource.");
-            Assert.IsFalse(hexColor.IsMatch(source), $"{relative} contains a palette value outside ThemePalette.Light/Dark.");
-            Assert.IsFalse(namedColor.IsMatch(source), $"{relative} contains a named palette color outside ThemePalette.Light/Dark.");
+            Assert.IsFalse(hexColor.IsMatch(source), $"{relative} contains a palette value outside ThemePalette.Light/Dark and SidebarPalette.Light/Dark.");
+            Assert.IsFalse(namedColor.IsMatch(source), $"{relative} contains a named palette color outside ThemePalette.Light/Dark and SidebarPalette.Light/Dark.");
         }
     }
 
@@ -419,6 +470,7 @@ public sealed class ThemeResourceContractTests
         for (var index = application.Resources.MergedDictionaries.Count - 1; index >= 0; index--)
         {
             if (application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("ThemePalette.", StringComparison.OrdinalIgnoreCase) == true ||
+                application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("SidebarPalette.", StringComparison.OrdinalIgnoreCase) == true ||
                 application.Resources.MergedDictionaries[index].Source?.OriginalString.Contains("C2Theme.xaml", StringComparison.OrdinalIgnoreCase) == true)
                 application.Resources.MergedDictionaries.RemoveAt(index);
         }

@@ -35,6 +35,7 @@ public sealed class SettingsViewModel : ViewModelBase
         _isAutoStartEnabled = settings.IsAutoStartEnabled;
         _exitOnClose = settings.ExitOnClose;
         _isDarkTheme = ThemeService.IsDark(settings.ThemeMode);
+        _isDarkSidebar = settings.SidebarDark;
         _peerRemark = settings.PeerRemark;
         _peerRole = settings.PeerRole;
         _multiEndpointEnabled = settings.MultiEndpointEnabled;
@@ -160,6 +161,7 @@ public sealed class SettingsViewModel : ViewModelBase
                 var nextMode = value ? ThemeService.Dark : ThemeService.Light;
                 _settings.ThemeMode = nextMode;
                 ThemeService.Apply(nextMode);
+                ThemeService.ApplySidebar(nextMode, _settings.SidebarDark);
                 _isDarkTheme = value;
                 Raise();
             }
@@ -169,6 +171,32 @@ public sealed class SettingsViewModel : ViewModelBase
                 catch { /* Preserve the previous in-memory visual state if persistence is unavailable. */ }
                 _isDarkTheme = previousTheme;
                 SystemMessage = $"主题设置保存失败：{ex.Message}";
+                Raise();
+            }
+        }
+    }
+
+    private bool _isDarkSidebar;
+    public bool IsDarkSidebar
+    {
+        get => _isDarkSidebar;
+        set
+        {
+            if (_isDarkSidebar == value) return;
+            var previous = _isDarkSidebar;
+            try
+            {
+                _settings.SidebarDark = value;
+                ThemeService.ApplySidebar(_settings.ThemeMode, value);
+                _isDarkSidebar = value;
+                Raise();
+            }
+            catch (Exception ex)
+            {
+                try { _settings.SidebarDark = previous; }
+                catch { /* Preserve the previous in-memory visual state if persistence is unavailable. */ }
+                _isDarkSidebar = previous;
+                SystemMessage = $"侧栏设置保存失败：{ex.Message}";
                 Raise();
             }
         }

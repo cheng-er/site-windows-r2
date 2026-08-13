@@ -335,7 +335,7 @@
         </Setter>
     </Style>
 
-    <!-- ══ 左侧导航项（R5：高 44 / 圆角 10；选中态 = 浅色块 + 强调色图标(1.95) + 强调色文字 + 半粗） ══ -->
+    <!-- ══ 左侧导航项（R5：高 44 / 圆角 10；R6：颜色全部走 Nav* 侧栏令牌，选中态 = 浅色块 + 强调色图标(1.95) + 强调色文字 + 半粗） ══ -->
     <Style x:Key="NavItem" TargetType="RadioButton">
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Margin" Value="0,1"/>
@@ -353,32 +353,52 @@
                             </Grid.ColumnDefinitions>
                             <Path x:Name="Icon" Data="{Binding Icon}" Width="17" Height="17"
                                   Stretch="Uniform"
-                                  Stroke="{DynamicResource Ink4Brush}" StrokeThickness="1.7"
+                                  Stroke="{DynamicResource NavInkDimBrush}" StrokeThickness="1.7"
                                   VerticalAlignment="Center"/>
                             <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Title}"
                                        Margin="11,0,0,0" VerticalAlignment="Center"
                                        FontSize="{StaticResource FontBody}"
-                                       Foreground="{DynamicResource Ink2Brush}"/>
-                            <Border Grid.Column="2" Background="{DynamicResource CritBrush}" CornerRadius="9"
+                                       Foreground="{DynamicResource NavInkBrush}"/>
+                            <Border Grid.Column="2" CornerRadius="9"
                                     Padding="6,0" VerticalAlignment="Center"
                                     Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource NavCountBgBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Title}" Value="待办管理">
+                                                <Setter Property="Background" Value="{DynamicResource CritBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                 <TextBlock Text="{Binding CountText}"
                                            VerticalAlignment="Center"
                                            FontSize="{StaticResource FontLabel}"
-                                            Foreground="{DynamicResource OnAccentBrush}"
-                                           Typography.NumeralAlignment="Tabular"/>
+                                           Typography.NumeralAlignment="Tabular">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Setter Property="Foreground" Value="{DynamicResource NavCountInkBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Title}" Value="待办管理">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SwitchThumbBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Border>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NavHoverBrush}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                            <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NavSelBrush}"/>
+                            <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource NavSelInkBrush}"/>
                             <Setter TargetName="Icon" Property="StrokeThickness" Value="1.95"/>
-                            <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource NavSelInkBrush}"/>
                             <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -389,7 +409,7 @@
     <!-- 分组小标题（C2 .navgroup .lbl） -->
     <Style x:Key="NavGroupLabel" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{StaticResource FontTiny}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Ink4Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource NavGroupBrush}"/>
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Margin" Value="8,0,8,7"/>
     </Style>

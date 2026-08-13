@@ -15,6 +15,8 @@ public static class ThemeService
 
     private const string LightPalette = "Themes/ThemePalette.Light.xaml";
     private const string DarkPalette = "Themes/ThemePalette.Dark.xaml";
+    private const string SidebarDarkPalette = "Themes/SidebarPalette.Dark.xaml";
+    private const string SidebarLightPalette = "Themes/SidebarPalette.Light.xaml";
 
     public static bool IsDark(string? mode) => string.Equals(mode, Dark, StringComparison.OrdinalIgnoreCase);
 
@@ -66,6 +68,40 @@ public static class ThemeService
         else
         {
             dictionaries.Insert(0, replacement);
+        }
+    }
+
+    /// <summary>Dark app theme always keeps the dark sidebar; the setting only bites in light theme.</summary>
+    public static void ApplySidebar(string? themeMode, bool sidebarDark)
+    {
+        var application = Application.Current;
+        if (application is null) return;
+        if (!application.Dispatcher.CheckAccess())
+        {
+            application.Dispatcher.Invoke(() => ApplySidebar(themeMode, sidebarDark));
+            return;
+        }
+        var path = IsDark(themeMode) || sidebarDark ? SidebarDarkPalette : SidebarLightPalette;
+        var dictionaries = application.Resources.MergedDictionaries;
+        var currentIndex = -1;
+        for (var index = 0; index < dictionaries.Count; index++)
+        {
+            if (dictionaries[index].Source?.OriginalString.Contains("SidebarPalette.", StringComparison.OrdinalIgnoreCase) != true) continue;
+            currentIndex = index;
+            break;
+        }
+        var replacement = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/SiteWindows.App;component/{path}", UriKind.Absolute),
+        };
+        if (currentIndex >= 0)
+        {
+            dictionaries.RemoveAt(currentIndex);
+            dictionaries.Insert(currentIndex, replacement);
+        }
+        else
+        {
+            dictionaries.Insert(1, replacement);
         }
     }
 
