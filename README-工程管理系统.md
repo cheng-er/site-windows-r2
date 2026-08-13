@@ -1,6 +1,6 @@
 # 工程管理系统 · 总说明
 
-> 最后更新：2026-08-12（v2.5：CR-063 视觉刷新与技术欠账收口 / 1.9→1.9 首启零迁移证明；v2.4：1.4→1.9 单次迁移证明 / R3 时间语义 + R4 审计关联 + R5 深色主题；v2.3：站 1 包 / 1.4→1.8 迁移证明）
+> 最后更新：2026-08-12（v2.6：CR-064 WPF 药丸圆角修复 / 1.9→1.9 首启零迁移证明；v2.5：CR-063 视觉刷新与技术欠账收口；v2.4：1.4→1.9 单次迁移证明）
 > 写给三个月后的自己：这份文件是整套系统的入口，先看它再看别的。
 > 本文件放在 `site-windows\` 根目录。
 
@@ -22,17 +22,17 @@
 安装包放在各自项目的 `发布\` 子目录里（大二进制，不入 git）：
 
 ```
-site-windows\发布\工程管理-v2.5-2026-08-12.exe      201,859,758 B   电脑端，双击即用，免安装（当前版本）
+site-windows\发布\工程管理-v2.6-2026-08-12.exe      201,859,758 B   电脑端，双击即用，免安装（当前版本）
 site-record-app\发布\闪记-v0.21.1-arm64.apk         361 MB   手机端，传到手机安装
 ```
 
 **电脑端**：自包含单文件，不需要装 .NET。放到固定位置后不要再移动（开机自启记录的是绝对路径）。
 文件大小：`201,859,758` 字节
-校验值 SHA256：`1994327322F98B5AB7A6DED45CA52D3B41180FB3FA0148184611F79A0552342E`
+校验值 SHA256：`CB4B23F7F306989564CF71AC9D669E7CC7257B9ED20E11741C84DBF6EFA8C0A4`
 v2 复制以 shadow 出厂，惰性不联网
 
-现用 1.9 数据库升级到 v2.5 不改 schema（当前生产字节副本上已证明：首次及二次运行真实迁移器均 `AppliedChangeCount=0`、完整性 ok、全部应用表计数不变、仍为 shadow）；旧 1.4 数据库仍会自动连续迁移 8 步到 1.9。
-上一版 v2.4（`656A2606…`，schema 1.9）已移入 `发布\历史版本\`，不必再装。
+现用 1.9 数据库升级到 v2.6 不改 schema（当前生产字节副本上已证明：首次及二次运行真实迁移器均 `AppliedChangeCount=0`、完整性 ok、全部应用表计数不变、仍为 shadow）；旧 1.4 数据库仍会自动连续迁移 8 步到 1.9。
+上一版 v2.5（`19943273…`，schema 1.9）已移入 `发布\历史版本\`，不必再装。
 
 **手机端**：arm64 版本。安装后打开设置页确认「与电脑端同步」是开的。
 校验值 SHA256：`685e68e80c907603c86f0706dec70a48b0aac24974a6a6bfa86100845b038663`
@@ -45,7 +45,7 @@ v2 复制以 shadow 出厂，惰性不联网
 
 | 目录 | 是什么 | 状态 |
 | --- | --- | --- |
-| `site-windows\` | 电脑端源码（C#/.NET 8 + WPF）+ 共用设计文档 | **主力**，日常在这里改 |
+| `site-windows\` | 电脑端源码（C#/.NET 10 + WPF）+ 共用设计文档 | **主力**，日常在这里改 |
 | `site-record-app\` | 手机端源码（Kotlin/Android） | **主力**，日常在这里改 |
 | `site-console\` | 旧版电脑端（Python）+ **实时数据库** | **W5 期间保留**，退役时并入 site-windows |
 
@@ -60,7 +60,7 @@ README-工程管理系统.md   ← 本文件
 src\
   SiteWindows.Core\      数据层、写路径、同步、提醒、备份、AI —— 所有业务逻辑
   SiteWindows.App\       界面层（WPF），只消费 Core 接口，不直连数据库
-tests\                   单测（当前 92 项）
+tests\                   单测（当前 641 项：Core 554 + App 87）
 docs\
   发布说明.md            打包与回滚
   验收记录\ 验收截图\ 测试输出\   各里程碑实测留档
@@ -85,7 +85,7 @@ site-console\data\
 ├── 备份\                     软件每日自动备份，保留 14 份
 ├── 迁移备份\                 早期迁移备份，保底不动
 ├── 附件\                     历史照片
-└── W5开跑前底档-*.db         手工存的整轮底档（按 W5 方案存）
+└── M5开跑前底档-2026-08-10.db 手工存的整轮底档（按 W5 方案存）
 ```
 
 **数据库只有一个**：新旧两版电脑端读写同一个 `console.db`。这也是"同一时刻只能开一个电脑端"的原因。W5 退役合并后，数据库将迁到 `site-windows\data\`。
@@ -104,14 +104,14 @@ site-console\data\
 
 ## 五、需要重新构建时
 
-**电脑端**（需 .NET 8 SDK）：
+**电脑端**（需 .NET 10 SDK）：
 ```powershell
 cd D:\CCSwitch\claude\site-windows
 dotnet build SiteWindows.sln
 dotnet test SiteWindows.sln
 dotnet publish src\SiteWindows.App\SiteWindows.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
-产物在 `src\SiteWindows.App\bin\Release\net8.0-windows10.0.18362.0\win-x64\publish\`，**复制一份到 `site-windows\发布\`**。
+产物在 `src\SiteWindows.App\bin\Release\net10.0-windows10.0.18362.0\win-x64\publish\`，**复制一份到 `site-windows\发布\`**。
 
 **手机端**（需 Android Studio / JDK）：
 ```powershell
@@ -133,7 +133,7 @@ cd D:\CCSwitch\claude\site-record-app   ; .\gradlew clean
 
 | 文档 | 内容 |
 | --- | --- |
-| `site-console\设计\02-数据字典.md` | 数据结构权威（当前 v1.4） |
+| `site-console\设计\02-数据字典.md` | 数据结构权威（当前 schema 1.9） |
 | `site-console\设计\03-同步协议.md` | 两端同步契约 |
 | `site-console\设计\09-设计变更记录.md` | CR-001~009 全部裁决与理由 |
 | `site-windows\设计\01-功能界面定稿.md` | 需求权威（功能 10 项 + 界面 10 项） |
