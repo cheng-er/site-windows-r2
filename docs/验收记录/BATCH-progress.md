@@ -28,3 +28,4 @@ CR-064 完成 / 逐元素按 3bce6b8 恢复 18 个直接 999 圆角（BtnPill=14
 e574826 / CR065 W1 主题层 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（契约测试补两条具体几何豁免：细滚动条 7px 滑块半高 3.5、主按钮内层 1px 高光内缩半径 7）
 7a544ac / CR065 W2 窗框与顶栏合并 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（渲染冒烟在离屏环境照常全绿，WindowChrome 惰性）
 2db4781 / CR065 W3 工作台重做 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（行点击/完成圈按旧 XAML 契约传条目 VM 而非 Card，OpenCommand 两分支均以 VM 命中）
+082fbeb / CR065 W4 时间流打磨 / 树外 ArtifactsPath：Debug 0 warning 0 error、Release 0 warning 0 error、Core 554/0/0、App 87/0/0 / 无停点（StatusText 三值 未处理/跟进中/已闭环 已确认，字符串触发器按实际值集挂）
