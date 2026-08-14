@@ -1,0 +1,65 @@
+{
+  "contract_version": "1",
+  "envelope_schema_version": "1.0",
+  "protocol_version": "1.1",
+  "capabilities": [
+    "canonical_five_types",
+    "canonical_six_statuses",
+    "field_presence",
+    "tombstones"
+  ],
+  "canonical_types": [
+    "DAILY_REMINDER",
+    "SITE_FACT",
+    "SITE_ISSUE",
+    "WORK_TASK",
+    "WORK_NOTE"
+  ],
+  "canonical_statuses": [
+    "OPEN",
+    "IN_PROGRESS",
+    "WAITING",
+    "FOLLOW_UP",
+    "DONE",
+    "CANCELLED"
+  ],
+  "legacy_type_projection": {
+    "SITE_ISSUE": "issue",
+    "WORK_TASK": "task",
+    "DAILY_REMINDER": "task",
+    "SITE_FACT": "note",
+    "WORK_NOTE": "note"
+  },
+  "legacy_status_projection": {
+    "OPEN": "未处理",
+    "IN_PROGRESS": "跟进中",
+    "WAITING": "跟进中",
+    "FOLLOW_UP": "跟进中",
+    "DONE": "已闭环",
+    "CANCELLED": "已闭环"
+  },
+  "downlink_events": [
+    "create",
+    "due",
+    "close",
+    "status",
+    "promote",
+    "remind",
+    "delete"
+  ],
+  "tombstone_fields": [
+    "id",
+    "deleted_at",
+    "deleted_at_ms",
+    "origin",
+    "last_known_type"
+  ],
+  "id_rules": {
+    "mobile_prefixes": [
+      "record-",
+      "sj-"
+    ],
+    "pc_prefix": "pc-",
+    "pc_id_preserved_on_mobile": true
+  }
+}

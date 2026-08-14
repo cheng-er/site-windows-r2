@@ -1,0 +1,14 @@
+  姝ｅ湪纭畾瑕佽繕鍘熺殑椤圭洰鈥?
+  鎵€鏈夐」鐩潎鏄渶鏂扮殑锛屾棤娉曡繕鍘熴€?
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.App\debug_win-x64\SiteWindows.App.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)鐨勬祴璇曡繍琛?
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll
+D:\CCSwitch\claude\site-windows-r2\work\A2-gate\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)鐨勬祴璇曡繍琛?
+鎬诲叡 1 涓祴璇曟枃浠朵笌鎸囧畾妯″紡鐩稿尮閰嶃€?
+鎬诲叡 1 涓祴璇曟枃浠朵笌鎸囧畾妯″紡鐩稿尮閰嶃€?
+
+宸查€氳繃! - 澶辫触:     0锛岄€氳繃:   107锛屽凡璺宠繃:     0锛屾€昏:   107锛屾寔缁椂闂? 37 s - SiteWindows.App.Tests.dll (net10.0)
+
+宸查€氳繃! - 澶辫触:     0锛岄€氳繃:   621锛屽凡璺宠繃:     0锛屾€昏:   621锛屾寔缁椂闂? 1 m 22 s - SiteWindows.Core.Tests.dll (net10.0)

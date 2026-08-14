@@ -1,0 +1,59 @@
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugAarMetadata
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:javaPreCompileDebug
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugResources
+> Task :app:mergeDebugAssets
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:kaptGenerateStubsDebugKotlin
+> Task :app:kaptDebugKotlin
+
+> Task :app:compileDebugKotlin
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/main/java/com/site/record/remote/deepseek/DeepSeekNamingClient.kt:87:52 The corresponding parameter in the supertype 'Callback' is named 'e'. This may cause problems when calling this function with named arguments.
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/main/java/com/site/record/ui/timeline/RecordCard.kt:675:48 'FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.FactCheck
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:kaptGenerateStubsDebugUnitTestKotlin
+
+> Task :app:kaptDebugUnitTestKotlin
+警告: 以下选项未被任何处理程序识别: '[room.schemaLocation, kapt.kotlin.generated]'
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/dictation/BundledModelInstallerTest.kt:99:17 Unsafe use of a nullable receiver of type File?
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/dictation/BundledModelInstallerTest.kt:104:13 Unsafe use of a nullable receiver of type File?
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:59:39 'getter for nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm!' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:60:37 'operation: PendingIntent!' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:86:35 'operation: PendingIntent!' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:90:38 'operation: PendingIntent!' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:92:36 'triggerAtTime: Long' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/reminder/ReminderSchedulingPolicyTest.kt:93:36 'triggerAtTime: Long' is deprecated. Deprecated in Java
+w: file:///D:/CCSwitch/claude/site-record-app/app/src/test/java/com/site/record/remote/deepseek/DeepSeekTransportTest.kt:81:9 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+BUILD SUCCESSFUL in 1m 21s
+33 actionable tasks: 33 executed

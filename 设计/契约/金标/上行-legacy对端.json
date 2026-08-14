@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-08-13T12:00:00+08:00",
+  "items": [
+    {
+      "id": "sj-leg-issue",
+      "item_type": "issue",
+      "text": "测试问题A",
+      "status": "未处理",
+      "category": "安全",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:00:00+08:00",
+      "created_at_ms": 1786586400000,
+      "updated_at": "2026-08-13T10:00:00+08:00",
+      "updated_at_ms": 1786586400000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-leg-task",
+      "item_type": "task",
+      "text": "测试问题A",
+      "status": "跟进中",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:01:00+08:00",
+      "created_at_ms": 1786586460000,
+      "updated_at": "2026-08-13T10:01:00+08:00",
+      "updated_at_ms": 1786586460000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-leg-note",
+      "item_type": "note",
+      "text": "测试问题A",
+      "status": "未处理",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:02:00+08:00",
+      "created_at_ms": 1786586520000,
+      "updated_at": "2026-08-13T10:02:00+08:00",
+      "updated_at_ms": 1786586520000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-leg-closed",
+      "item_type": "task",
+      "text": "测试问题A",
+      "status": "已闭环",
+      "result": "测试闭环A",
+      "closed_at": "2026-08-13T11:00:00+08:00",
+      "closed_at_ms": 1786590000000,
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:03:00+08:00",
+      "created_at_ms": 1786586580000,
+      "updated_at": "2026-08-13T11:00:00+08:00",
+      "updated_at_ms": 1786590000000,
+      "created_by": "sj"
+    }
+  ],
+  "recent_closed": [
+    {
+      "id": "sj-leg-closed",
+      "result": "测试闭环A",
+      "closed_at": "2026-08-13T11:00:00+08:00",
+      "closed_at_ms": 1786590000000
+    }
+  ]
+}

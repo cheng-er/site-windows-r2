@@ -42,10 +42,10 @@
     <None Include="..\..\..\site-record-app\app\src\test\resources\daily-log\android-markdown-v1.1.md"
           Link="Fixtures\android-markdown-v1.1.md"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\site-record-app\app\src\test\resources\daily-log\android-markdown-completed-v1.1.md"
+    <None Include="..\..\设计\契约\金标\android-markdown-completed-v1.1.md"
           Link="Fixtures\android-markdown-completed-v1.1.md"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\update-delete-v1.1.json"
+    <None Include="..\..\设计\契约\金标\update-delete-v1.1.json"
           Link="Fixtures\update-delete-v1.1.json"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

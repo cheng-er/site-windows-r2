@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "protocol_version": "1.1",
+  "capabilities": {
+    "canonical_five_types": true,
+    "canonical_six_statuses": true,
+    "field_presence": true,
+    "tombstones": true
+  },
+  "generated_at": "2026-08-16T10:00:00.456+08:00",
+  "live_record": {
+    "id": "sj-clock-delete",
+    "canonical_type": "WORK_TASK",
+    "created_at_ms": 1786842000000,
+    "updated_at_ms": 1786842000123
+  },
+  "events": [
+    {
+      "event": "delete",
+      "item_id": "sj-clock-delete",
+      "payload": {
+        "deleted_at": "2026-08-16T09:00:00.124+08:00",
+        "deleted_at_ms": 1786842000124,
+        "origin": "pc",
+        "last_known_type": "WORK_TASK"
+      }
+    }
+  ],
+  "items": [],
+  "recent_closed": [],
+  "tombstones": [
+    {
+      "id": "sj-clock-delete",
+      "deleted_at": "2026-08-16T09:00:00.124+08:00",
+      "deleted_at_ms": 1786842000124,
+      "origin": "mobile",
+      "last_known_type": "WORK_TASK"
+    }
+  ]
+}

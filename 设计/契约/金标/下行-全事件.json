@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0",
+  "protocol_version": "1.1",
+  "capabilities": {
+    "canonical_five_types": true,
+    "canonical_six_statuses": true,
+    "field_presence": true,
+    "tombstones": true
+  },
+  "generated_at": "2026-08-13T12:00:00+08:00",
+  "events": [
+    {
+      "event": "create",
+      "item_id": "pc-a2-create",
+      "payload": {
+        "text": "测试问题A",
+        "item_type": "task",
+        "canonical_type": "WORK_TASK",
+        "status": "未处理",
+        "canonical_status": "OPEN",
+        "category": "",
+        "photos": [],
+        "rectify_photos": [],
+        "business_date": "2026-08-13",
+        "created_at": "2026-08-13T10:00:00+08:00",
+        "created_by": "pc",
+        "created_at_ms": 1786586400000,
+        "updated_at": "2026-08-13T10:00:00+08:00",
+        "updated_at_ms": 1786586400000,
+        "status_updated_at_ms": 1786586400000,
+        "due_at": "",
+        "due_at_ms": null,
+        "remind_at": "",
+        "remind_at_ms": null,
+        "due_updated_at": "",
+        "due_updated_at_ms": 0,
+        "remind_updated_at": "",
+        "remind_updated_at_ms": 0
+      }
+    },
+    {
+      "event": "due",
+      "item_id": "sj-a2-linked",
+      "payload": {
+        "due_at": "2026-08-14T10:00:00+08:00",
+        "due_at_ms": 1786672800000,
+        "due_updated_at": "2026-08-13T10:10:00+08:00",
+        "due_updated_at_ms": 1786587000000
+      }
+    },
+    {
+      "event": "remind",
+      "item_id": "sj-a2-linked",
+      "payload": {
+        "remind_at": "2026-08-14T08:00:00+08:00",
+        "remind_at_ms": 1786665600000,
+        "remind_updated_at": "2026-08-13T10:11:00+08:00",
+        "remind_updated_at_ms": 1786587060000
+      }
+    },
+    {
+      "event": "status",
+      "item_id": "sj-a2-linked",
+      "payload": {
+        "status": "跟进中",
+        "canonical_status": "IN_PROGRESS",
+        "status_updated_at_ms": 1786587120000
+      }
+    },
+    {
+      "event": "close",
+      "item_id": "sj-a2-linked",
+      "payload": {
+        "closed_at": "2026-08-13T11:00:00+08:00",
+        "closed_at_ms": 1786590000000,
+        "result": "测试闭环A",
+        "canonical_status": "DONE",
+        "status_updated_at_ms": 1786590000000
+      }
+    },
+    {
+      "event": "promote",
+      "item_id": "pc-a2-promote",
+      "payload": {
+        "from_note": "pc-a2-note",
+        "source_item_type": "note",
+        "source_canonical_type": "WORK_NOTE",
+        "item_type": "task",
+        "canonical_type": "WORK_TASK",
+        "canonical_status": "OPEN",
+        "text": "测试问题A",
+        "photos": [],
+        "rectify_photos": [],
+        "business_date": "2026-08-13",
+        "created_at": "2026-08-13T10:20:00+08:00",
+        "created_at_ms": 1786587600000,
+        "updated_at": "2026-08-13T10:20:00+08:00",
+        "updated_at_ms": 1786587600000,
+        "status_updated_at_ms": 1786587600000,
+        "due_at": "",
+        "due_at_ms": null,
+        "due_updated_at": "",
+        "due_updated_at_ms": 0,
+        "remind_at": "",
+        "remind_at_ms": null,
+        "remind_updated_at": "",
+        "remind_updated_at_ms": 0
+      }
+    },
+    {
+      "event": "delete",
+      "item_id": "sj-a2-delete",
+      "payload": {
+        "deleted_at": "2026-08-13T11:30:00+08:00",
+        "deleted_at_ms": 1786591800000,
+        "origin": "pc",
+        "last_known_type": "WORK_TASK"
+      }
+    }
+  ]
+}

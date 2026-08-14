@@ -1,0 +1,7 @@
+A2-4 断言有效性演练（2026-08-13 +08:00）
+1. 将 设计\契约\item-pool-contract.json 的 FOLLOW_UP 临时改为 FOLLOW_UPX（不提交）。
+2. 桌面 ContractDriftTests.ItemPoolContract_MatchesCodeConstants 红：
+   CollectionAssert.AreEquivalent 失败。所需集合包含 <FOLLOW_UP> 的 1 个匹配项。实际集合包含 0 个匹配项。
+3. 手机 ContractDriftTest.contractMatchesKotlinConstants 红：
+   java.lang.AssertionError at ContractDriftTest.kt:32
+4. 改回 FOLLOW_UP 后两仓漂移测试复绿（桌面 4/4，手机 ContractDriftTest BUILD SUCCESSFUL）。
