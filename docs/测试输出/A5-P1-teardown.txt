@@ -1,0 +1,8 @@
+A5-P1 teardown
+rehearsalStopped=True
+archive=D:\CCSwitch\claude\site-windows-r2\work\a5-rehearsal\install-target-已预演-2026-08-14
+archiveExists=True
+packageHasDb=False
+prodPid=23332
+prodCmd="D:\CCSwitch\claude\site-windows-r2\发布\工程管理-v2.10-2026-08-14.exe" --background --db "D:\CCSwitch\claude\site-windows\data\console.db"
+prodAlive=True
