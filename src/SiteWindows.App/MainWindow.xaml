@@ -268,22 +268,6 @@
                 <views:BlazorShellHost Margin="32,24,32,32"
                                        Visibility="{Binding IsBlazorPage, Converter={StaticResource BoolToVisibility}}"/>
 
-                <!-- 抽屉遮罩 + 面板 -->
-                <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">
-                    <Border Background="{DynamicResource DrawerScrimBrush}" MouseLeftButtonDown="OnDrawerMaskClick"/>
-                    <Grid HorizontalAlignment="Right" Width="480">
-                        <Border x:Name="ShadowLayerDrawer"
-                                Background="{DynamicResource PanelBrush}"
-                                CornerRadius="16,0,0,16"
-                                Effect="{StaticResource CardShadow}"/>
-                        <Border Background="{DynamicResource PanelBrush}"
-                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1,0,0,0"
-                                CornerRadius="16,0,0,16">
-                            <views:DossierDrawer DataContext="{Binding Dossier}"/>
-                        </Border>
-                    </Grid>
-                </Grid>
-
                 <!-- 写成功轻提示回执（01 U10；右下角，2.8s 自动消隐） -->
                 <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20"
                       Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">

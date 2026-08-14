@@ -1,0 +1,201 @@
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Diagnostics
+@using System.Windows.Input
+@using System.Windows.Media
+@using SiteWindows.App.ViewModels
+@implements IDisposable
+@inject BlazorAppContext Context
+
+@if (Vm is null || !Vm.HasItem)
+{
+  <div class="loading">正在载入卷宗…</div>
+}
+else
+{
+  <div class="dhead">
+    <div class="dhead-l">
+      <span class="chip dim" style="border:1px solid @BrushCss(Vm.Item!.TypeBrush)">@Vm.Item.TypeLabel</span>
+      @if (!string.IsNullOrEmpty(Vm.Item.StatusText))
+      {
+        <span class="kind"><i style="background:@BrushCss(Vm.Item.StatusDot)"></i>@Vm.Item.StatusText</span>
+      }
+      @if (!string.IsNullOrEmpty(Vm.Item.SourceText))
+      {
+        <span class="hint">@Vm.Item.SourceText</span>
+      }
+    </div>
+    <div class="acts-inline">
+      <button type="button" class="qbtn" @onclick="() => Exec(Vm.EditCommand)">编辑</button>
+      <button type="button" class="qbtn" @onclick="() => Exec(Context.App.CloseDrawerCommand)">关闭</button>
+    </div>
+  </div>
+
+  <div class="dbody">
+    <h3>@Vm.TitleText</h3>
+    @if (!string.IsNullOrEmpty(Vm.ErrorText))
+    {
+      <div class="err">@Vm.ErrorText</div>
+    }
+    <div class="dtext">@Vm.Item.Text</div>
+
+    @if (Vm.HasPhotos)
+    {
+      <div class="dphotos">
+        @foreach (var photo in Vm.Item.Photos)
+        {
+          var src = Context.Photos.ImgSrc(photo);
+          if (src is not null)
+          {
+            <img src="@src" alt="" @onclick="() => OpenPhoto(photo)" />
+          }
+          else if (photo.Exists)
+          {
+            <i class="ph-cap" title="超出内联上限" @onclick="() => OpenPhoto(photo)"></i>
+          }
+          else
+          {
+            <i class="ph-miss">照片缺失</i>
+          }
+        }
+      </div>
+    }
+
+    @if (Vm.HasChecklist)
+    {
+      <div class="dcard">
+        <div class="set-row" style="border:0;padding:0 0 8px">
+          <b>下一步清单</b>
+          <span class="hint">@Vm.Item.NextStepProgressText</span>
+        </div>
+        @foreach (var step in Vm.ChecklistSteps)
+        {
+          <div class="step @(step.IsDone ? "dim" : null)">
+            <button type="button" class="ringbtn" disabled="@(!step.CanToggle)"
+                    @onclick="() => Exec(step.ToggleCommand, step)">
+              <span class="ring @(step.IsDone ? "done" : null)"></span>
+            </button>
+            <span class="t">@step.Text</span>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="dcard">
+      @foreach (var row in Vm.InfoRows)
+      {
+        if (row.Value != "—")
+        {
+          <div class="set-kv"><span class="k">@row.Key</span><span class="v">@row.Value</span></div>
+        }
+      }
+    </div>
+
+    <h4 style="margin-top:16px">时间线</h4>
+    @if (Vm.TimelineEmpty)
+    {
+      <div class="hint" style="margin-top:8px">暂无时间线记录</div>
+    }
+    @foreach (var sec in Vm.TimelineSections)
+    {
+      <div class="tl-sec">
+        <b>@sec.Header</b>
+        @foreach (var e in sec.Entries)
+        {
+          <div class="tl-row">
+            <span class="tl-t">@e.TimeText</span>
+            <div>
+              <span class="chip dim">@e.ActionLabel</span>
+              @if (!string.IsNullOrEmpty(e.ByText))
+              {
+                <span class="hint">@e.ByText</span>
+              }
+              @if (!string.IsNullOrEmpty(e.Content))
+              {
+                <div class="tl-c">@e.Content</div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    @if (Vm.CanClose)
+    {
+      <div class="set-row" style="margin-top:20px">
+        <div class="acts-inline">
+          <button type="button" class="btn primary" @onclick="() => Exec(Vm.CloseCommand)">完成闭环</button>
+          <button type="button" class="btn danger" @onclick="() => Exec(Vm.TerminateCommand)">终止闭环</button>
+        </div>
+        <span class="hint">@Vm.IncompleteStepText</span>
+      </div>
+    }
+  </div>
+}
+
+@code {
+    private DossierViewModel? Vm => Context.App.Dossier;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+
+    protected override void OnInitialized() => HookAll();
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        if (Vm.Item is not null) HookInpc(Vm.Item);
+        HookCol(Vm.InfoRows);
+        HookCol(Vm.ChecklistSteps);
+        HookCol(Vm.TimelineSections);
+        foreach (var step in Vm.ChecklistSteps) HookInpc(step);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DossierViewModel.Item) or nameof(DossierViewModel.HasItem))
+            HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static string BrushCss(Brush? brush) =>
+        brush is SolidColorBrush s ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : "var(--ink3)";
+
+    private static void OpenPhoto(PhotoViewModel photo)
+    {
+        if (!photo.Exists || string.IsNullOrEmpty(photo.FullPath)) return;
+        try { Process.Start(new ProcessStartInfo(photo.FullPath) { UseShellExecute = true }); }
+        catch { /* 打开失败静默忽略，与 DossierDrawer.OnPhotoClick 同 */ }
+    }
+
+    public void Dispose() => ClearHooks();
+}

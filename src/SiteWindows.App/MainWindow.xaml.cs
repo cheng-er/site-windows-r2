@@ -86,8 +86,6 @@ public partial class MainWindow : Window
             App.Current.HideMainWindow();
     }
 
-    private void OnDrawerMaskClick(object sender, MouseButtonEventArgs e) => _vm.IsDrawerOpen = false;
-
     /// <summary>最大化无边框窗口会超出工作区四周各 7px（resize border），用内边距补偿。</summary>
     private void ApplyMaximizedPadding()
     {

@@ -174,7 +174,6 @@ public sealed class XamlRenderSmokeTests
 
     private static IEnumerable<(string Name, Func<FrameworkElement> Factory)> PageFactories()
     {
-        yield return (nameof(DossierDrawer), () => new DossierDrawer());
         yield return (nameof(IssuesPage), () => new IssuesPage());
         yield return (nameof(PlaceholderPage), () => new PlaceholderPage());
         yield return (nameof(ProgressPage), () => new ProgressPage());
