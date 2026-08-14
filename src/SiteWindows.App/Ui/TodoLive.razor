@@ -1,0 +1,230 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Windows.Input
+@implements IDisposable
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入待办…</div>
+  }
+  else
+  {
+    <div class="filters">
+      <label class="selectbox"><b>类型</b>
+        <select @bind="Vm.TypeFilter">
+          @foreach (var o in Vm.TypeOptions) { <option value="@o">@o</option> }
+        </select>
+      </label>
+      <label class="selectbox"><b>状态</b>
+        <select @bind="Vm.StatusFilter">
+          @foreach (var o in Vm.StatusOptions) { <option value="@o">@o</option> }
+        </select>
+      </label>
+      <label class="selectbox"><b>优先级</b>
+        <select @bind="Vm.PriorityFilter">
+          @foreach (var o in Vm.PriorityOptions) { <option value="@o">@o</option> }
+        </select>
+      </label>
+      <span class="fcount">@Vm.SummaryText</span>
+    </div>
+
+    @if (Vm.HasSelection)
+    {
+      <div class="batch">
+        <span>@Vm.SelectedCountText</span>
+        <span>批量改优先级</span>
+        <label class="selectbox rowsel"><b>设为</b>
+          <select value="@Vm.SelectedBatchPriority"
+                  @onchange="e => Vm.SelectedBatchPriority = e.Value as string"
+                  @onclick:stopPropagation="true">
+            @foreach (var opt in Vm.BatchPriorityOptions)
+            {
+              <option value="@opt" selected="@(opt == Vm.SelectedBatchPriority)">@opt</option>
+            }
+          </select>
+        </label>
+        <button type="button" class="softbtn" disabled="@(!Vm.CanApplyBatch)"
+                @onclick="() => Exec(Vm.ApplyBatchCommand)" @onclick:stopPropagation="true">应用</button>
+        <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearSelectionCommand)"
+                @onclick:stopPropagation="true">清除选择</button>
+      </div>
+    }
+
+    @if (!string.IsNullOrEmpty(Vm.ErrorText))
+    {
+      <div class="err">@Vm.ErrorText</div>
+    }
+
+    @foreach (var group in Vm.Groups)
+    {
+      <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.CountText</span></div>
+      @foreach (var row in group.Rows)
+      {
+        <div class="row" @onclick="() => Exec(row.OpenCommand, row)">
+          <input type="checkbox" class="cbx" checked="@row.IsChecked"
+                 @onchange="e => row.IsChecked = e.Value is true"
+                 @onclick:stopPropagation="true" />
+          <button type="button" class="ringbtn" title="完成"
+                  @onclick="() => Exec(row.RingCommand, row)" @onclick:stopPropagation="true">
+            <span class="ring @(row.Card.IsClosed ? "done" : row.IsLate ? "crit" : row.IsDueToday ? "warn" : null)"></span>
+          </button>
+          <span class="body">
+            <span class="t">@row.Title</span>
+            <span class="m">
+              <span class="kind"><i class="@(row.TypeLabel == "现场问题" ? "crit" : "acc")"></i>@row.TypeLabel</span>
+              @if (!string.IsNullOrEmpty(row.NextLineText))
+              {
+                <span>·</span>
+                <span class="@(row.NextActionIsWarning ? "nxt warn" : "nxt")">@row.NextLineText</span>
+              }
+            </span>
+            @if (row.HasChecklist)
+            {
+              <div class="checks" @onclick:stopPropagation="true">
+                <button type="button" class="qbtn" @onclick="() => Exec(row.ToggleChecklistCommand, row)">@row.NextStepProgressText</button>
+                @if (row.IsChecklistExpanded)
+                {
+                  @if (!string.IsNullOrEmpty(row.ChecklistErrorText))
+                  {
+                    <div class="err">@row.ChecklistErrorText</div>
+                  }
+                  @foreach (var step in row.ChecklistSteps)
+                  {
+                    <div class="step @(step.IsDone ? "dim" : null)">
+                      <button type="button" class="ringbtn" disabled="@(!step.CanToggle)"
+                              @onclick="() => Exec(step.ToggleCommand, step)">
+                        <span class="ring @(step.IsDone ? "done" : null)"></span>
+                      </button>
+                      <span class="t">@step.Text</span>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </span>
+          <select class="selectbox rowsel" value="@row.SelectedStatus"
+                  @onchange="e => row.SelectedStatus = e.Value as string ?? row.SelectedStatus"
+                  @onclick:stopPropagation="true">
+            @foreach (var opt in TodoRowViewModel.StatusChoices)
+            {
+              <option value="@opt" selected="@(opt == row.SelectedStatus)">@opt</option>
+            }
+          </select>
+          <select class="selectbox rowsel" value="@row.SelectedPriority"
+                  @onchange="e => row.SelectedPriority = e.Value as string ?? row.SelectedPriority"
+                  @onclick:stopPropagation="true">
+            @foreach (var opt in TodoRowViewModel.PriorityChoices)
+            {
+              <option value="@opt" selected="@(opt == row.SelectedPriority)">@opt</option>
+            }
+          </select>
+          <span class="duecol">
+            @if (row.HasDue)
+            {
+              <b class="@(row.IsLate ? "crit" : row.IsDueToday ? "warn" : null)">@row.DueText</b>
+            }
+          </span>
+        </div>
+      }
+    }
+
+    @if (Vm.IsEmpty)
+    {
+      <div class="empty"><div>没有符合条件的待办</div></div>
+    }
+
+    <div class="sechead">
+      <h4>已完成</h4>
+      <span class="cnt">@Vm.CompletedCountText</span>
+      <button type="button" class="softbtn" @onclick="() => Exec(Vm.ToggleCompletedCommand)">@Vm.CompletedToggleText</button>
+    </div>
+    @if (Vm.IsCompletedExpanded)
+    {
+      @foreach (var row in Vm.CompletedRows)
+      {
+        <div class="row dim" @onclick="() => Exec(row.OpenCommand, row)">
+          <span class="ring done"></span>
+          <span class="body">
+            <span class="t">@row.Title</span>
+            @if (row.HasResult)
+            {
+              <span class="m">@row.ResultText</span>
+            }
+          </span>
+          <span class="duecol">
+            <b>@row.TypeLabel</b>
+            <span>@row.DaysText</span>
+          </span>
+        </div>
+      }
+    }
+  }
+</div>
+
+@code {
+    [Inject] public BlazorTodoContext Context { get; set; } = default!;
+    private TodoViewModel? Vm => Context.Todo;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        HookAll();
+    }
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookCol(Vm.Groups);
+        HookCol(Vm.CompletedRows);
+        HookCol(Vm.TypeOptions);
+        HookCol(Vm.StatusOptions);
+        HookCol(Vm.PriorityOptions);
+        HookCol(Vm.BatchPriorityOptions);
+        foreach (var group in Vm.Groups)
+        {
+            foreach (var row in group.Rows)
+            {
+                HookInpc(row);
+                foreach (var step in row.ChecklistSteps) HookInpc(step);
+            }
+        }
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    public void Dispose() => ClearHooks();
+}

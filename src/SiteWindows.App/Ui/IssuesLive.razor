@@ -1,0 +1,300 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Windows.Input
+@using System.Windows.Media
+@implements IDisposable
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入问题库…</div>
+  }
+  else
+  {
+    @if (!string.IsNullOrEmpty(Vm.ErrorText))
+    {
+      <div class="err">@Vm.ErrorText</div>
+    }
+
+    <div class="sechead"><h4>未闭环问题</h4><span class="hint">按分类浏览，点击问题进入卷宗</span></div>
+    <div class="board">
+      @foreach (var col in Vm.Columns)
+      {
+        <div class="boardcol">
+          <div class="sechead">
+            <h4><i class="coldot" style="background:@BrushCss(col.TitleBrush)"></i>@col.Title</h4>
+            <span class="cnt">@col.CountText</span>
+          </div>
+          @foreach (var card in col.Cards)
+          {
+            <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
+              <div class="rbody">
+                <div class="t">@card.Title</div>
+                @if (!string.IsNullOrEmpty(card.SiteAreaText))
+                {
+                  <div class="nxline"><span class="txt">@card.SiteAreaText</span></div>
+                }
+                <div class="meta">
+                  <span class="chip" style="color:@BrushCss(card.SeverityBrush)">@card.SeverityText</span>
+                  <span class="kind">@card.FoundDaysText</span>
+                  <span class="sp"></span>
+                  <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+    @if (Vm.WallEmpty)
+    {
+      <div class="empty"><div>当前没有未闭环问题</div></div>
+    }
+
+    <div class="sechead"><h4>统计分析</h4><span class="chip dim">@Vm.AiVerdictText</span></div>
+    <div class="statgrid">
+      <div class="statcard">
+        <div class="stathd">
+          <b>@Vm.MonthCategoryTitle</b>
+          <button type="button" class="qbtn" @onclick="() => Vm.MonthCategoryTable = !Vm.MonthCategoryTable">切表格</button>
+        </div>
+        @if (!Vm.MonthCategoryTable)
+        {
+          @foreach (var row in Vm.MonthCategoryRows) { @BarRow(row, false) }
+          <div class="legend">
+            @foreach (var item in Vm.MonthCategoryLegend)
+            {
+              <span class="kind"><i style="background:@BrushCss(item.DotBrush)"></i>@item.Label</span>
+            }
+          </div>
+        }
+        else
+        {
+          @foreach (var row in Vm.MonthCategoryRows) { @KvRow(row) }
+        }
+      </div>
+
+      <div class="statcard">
+        <div class="stathd">
+          <b>严重度分布</b>
+          <button type="button" class="qbtn" @onclick="() => Vm.SeverityTable = !Vm.SeverityTable">切表格</button>
+        </div>
+        @if (!Vm.SeverityTable)
+        {
+          @foreach (var row in Vm.SeverityRows) { @BarRow(row, false) }
+          <div class="legend">
+            @foreach (var item in Vm.SeverityLegend)
+            {
+              <span class="kind"><i style="background:@BrushCss(item.DotBrush)"></i>@item.Label</span>
+            }
+          </div>
+        }
+        else
+        {
+          @foreach (var row in Vm.SeverityRows) { @KvRow(row) }
+        }
+      </div>
+
+      <div class="statcard">
+        <div class="stathd"><b>平均闭环用时</b></div>
+        <div class="num">@Vm.AvgCloseDaysText</div>
+        <div class="foot">@Vm.AvgCloseSubText</div>
+      </div>
+
+      <div class="statcard">
+        <div class="stathd">
+          <b>高频部位</b><span class="hint">按出现次数 · 前五</span>
+          <button type="button" class="qbtn" @onclick="() => Vm.TopAreaTable = !Vm.TopAreaTable">切表格</button>
+        </div>
+        @if (!Vm.TopAreaTable)
+        {
+          @foreach (var row in Vm.TopAreaRows) { @BarRow(row, true) }
+        }
+        else
+        {
+          @foreach (var row in Vm.TopAreaRows) { @KvRow(row) }
+        }
+        @if (Vm.TopAreaRows.Count == 0)
+        {
+          <div class="empty"><div>暂无可统计的部位数据</div></div>
+        }
+      </div>
+
+      <div class="statcard">
+        <div class="stathd">
+          <b>近 6 月趋势</b>
+          <button type="button" class="qbtn" @onclick="() => Vm.TrendTable = !Vm.TrendTable">切表格</button>
+        </div>
+        @if (!Vm.TrendTable)
+        {
+          <div class="trend">
+            @foreach (var row in Vm.TrendRows)
+            {
+              <div class="trendcol">
+                <span>@row.CountText</span>
+                <div class="trendtrack">
+                  <i style="height:@(Pct(row.Fraction))%;background:@BrushCss(row.BarBrush)"></i>
+                </div>
+                <span>@row.Label</span>
+              </div>
+            }
+          </div>
+          <div class="legend"><span class="kind">@Vm.TrendLegend</span></div>
+        }
+        else
+        {
+          @foreach (var row in Vm.TrendRows)
+          {
+            <div class="kv"><span>@row.Label</span><b>@row.CountText</b></div>
+          }
+        }
+      </div>
+
+      <div class="statcard">
+        <div class="stathd">
+          <b>超期未闭环</b>
+          <span class="cnt crit">@Vm.OverdueCountText</span>
+        </div>
+        @foreach (var row in Vm.OverdueRows)
+        {
+          <div class="kv" @onclick="() => Exec(row.OpenCommand, row)" style="cursor:pointer">
+            <span>
+              <span class="t">@row.Title</span>
+              <span class="kind">@row.MetaText</span>
+            </span>
+            <span>
+              <b class="crit">@row.OverdueDaysText</b>
+              <button type="button" class="qbtn" @onclick="() => Exec(row.OpenCommand, row)" @onclick:stopPropagation="true">打开</button>
+            </span>
+          </div>
+        }
+        @if (Vm.OverdueRows.Count == 0)
+        {
+          <div class="empty"><div>当前没有超期问题</div></div>
+        }
+      </div>
+    </div>
+
+    <div class="sechead"><h4>已闭环档案</h4><span class="cnt">@Vm.ArchiveCountText</span></div>
+    <label class="fsearch">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
+      <input @bind="Vm.ArchiveSearch" @bind:event="oninput" placeholder="搜索已闭环问题" />
+    </label>
+    @foreach (var row in Vm.ClosedRows)
+    {
+      <div class="rcard" @onclick="() => Exec(row.OpenCommand, row)">
+        <div class="rbody">
+          <div class="trow">
+            <div class="t">@row.Title</div>
+            <button type="button" class="qbtn" @onclick="() => Exec(row.OpenCommand, row)" @onclick:stopPropagation="true">打开</button>
+          </div>
+          <div class="nxline"><span class="txt">@row.MetaText</span></div>
+          @if (row.HasResult)
+          {
+            <div class="nxline"><span class="txt">@row.ResultText</span></div>
+          }
+          @if (row.HasRectifyPhotos)
+          {
+            <div class="photos">
+              @foreach (var photo in row.RectifyPhotos)
+              {
+                var src = Context.Photos.ImgSrc(photo);
+                if (src is not null)
+                {
+                  <img src="@src" alt="" />
+                }
+                else if (photo.Exists)
+                {
+                  <i class="ph-cap" title="超出内联上限"></i>
+                }
+                else
+                {
+                  <i class="ph-miss">照片缺失</i>
+                }
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+    @if (Vm.ArchiveEmpty)
+    {
+      <div class="empty"><div>没有匹配的已闭环问题</div></div>
+    }
+  }
+</div>
+
+@code {
+    [Inject] public BlazorIssuesContext Context { get; set; } = default!;
+    private IssuesViewModel? Vm => Context.Issues;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        HookAll();
+    }
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookCol(Vm.Columns);
+        HookCol(Vm.MonthCategoryRows);
+        HookCol(Vm.MonthCategoryLegend);
+        HookCol(Vm.SeverityRows);
+        HookCol(Vm.SeverityLegend);
+        HookCol(Vm.TopAreaRows);
+        HookCol(Vm.TrendRows);
+        HookCol(Vm.OverdueRows);
+        HookCol(Vm.ClosedRows);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static string BrushCss(Brush? brush) =>
+        brush is SolidColorBrush s ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : "var(--accent)";
+
+    private static string Pct(double fraction) => $"{Math.Clamp(fraction, 0, 1) * 100:0.##}";
+
+    private RenderFragment BarRow(BarRowViewModel row, bool wide) => @<div class="bar @(wide ? "wide" : null)">
+        <span>@row.Label</span>
+        <div class="track"><i style="width:@(Pct(row.Fraction))%;background:@BrushCss(row.BarBrush)"></i></div>
+        <span>@row.CountText</span>
+    </div>;
+
+    private RenderFragment KvRow(BarRowViewModel row) => @<div class="kv"><span>@row.Label</span><b>@row.CountText</b></div>;
+
+    public void Dispose() => ClearHooks();
+}

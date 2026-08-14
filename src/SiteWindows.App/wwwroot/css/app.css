@@ -139,3 +139,43 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .calcell.today .daynum{border:1px solid var(--accent);color:var(--accent);font-weight:600}
 .calcell.sel .daynum{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
 .calmarks{font-size:12px;color:var(--ink3);line-height:1.4}
+/* B3 待办/问题库：cbx/batch/rowsel 从 R7 §⑤；bar/track/kv 按 R2 条形形态 + R7 令牌（R7 §③ 无独立选择器）。 */
+input.cbx{appearance:none;-webkit-appearance:none;width:20px;height:20px;border-radius:6px;border:2px solid #B9C4D6;flex:none;position:relative;background:transparent;margin:0;cursor:pointer}
+input.cbx:checked{background:var(--accent);border-color:var(--accent)}
+input.cbx:checked::after{content:"";position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/72% no-repeat}
+.batch{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:var(--r-row);
+  padding:10px 18px;margin-top:14px;font-size:13.5px;color:var(--ink2);flex-wrap:wrap}
+.selectbox.rowsel{height:32px;padding:0 8px;font-size:12.5px}
+.selectbox.rowsel select{max-width:96px}
+.row .m .nxt{color:var(--ink3)}
+.row .m .nxt.warn{color:var(--warn-ink)}
+.checks{margin-top:8px}
+.checks .step{display:flex;align-items:center;gap:8px;min-height:36px}
+.checks .step .t{font-size:13.5px;font-weight:400}
+.checks .step.dim .t{color:var(--ink3);text-decoration:line-through;text-decoration-color:#B9C4D6}
+.bar{display:grid;grid-template-columns:64px 1fr 30px;gap:8px;align-items:center;margin-bottom:11px;font-size:12.5px;color:var(--ink2)}
+.bar.wide{grid-template-columns:120px 1fr 40px}
+.track{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.track i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--hair2);font-size:13.5px;color:var(--ink2)}
+.kv:last-child{border-bottom:0}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border-radius:var(--r-card);box-shadow:var(--sh-card)}
+.boardcol{padding:13px 16px;border-right:1px solid var(--hair2);min-width:0}
+.boardcol:last-child{border-right:0}
+.boardcol .sechead{margin:0 0 8px}
+.boardcol .rcard{margin-top:10px}
+.coldot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.statgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:4px}
+.statcard{background:var(--panel);border-radius:var(--r-card);box-shadow:var(--sh-card);padding:16px 14px;min-height:176px}
+.stathd{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.stathd b{font-size:16px;font-weight:700}
+.stathd .hint{font-size:12.5px;color:var(--ink4)}
+.stathd .qbtn{margin-left:auto}
+.statcard .num{font-size:24px;font-weight:700;margin-top:8px}
+.statcard .foot{font-size:12.5px;color:var(--ink3);margin-top:4px}
+.trend{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-items:end}
+.trendcol{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--ink3)}
+.trendtrack{width:22px;height:82px;display:flex;align-items:flex-end}
+.trendtrack i{display:block;width:22px;border-radius:3px 3px 0 0;min-height:2px}

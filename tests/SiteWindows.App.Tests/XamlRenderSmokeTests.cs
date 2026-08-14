@@ -144,6 +144,68 @@ public sealed class XamlRenderSmokeTests
         });
     }
 
+    [TestMethod]
+    public void BlazorTodoPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
+    {
+        // B3：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
+        // DataContext 留空，Wire() 在无 BlazorTodoViewModel 时直接返回。
+        Environment.SetEnvironmentVariable(
+            "SITE_WINDOWS_DB",
+            Path.Combine(Path.GetTempPath(), "cr-b3-blazor-todo-missing.db"));
+        WpfTestHost.Run(() =>
+        {
+            var application = CreateOrConfigureApplication();
+            using var bindingErrors = new BindingErrorScope();
+            try
+            {
+                Assert.AreNotEqual(
+                    DatabasePathPolicy.DefaultDatabasePath,
+                    AppEnvironment.DatabasePath,
+                    "B3 待办页冒烟禁止解析到生产库路径。");
+                var page = new BlazorTodoPage();
+                page.ApplyTemplate();
+                page.Measure(new Size(1280, 720));
+                page.Arrange(new Rect(0, 0, 1280, 720));
+                bindingErrors.AssertNone("BlazorTodoPage/construct-template");
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void BlazorIssuesPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
+    {
+        // B3：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
+        // DataContext 留空，Wire() 在无 BlazorIssuesViewModel 时直接返回。
+        Environment.SetEnvironmentVariable(
+            "SITE_WINDOWS_DB",
+            Path.Combine(Path.GetTempPath(), "cr-b3-blazor-issues-missing.db"));
+        WpfTestHost.Run(() =>
+        {
+            var application = CreateOrConfigureApplication();
+            using var bindingErrors = new BindingErrorScope();
+            try
+            {
+                Assert.AreNotEqual(
+                    DatabasePathPolicy.DefaultDatabasePath,
+                    AppEnvironment.DatabasePath,
+                    "B3 问题库冒烟禁止解析到生产库路径。");
+                var page = new BlazorIssuesPage();
+                page.ApplyTemplate();
+                page.Measure(new Size(1280, 720));
+                page.Arrange(new Rect(0, 0, 1280, 720));
+                bindingErrors.AssertNone("BlazorIssuesPage/construct-template");
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
     private static IEnumerable<(string Theme, bool SidebarDark, Color ExpectedNav)> SidebarCombos()
     {
         yield return (ThemeService.Light, true, Color.FromRgb(0x1E, 0x21, 0x26));

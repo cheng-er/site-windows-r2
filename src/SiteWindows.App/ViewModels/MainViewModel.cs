@@ -73,6 +73,18 @@ public sealed class BlazorRecordViewModel
     public required TimeStreamViewModel Stream { get; init; }
 }
 
+/// <summary>B3：Blazor 待办页路由标记，携带活 TodoViewModel 供视图注入。</summary>
+public sealed class BlazorTodoViewModel
+{
+    public required TodoViewModel Todo { get; init; }
+}
+
+/// <summary>B3：Blazor 问题库页路由标记，携带活 IssuesViewModel 供视图注入。</summary>
+public sealed class BlazorIssuesViewModel
+{
+    public required IssuesViewModel Issues { get; init; }
+}
+
 /// <summary>
 /// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
 /// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
@@ -471,7 +483,9 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             TimeStreamViewModel => "记录",
             BlazorRecordViewModel => "记录",
             TodoViewModel => "待办管理",
+            BlazorTodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
+            BlazorIssuesViewModel => "问题库",
             ProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
@@ -592,8 +606,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 message => AppInteraction.Current.Confirm(message, "同步冲突"));
             _pages["stream"] = new BlazorRecordViewModel { Stream = Stream };
             _pages["workbench"] = new BlazorWorkbenchViewModel { Workbench = Workbench };
-            _pages["todo"] = Todo;
-            _pages["issues"] = Issues;
+            _pages["todo"] = new BlazorTodoViewModel { Todo = Todo };
+            _pages["issues"] = new BlazorIssuesViewModel { Issues = Issues };
             _pages["progress"] = Progress;
             _pages["conflicts"] = SyncConflicts;
             var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
