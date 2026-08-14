@@ -1,0 +1,5 @@
+toDelete:
+SiteWindows="D:\CCSwitch\claude\site-windows\发布\工程管理-v2.0-2026-08-10.exe" --background --db "D:\CCSwitch\claude\site-console\data\console.db" --sync-config "D:\CCSwitch\claude\site-console\app\config.json"
+stillRelated=0
+
+SiteWindowsExists=False

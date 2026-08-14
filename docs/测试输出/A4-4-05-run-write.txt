@@ -1,0 +1,3 @@
+expected="D:\CCSwitch\claude\site-windows-r2\发布\工程管理-v2.10-2026-08-14.exe" --background --db "D:\CCSwitch\claude\site-windows\data\console.db" --sync-config "D:\CCSwitch\claude\site-console\app\config.json"
+readback="D:\CCSwitch\claude\site-windows-r2\发布\工程管理-v2.10-2026-08-14.exe" --background --db "D:\CCSwitch\claude\site-windows\data\console.db" --sync-config "D:\CCSwitch\claude\site-console\app\config.json"
+PASS=True

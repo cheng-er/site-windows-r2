@@ -1,0 +1,8 @@
+src=D:\CCSwitch\claude\site-console
+dst=D:\CCSwitch\claude\site-console-已退役-2026-08-14
+oldGone=True
+newExists=True
+archivedDbSHA=CF963BD52EA304E53FEDA3FDBBB0ED80C5204AB3ADFF2CABF249DA1FA6AAF8BD
+liveDbExists=True
+pid28948=True
+PASS=True

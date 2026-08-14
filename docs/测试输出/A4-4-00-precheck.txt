@@ -1,0 +1,16 @@
+A4-4 step0 precheck  2026-08-14 +08
+writers:
+NONE
+python:
+6420 "C:\Python314\python.exe" -m http.server 8931 --bind 127.0.0.1 --directory D:\CCSwitch\claude\site-windows-r2\设计
+32952 "C:\Python314\python.exe" -m http.server 8932 --bind 127.0.0.1 --directory D:\CCSwitch\claude\site-windows-r2\设计
+42564 "C:\Python314\python.exe" -m http.server 8933 --bind 127.0.0.1 --directory D:\CCSwitch\claude\site-windows-r2\设计
+37636 "C:\Python314\python.exe" -m http.server 8765
+dataFiles=198
+dataBytes=43578002
+diskFree=314040336384
+need2x=87156004
+diskOK=True
+site-windows\data exists=False
+related Run:
+SiteWindows="D:\CCSwitch\claude\site-windows\发布\工程管理-v2.0-2026-08-10.exe" --background --db "D:\CCSwitch\claude\site-console\data\console.db" --sync-config "D:\CCSwitch\claude\site-console\app\config.json"

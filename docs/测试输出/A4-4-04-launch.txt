@@ -1,0 +1,6 @@
+pid=28948
+hasExited=False
+sawPre=True
+preLen=737280
+backups:
+D:\CCSwitch\claude\site-windows\data\备份\1173d3fa3542ec2c\win-console-2026-08-14.db len=651264 mtime=2026-08-13T09:00:41.6684291-07:00

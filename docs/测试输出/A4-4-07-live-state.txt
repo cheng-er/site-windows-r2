@@ -1,0 +1,10 @@
+A4-4/A4-5 live state
+pid28948 exists=True
+cmdline="D:\CCSwitch\claude\site-windows-r2\发布\工程管理-v2.10-2026-08-14.exe" --db "D:\CCSwitch\claude\site-windows\data\console.db"
+Run.SiteWindows="D:\CCSwitch\claude\site-windows-r2\发布\工程管理-v2.10-2026-08-14.exe" --background --db "D:\CCSwitch\claude\site-windows\data\console.db" --sync-config "D:\CCSwitch\claude\site-console\app\config.json"
+site-console exists=False
+retired exists=True
+liveDb exists=True
+cloud:
+上行.json len=10507 mtimeLocal=2026-08-13T16:46:17.0000000-07:00 mtimeUtc=2026-08-13T23:46:17.0000000Z
+下行.json len=107 mtimeLocal=2026-08-13T19:10:46.0000000-07:00 mtimeUtc=2026-08-14T02:10:46.0000000Z
