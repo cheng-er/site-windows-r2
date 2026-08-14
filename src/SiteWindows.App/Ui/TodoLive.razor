@@ -104,7 +104,7 @@
               </div>
             }
           </span>
-          <select class="selectbox rowsel" value="@row.SelectedStatus"
+          <select class="selectbox rowsel" value="@row.SelectedStatus" title="状态（选择即保存）"
                   @onchange="e => row.SelectedStatus = e.Value as string ?? row.SelectedStatus"
                   @onclick:stopPropagation="true">
             @foreach (var opt in TodoRowViewModel.StatusChoices)
@@ -112,7 +112,7 @@
               <option value="@opt" selected="@(opt == row.SelectedStatus)">@opt</option>
             }
           </select>
-          <select class="selectbox rowsel" value="@row.SelectedPriority"
+          <select class="selectbox rowsel" value="@row.SelectedPriority" title="优先级（督办/跟进/记录，选择即保存）"
                   @onchange="e => row.SelectedPriority = e.Value as string ?? row.SelectedPriority"
                   @onclick:stopPropagation="true">
             @foreach (var opt in TodoRowViewModel.PriorityChoices)

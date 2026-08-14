@@ -30,16 +30,27 @@
           {
             <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
               <div class="rbody">
-                <div class="t">@card.Title</div>
-                @if (!string.IsNullOrEmpty(card.SiteAreaText))
+                <div class="t clamp4">@card.Title</div>
+                @* R6 空字段纪律:值为「—」的行不上屏(部位/复查同规) *@
+                @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
                 {
                   <div class="nxline"><span class="txt">@card.SiteAreaText</span></div>
                 }
                 <div class="meta">
-                  <span class="chip" style="color:@BrushCss(card.SeverityBrush)">@card.SeverityText</span>
+                  @if (card.SeverityText == "一般")
+                  {
+                    <span class="chip dim">一般</span>
+                  }
+                  else
+                  {
+                    <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
+                  }
                   <span class="kind">@card.FoundDaysText</span>
                   <span class="sp"></span>
-                  <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
+                  @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
+                  {
+                    <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
+                  }
                 </div>
               </div>
             </div>
