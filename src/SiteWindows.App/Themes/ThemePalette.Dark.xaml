@@ -1,64 +1,64 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- R5 dark palette: it deliberately preserves the same semantic contract as light. -->
-    <Color x:Key="CanvasColor">#181B21</Color>
-    <Color x:Key="PanelColor">#20242C</Color>
-    <Color x:Key="SideColor">#1C2027</Color>
-    <Color x:Key="InkColor">#F1F4F8</Color>
-    <Color x:Key="Ink2Color">#C4CBD5</Color>
-    <Color x:Key="Ink3Color">#929BAA</Color>
-    <Color x:Key="Ink4Color">#778191</Color>
-    <Color x:Key="HairColor">#32FFFFFF</Color>
-    <Color x:Key="Hair2Color">#1FFFFFFF</Color>
+    <!-- B5 块3/4：深色板与浅色同键；值对齐 app.css .dark。 -->
+    <Color x:Key="CanvasColor">#15181D</Color>
+    <Color x:Key="PanelColor">#1D2127</Color>
+    <Color x:Key="SideColor">#20252C</Color>
+    <Color x:Key="InkColor">#E9EDF3</Color>
+    <Color x:Key="Ink2Color">#BCC5D2</Color>
+    <Color x:Key="Ink3Color">#8A94A3</Color>
+    <Color x:Key="Ink4Color">#6E7887</Color>
+    <Color x:Key="HairColor">#1AFFFFFF</Color>
+    <Color x:Key="Hair2Color">#12FFFFFF</Color>
     <Color x:Key="HoverColor">#12FFFFFF</Color>
-    <Color x:Key="AccentColor">#5B88FF</Color>
-    <Color x:Key="AccentSoftColor">#2D5B88FF</Color>
-    <Color x:Key="CritColor">#FF867A</Color>
-    <Color x:Key="CritBgColor">#2BCF5048</Color>
-    <Color x:Key="WarnColor">#F0C766</Color>
-    <Color x:Key="WarnBgColor">#2BB57D15</Color>
-    <Color x:Key="GoodColor">#65C77A</Color>
-    <Color x:Key="GoodBgColor">#2B65C77A</Color>
-    <Color x:Key="NeutralColor">#8792A2</Color>
-    <Color x:Key="TrackColor">#343A45</Color>
+    <Color x:Key="AccentColor">#4E8AF0</Color>
+    <Color x:Key="AccentSoftColor">#2E4E8AF0</Color>
+    <Color x:Key="CritColor">#F0737C</Color>
+    <Color x:Key="CritBgColor">#29F0737C</Color>
+    <Color x:Key="WarnColor">#E0A445</Color>
+    <Color x:Key="WarnBgColor">#2BE0A445</Color>
+    <Color x:Key="GoodColor">#43BE7C</Color>
+    <Color x:Key="GoodBgColor">#2943BE7C</Color>
+    <Color x:Key="NeutralColor">#4A525E</Color>
+    <Color x:Key="TrackColor">#333A44</Color>
     <Color x:Key="ShadowColor">#000000</Color>
     <Color x:Key="BrandStartColor">#5B82FB</Color>
     <Color x:Key="BrandEndColor">#3D68F0</Color>
 
-    <SolidColorBrush x:Key="CanvasBrush" Color="#181B21"/>
-    <SolidColorBrush x:Key="PanelBrush" Color="#20242C"/>
-    <SolidColorBrush x:Key="SideBrush" Color="#1C2027"/>
-    <SolidColorBrush x:Key="InkBrush" Color="#F1F4F8"/>
-    <SolidColorBrush x:Key="Ink2Brush" Color="#C4CBD5"/>
-    <SolidColorBrush x:Key="Ink3Brush" Color="#929BAA"/>
-    <SolidColorBrush x:Key="Ink4Brush" Color="#778191"/>
-    <SolidColorBrush x:Key="HairBrush" Color="#32FFFFFF"/>
-    <SolidColorBrush x:Key="Hair2Brush" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="CanvasBrush" Color="#15181D"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#1D2127"/>
+    <SolidColorBrush x:Key="SideBrush" Color="#20252C"/>
+    <SolidColorBrush x:Key="InkBrush" Color="#E9EDF3"/>
+    <SolidColorBrush x:Key="Ink2Brush" Color="#BCC5D2"/>
+    <SolidColorBrush x:Key="Ink3Brush" Color="#8A94A3"/>
+    <SolidColorBrush x:Key="Ink4Brush" Color="#6E7887"/>
+    <SolidColorBrush x:Key="HairBrush" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="Hair2Brush" Color="#12FFFFFF"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#12FFFFFF"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#5B88FF"/>
-    <SolidColorBrush x:Key="AccentShade2Brush" Color="#7BA3FF"/>
-    <SolidColorBrush x:Key="AccentShade3Brush" Color="#9BB8FF"/>
-    <SolidColorBrush x:Key="AccentShade4Brush" Color="#BDCEFF"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2D5B88FF"/>
-    <SolidColorBrush x:Key="CritBrush" Color="#FF867A"/>
-    <SolidColorBrush x:Key="CritBgBrush" Color="#2BCF5048"/>
-    <SolidColorBrush x:Key="CritBorderBrush" Color="#66FF867A"/>
-    <SolidColorBrush x:Key="WarnBrush" Color="#F0C766"/>
-    <SolidColorBrush x:Key="WarnBgBrush" Color="#2BB57D15"/>
-    <SolidColorBrush x:Key="WarnBorderBrush" Color="#66F0C766"/>
-    <SolidColorBrush x:Key="GoodBrush" Color="#65C77A"/>
-    <SolidColorBrush x:Key="GoodBgBrush" Color="#2B65C77A"/>
-    <SolidColorBrush x:Key="NeutralBrush" Color="#8792A2"/>
-    <SolidColorBrush x:Key="TrackBrush" Color="#343A45"/>
-    <SolidColorBrush x:Key="PageBgBrush" Color="#16191F"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#4E8AF0"/>
+    <SolidColorBrush x:Key="AccentShade2Brush" Color="#6A9CF3"/>
+    <SolidColorBrush x:Key="AccentShade3Brush" Color="#8BB0F6"/>
+    <SolidColorBrush x:Key="AccentShade4Brush" Color="#ADC4F8"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2E4E8AF0"/>
+    <SolidColorBrush x:Key="CritBrush" Color="#F0737C"/>
+    <SolidColorBrush x:Key="CritBgBrush" Color="#29F0737C"/>
+    <SolidColorBrush x:Key="CritBorderBrush" Color="#66F0737C"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#E0A445"/>
+    <SolidColorBrush x:Key="WarnBgBrush" Color="#2BE0A445"/>
+    <SolidColorBrush x:Key="WarnBorderBrush" Color="#66E0A445"/>
+    <SolidColorBrush x:Key="GoodBrush" Color="#43BE7C"/>
+    <SolidColorBrush x:Key="GoodBgBrush" Color="#2943BE7C"/>
+    <SolidColorBrush x:Key="NeutralBrush" Color="#4A525E"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#333A44"/>
+    <SolidColorBrush x:Key="PageBgBrush" Color="#15181D"/>
     <SolidColorBrush x:Key="TopbarBrush" Color="Transparent"/>
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7BA3FF"/>
-    <SolidColorBrush x:Key="ControlFillBrush" Color="#2A303A"/>
-    <SolidColorBrush x:Key="ControlHoverBrush" Color="#363E4B"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3D77DC"/>
+    <SolidColorBrush x:Key="ControlFillBrush" Color="#232830"/>
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#232830"/>
     <SolidColorBrush x:Key="DrawerScrimBrush" Color="#70000000"/>
-    <SolidColorBrush x:Key="FocusRingBrush" Color="#4D5B88FF"/>
-    <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#805B88FF"/>
+    <SolidColorBrush x:Key="FocusRingBrush" Color="#404E8AF0"/>
+    <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#804E8AF0"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#72B7FF"/>
     <SolidColorBrush x:Key="InfoBgBrush" Color="#2B72B7FF"/>
     <SolidColorBrush x:Key="InfoSoftBrush" Color="#2B72B7FF"/>
@@ -67,12 +67,12 @@
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#E8EAED"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#171B21"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#72B7FF"/>
-    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#4772FA"/>
-    <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#3D63E8"/>
-    <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#3355C9"/>
-    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#426BEB"/>
+    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#4E8AF0"/>
+    <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#3D77DC"/>
+    <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#3266C4"/>
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#4E8AF0"/>
     <SolidColorBrush x:Key="AccentTopGlossBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#405B88FF"/>
+    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#404E8AF0"/>
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#38FFFFFF"/>
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#59FFFFFF"/>
 </ResourceDictionary>

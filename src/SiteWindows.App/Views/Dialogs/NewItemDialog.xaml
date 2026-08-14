@@ -13,7 +13,7 @@
         <Style x:Key="TypeToggle" TargetType="RadioButton">
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+            <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -21,7 +21,7 @@
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                                 BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -69,7 +69,7 @@
                 </UniformGrid>
 
                 <!-- 内容 -->
-                <TextBlock Text="内容" Style="{StaticResource MetaText}" Margin="0,14,0,4"/>
+                <TextBlock Text="内容" Style="{StaticResource MetaText}" FontSize="13.5" Margin="0,14,0,4"/>
                 <TextBox Style="{StaticResource InputArea}"
                          Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"/>
 
@@ -80,7 +80,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="分类" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="分类" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <ComboBox Grid.Column="1" Style="{StaticResource FilterCombo}" HorizontalAlignment="Left"
                               ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"/>
                 </Grid>
@@ -92,7 +92,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="严重度" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="严重度" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <ComboBox Grid.Column="1" Style="{StaticResource FilterCombo}" HorizontalAlignment="Left"
                               ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}"/>
                 </Grid>
@@ -104,7 +104,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="优先级" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="优先级" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <ComboBox Grid.Column="1" Style="{StaticResource FilterCombo}" HorizontalAlignment="Left"
                               ItemsSource="{Binding Priorities}" SelectedItem="{Binding SelectedPriority}"/>
                 </Grid>
@@ -115,7 +115,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="部位" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="部位" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                              svc:InputHints.Placeholder="部位或位置"
                              Text="{Binding SiteArea, UpdateSourceTrigger=PropertyChanged}"/>
@@ -127,7 +127,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="关联节点" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="关联节点" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                              svc:InputHints.Placeholder="进度节点编号"
                              Text="{Binding LinkedNode, UpdateSourceTrigger=PropertyChanged}"/>
@@ -139,15 +139,15 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="标签" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="标签" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                              svc:InputHints.Placeholder="逗号分隔"
                              Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}"/>
                 </Grid>
-                <TextBlock Text="逗号分隔" Style="{StaticResource MetaText}" Margin="64,4,0,0"/>
+                <TextBlock Text="逗号分隔" Style="{StaticResource MetaText}" FontSize="13.5" Margin="64,4,0,0"/>
 
                 <!-- 下一步：整块分组（对照 To Do Steps），不跟部位/标签挤在同一列 -->
-                <TextBlock Text="下一步" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"
+                <TextBlock Text="下一步" FontSize="13.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource Ink2Brush}" Margin="0,16,0,0"
                            Visibility="{Binding CanSchedule, Converter={StaticResource BoolToVisibility}}"/>
                 <Border Background="{DynamicResource SideBrush}" CornerRadius="8" Padding="12,2,4,8" Margin="0,8,0,0"
@@ -162,12 +162,12 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="截止" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="截止" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                              svc:InputHints.Placeholder="例如 2026-08-13 18:00"
                              Text="{Binding DueAtText, UpdateSourceTrigger=PropertyChanged}"/>
                 </Grid>
-                <TextBlock Text="示例 2026-08-09 18:00" Style="{StaticResource MetaText}" Margin="64,4,0,0"
+                <TextBlock Text="示例 2026-08-09 18:00" Style="{StaticResource MetaText}" FontSize="13.5" Margin="64,4,0,0"
                            Visibility="{Binding CanSchedule, Converter={StaticResource BoolToVisibility}}"/>
 
                 <!-- 截止留空提示（待补全队列口径，02§五） -->
@@ -184,7 +184,7 @@
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="提醒" Style="{StaticResource MetaText}"/>
+                    <TextBlock Text="提醒" Style="{StaticResource MetaText}" FontSize="13.5"/>
                     <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                              svc:InputHints.Placeholder="例如 2026-08-13 08:00"
                              Text="{Binding RemindAtText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -197,7 +197,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{Binding SniffSourceLabel}" Style="{StaticResource MetaText}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SniffSourceLabel}" Style="{StaticResource MetaText}" FontSize="13.5" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding SniffText}" Margin="0,3,8,0" Foreground="{DynamicResource Ink2Brush}"
                                        TextWrapping="Wrap"/>
                         </StackPanel>

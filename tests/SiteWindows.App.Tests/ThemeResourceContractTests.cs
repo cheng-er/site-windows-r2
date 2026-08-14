@@ -441,7 +441,7 @@ public sealed class ThemeResourceContractTests
                 host.Show();
                 target.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
                 var lightCanvas = (SolidColorBrush)target.Background;
-                Assert.AreEqual(Color.FromRgb(251, 251, 250), lightCanvas.Color, "The live target did not resolve the initial light palette.");
+                Assert.AreEqual(Color.FromRgb(0xF3, 0xF6, 0xFB), lightCanvas.Color, "The live target did not resolve the initial light palette.");
 
                 var settingsPage = new Views.SettingsPage
                 {
@@ -449,15 +449,15 @@ public sealed class ThemeResourceContractTests
                 };
                 var settingsHost = new Window { Content = settingsPage };
                 settingsHost.Show();
-                var settingsCanvas = FindVisualChild<Border>(settingsPage, border => border.Background is SolidColorBrush brush && brush.Color == Color.FromRgb(251, 251, 250));
+                var settingsCanvas = FindVisualChild<Border>(settingsPage, border => border.Background is SolidColorBrush brush && brush.Color == Color.FromRgb(0xF3, 0xF6, 0xFB));
                 Assert.IsNotNull(settingsCanvas, "SettingsPage did not resolve a live CanvasBrush-backed surface in light mode.");
 
                 apply.Invoke(null, ["dark"]);
                 application.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var darkCanvas = (SolidColorBrush)target.Background;
-                Assert.AreEqual(Color.FromRgb(24, 27, 33), darkCanvas.Color, "Dark palette did not update the live resource reference.");
+                Assert.AreEqual(Color.FromRgb(0x15, 0x18, 0x1D), darkCanvas.Color, "Dark palette did not update the live resource reference.");
                 var darkSettingsCanvas = (SolidColorBrush)settingsCanvas.Background;
-                Assert.AreEqual(Color.FromRgb(24, 27, 33), darkSettingsCanvas.Color, "The already-created SettingsPage surface did not react to dark palette activation.");
+                Assert.AreEqual(Color.FromRgb(0x15, 0x18, 0x1D), darkSettingsCanvas.Color, "The already-created SettingsPage surface did not react to dark palette activation.");
                 var darkGood = (SolidColorBrush)application.TryFindResource("GoodBrush");
                 Assert.AreSame(darkGood, ChartPalette.Good,
                     "New chart visuals did not resolve GoodBrush from the active dark palette.");
@@ -476,7 +476,7 @@ public sealed class ThemeResourceContractTests
 
                 apply.Invoke(null, ["light"]);
                 lightCanvas = (SolidColorBrush)target.Background;
-                Assert.AreEqual(Color.FromRgb(251, 251, 250), lightCanvas.Color, "Light palette was not restored.");
+                Assert.AreEqual(Color.FromRgb(0xF3, 0xF6, 0xFB), lightCanvas.Color, "Light palette was not restored.");
                 settingsHost.Close();
                 host.Close();
             }

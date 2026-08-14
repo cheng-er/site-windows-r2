@@ -24,10 +24,10 @@
                 <StackPanel>
                     <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
                         <TextBlock Text="{Binding SourceText}" TextWrapping="Wrap"
-                                   FontSize="{StaticResource FontSmall}"/>
+                                   FontSize="15.5"/>
                     </ScrollViewer>
                     <TextBlock Text="{Binding PhotoCount, StringFormat='照片 {0} 张将一并承接'}"
-                               Style="{StaticResource MetaText}" Margin="0,6,0,0"
+                               Style="{StaticResource MetaText}" FontSize="13.5" Margin="0,6,0,0"
                                Visibility="{Binding HasPhotos, Converter={StaticResource BoolToVisibility}}"/>
                 </StackPanel>
             </Border>
@@ -38,7 +38,7 @@
                     <ColumnDefinition Width="64"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="截止" Style="{StaticResource MetaText}"/>
+                <TextBlock Text="截止" Style="{StaticResource MetaText}" FontSize="13.5"/>
                 <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                          svc:InputHints.Placeholder="例如 2026-08-13 18:00"
                          Text="{Binding DueAtText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -50,7 +50,7 @@
                     <ColumnDefinition Width="64"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="提醒" Style="{StaticResource MetaText}"/>
+                <TextBlock Text="提醒" Style="{StaticResource MetaText}" FontSize="13.5"/>
                 <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
                          svc:InputHints.Placeholder="例如 2026-08-13 08:00"
                          Text="{Binding RemindAtText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -62,13 +62,13 @@
                     <ColumnDefinition Width="64"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="优先级" Style="{StaticResource MetaText}"/>
+                <TextBlock Text="优先级" Style="{StaticResource MetaText}" FontSize="13.5"/>
                 <ComboBox Grid.Column="1" Style="{StaticResource FilterCombo}" HorizontalAlignment="Left"
                           ItemsSource="{Binding Priorities}" SelectedItem="{Binding SelectedPriority}"/>
             </Grid>
 
             <!-- 下一步：整块分组，对照 To Do Steps -->
-            <TextBlock Text="下一步" FontSize="{StaticResource FontSmall}" FontWeight="SemiBold"
+            <TextBlock Text="下一步" FontSize="13.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Ink2Brush}" Margin="0,16,0,0"/>
             <TextBox Style="{StaticResource InputBox}" Margin="0,8,0,0"
                      svc:InputHints.Placeholder="由谁、在何时、完成什么"

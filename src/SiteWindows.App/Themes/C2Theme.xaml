@@ -83,7 +83,7 @@
         <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="BorderBrush" Value="{DynamicResource HairBrush}"/>
-        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="CornerRadius" Value="14"/>
     </Style>
 
     <!-- ══ 按钮：幽灵（C2 .btn）/ 主按钮（C2 .btn.primary）/ 图标按钮 ══ -->
@@ -91,7 +91,7 @@
         <Setter Property="MinHeight" Value="40"/>
         <Setter Property="Padding" Value="14,0"/>
         <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+        <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -100,7 +100,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            CornerRadius="10" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -116,7 +116,7 @@
         </Setter>
     </Style>
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource Btn}">
-        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="MinHeight" Value="40"/>
         <Setter Property="Padding" Value="16,0"/>
         <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
@@ -124,8 +124,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{DynamicResource AccentPrimaryBrush}"
-                            BorderBrush="{DynamicResource AccentEdgeBrush}" BorderThickness="1"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="0"
+                            CornerRadius="10" Padding="{TemplateBinding Padding}">
                             <!-- 覆盖全局 TextBlock.Foreground=Ink，否则紫底上会画出黑字 -->
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               RecognizesAccessKey="True"
@@ -170,7 +170,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            CornerRadius="10" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -436,7 +436,7 @@
         <Setter Property="MinWidth" Value="128"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+        <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
@@ -445,7 +445,7 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ComboBoxItem">
-                                    <Border x:Name="Bd" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                    <Border x:Name="Bd" CornerRadius="10" Padding="{TemplateBinding Padding}"
                                             Background="Transparent">
                                     <ContentPresenter/>
                                 </Border>
@@ -473,7 +473,7 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
                                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                            CornerRadius="8">
+                                            CornerRadius="10">
                                         <Grid>
                                             <ContentPresenter Margin="8,0,32,0" VerticalAlignment="Center"
                                                               Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
@@ -566,7 +566,7 @@
     <Style x:Key="InputBox" TargetType="TextBox">
         <Setter Property="MinHeight" Value="40"/>
         <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+        <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
         <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -578,7 +578,7 @@
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Bd" Background="{DynamicResource ControlFillBrush}"
                             BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                            CornerRadius="8">
+                            CornerRadius="10">
                         <Grid>
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="Center"/>
@@ -604,6 +604,7 @@
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PanelBrush}"/>
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
