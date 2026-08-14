@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -8,8 +7,8 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using SiteWindows.App.ViewModels;
 using SiteWindows.App.Services;
+using SiteWindows.App.ViewModels;
 using SiteWindows.App.Views;
 using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
@@ -174,16 +173,7 @@ public sealed class XamlRenderSmokeTests
 
     private static IEnumerable<(string Name, Func<FrameworkElement> Factory)> PageFactories()
     {
-        yield return (nameof(IssuesPage), () => new IssuesPage());
         yield return (nameof(PlaceholderPage), () => new PlaceholderPage());
-        yield return (nameof(ProgressPage), () => new ProgressPage());
-        yield return (nameof(SettingsPage), () => new SettingsPage
-        {
-            DataContext = new SettingsSmokeViewModel(),
-        });
-        yield return (nameof(TimeStreamPage), () => new TimeStreamPage());
-        yield return (nameof(TodoPage), () => new TodoPage());
-        yield return (nameof(WorkbenchPage), () => new WorkbenchPage());
         yield return (nameof(CompletionPanelView), () => new CompletionPanelView());
         yield return (nameof(NextStepsEditor), () => new NextStepsEditor());
     }
@@ -342,76 +332,4 @@ public sealed class XamlRenderSmokeTests
         public override void WriteLine(string? message) => Write(message);
     }
 
-    private sealed class SettingsSmokeViewModel
-    {
-        public string SyncConfigurationText => "隔离配置";
-        public string SyncStateText => "同步正常";
-        public string LastSyncText => "2026-08-10 12:00:00";
-        public string SyncAgeText => "刚刚";
-        public string SyncCountText => "上行 1 · 下行 2";
-        public string SyncFailureText => "无";
-        public string SyncHistoryText => "最近同步成功";
-        public bool CanSync => true;
-        public object? SyncNowCommand => null;
-        public object? OpenWebDavConfigCommand => null;
-        public string AiBaseUrl { get; set; } = "";
-        public string AiModel { get; set; } = "";
-        public string AiKeyPlaceholder => "未配置";
-        public string AiStateText => "AI 未配置";
-        public bool IsAiIdle => true;
-        public RecurrenceSmokeViewModel Recurrence { get; } = new();
-        public bool MultiEndpointEnabled { get; set; } = true;
-        public bool PeerSectionActive => true;
-        public string DeviceId { get; private set; } = "pc-office";
-        public string PeerRemark { get; set; } = "办公室主机";
-        public string PeerRole { get; set; } = "primary";
-        public object? ExchangePeerCommand => null;
-        public string PeerStatusText => "已合并 1 个对端";
-        public ObservableCollection<PeerStatusRowViewModel> PeerSummaries { get; } =
-        [
-            new("pc-home", "2026-08-10 12:00:00", 3, 1, "合并完成"),
-        ];
-        public bool IsAutoStartEnabled { get; set; }
-        public string AutoStartStateText => "未启用";
-        public bool ExitOnClose { get; set; }
-        public bool IsDarkTheme { get; set; }
-        public string BackupStateText => "最近 2026-08-10 12:00:00";
-        public object? BackupNowCommand => null;
-        public object? OpenAuditLogCommand => null;
-        public string SystemMessage => "";
-        public string SchemaVersionText => "1.8";
-        public string DatabasePathText => @"D:\site-console\data\console.db";
-        public string LastBackupText => "2026-08-10 12:00:00 · 共 3 份";
-        public string LastSettlementText => "2026-08-10";
-        public string TimeSemanticsText => "计划日期按站点 +08 自然日显示；提醒时刻为 +08 时间点。";
-        public string ReminderDiagnosticsText => "无";
-        public string DiagnosticLogPath => @"C:\Users\site\AppData\Local\SiteWindows\logs\diagnostic.log";
-    }
-
-    private sealed class RecurrenceSmokeViewModel
-    {
-        public bool HasSuggestion => false;
-        public string SuggestionSourceLabel => "";
-        public string SuggestionText => "";
-        public object? NewCommand => null;
-        public object? IgnoreSuggestionCommand => null;
-        public object? AcceptSuggestionCommand => null;
-        public ObservableCollection<RecurrenceSmokeRow> Rows { get; } =
-        [
-            new(),
-        ];
-    }
-
-    private sealed class RecurrenceSmokeRow
-    {
-        public string Name => "每周巡检";
-        public string RhythmText => "每周";
-        public string LeadText => "提前 1 天";
-        public string NextDueText => "2026-08-11";
-        public bool IsEnabled => true;
-        public string EnabledText => "启用";
-        public object? ToggleCommand => null;
-        public object? EditCommand => null;
-        public object? DeleteCommand => null;
-    }
 }

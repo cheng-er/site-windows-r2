@@ -281,10 +281,8 @@ public sealed class ThemeResourceContractTests
                 $"{relative} must resolve newly rendered brushes from the active semantic palette.");
         }
 
-        var timeStream = File.ReadAllText(Path.Combine(appDirectory, "Views", "TimeStreamPage.xaml"));
-        StringAssert.Contains(timeStream,
-            "TargetName=\"SelectionOutline\" Property=\"BorderBrush\" Value=\"{DynamicResource SelectionOutlineBrush}\"",
-            "The selected-day outline must use the stronger semantic outline token, not the faint focus ring.");
+        // B5：TimeStreamPage 已拆除。选中日描边改走 Blazor RecordLive 令牌，
+        // WPF 侧只保留色板键 SelectionOutlineBrush（RequiredPaletteKeys 已覆盖）。
     }
 
     [TestMethod]
@@ -312,9 +310,6 @@ public sealed class ThemeResourceContractTests
                 Assert.IsNotNull(lightCardShadow);
                 Assert.AreEqual(Color.FromRgb(0x1F, 0x29, 0x37), lightCardShadow.Color,
                     "浅色主题下 CardShadow 必须解析浅色 ShadowColor。");
-                var lightSeg = RenderTimeStreamSelectedAndReadEffect();
-                Assert.AreEqual(Color.FromRgb(0x1F, 0x29, 0x37), lightSeg,
-                    "浅色主题下 TimeStream 段选选中态投影必须解析浅色 ShadowColor。");
 
                 var service = typeof(App).Assembly.GetType("SiteWindows.App.Services.ThemeService")!;
                 service.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static, [typeof(string)])!
@@ -325,38 +320,12 @@ public sealed class ThemeResourceContractTests
                 Assert.IsNotNull(darkCardShadow);
                 Assert.AreEqual(Color.FromRgb(0, 0, 0), darkCardShadow.Color,
                     "深色主题下 CardShadow 必须解析深色 ShadowColor。");
-                var darkSeg = RenderTimeStreamSelectedAndReadEffect();
-                Assert.AreEqual(Color.FromRgb(0, 0, 0), darkSeg,
-                    "深色主题下 TimeStream 段选选中态投影必须解析深色 ShadowColor。");
             }
             finally
             {
                 ClearThemeResources(application);
             }
         });
-    }
-
-    private static Color RenderTimeStreamSelectedAndReadEffect()
-    {
-        var page = new Views.TimeStreamPage();
-        var host = new Window { Content = page };
-        try
-        {
-            host.Show();
-            var segmented = FindVisualChild<RadioButton>(page, _ => true)
-                ?? throw new AssertFailedException("TimeStreamPage 未找到段选 RadioButton。");
-            segmented.IsChecked = true;
-            page.UpdateLayout();
-            var shadowLayer = segmented.Template.FindName("ShadowLayerSegRadio", segmented) as Border
-                ?? throw new AssertFailedException("SegRadio 模板缺少 ShadowLayerSegRadio。");
-            var effect = shadowLayer.Effect as DropShadowEffect
-                ?? throw new AssertFailedException("SegRadio 选中态未挂投影。");
-            return effect.Color;
-        }
-        finally
-        {
-            host.Close();
-        }
     }
 
     [TestMethod]
@@ -410,8 +379,8 @@ public sealed class ThemeResourceContractTests
     [TestMethod]
     public void SettingsThemeToggle_SwitchesTheConcreteApplicationPalette()
     {
-        var settingsXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Views", "SettingsPage.xaml"));
-        StringAssert.Contains(settingsXaml, "IsChecked=\"{Binding IsDarkTheme, Mode=TwoWay}\"");
+        var settingsLive = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "Ui", "SettingsLive.razor"));
+        StringAssert.Contains(settingsLive, "IsDarkTheme");
         var isDarkTheme = typeof(SettingsViewModel).GetProperty("IsDarkTheme");
         Assert.IsNotNull(isDarkTheme, "Settings view model must expose the persisted dark-theme switch.");
         Assert.AreEqual(typeof(bool), isDarkTheme.PropertyType);
@@ -443,21 +412,10 @@ public sealed class ThemeResourceContractTests
                 var lightCanvas = (SolidColorBrush)target.Background;
                 Assert.AreEqual(Color.FromRgb(0xF3, 0xF6, 0xFB), lightCanvas.Color, "The live target did not resolve the initial light palette.");
 
-                var settingsPage = new Views.SettingsPage
-                {
-                    DataContext = new SettingsSmokeViewModel(),
-                };
-                var settingsHost = new Window { Content = settingsPage };
-                settingsHost.Show();
-                var settingsCanvas = FindVisualChild<Border>(settingsPage, border => border.Background is SolidColorBrush brush && brush.Color == Color.FromRgb(0xF3, 0xF6, 0xFB));
-                Assert.IsNotNull(settingsCanvas, "SettingsPage did not resolve a live CanvasBrush-backed surface in light mode.");
-
                 apply.Invoke(null, ["dark"]);
                 application.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var darkCanvas = (SolidColorBrush)target.Background;
                 Assert.AreEqual(Color.FromRgb(0x15, 0x18, 0x1D), darkCanvas.Color, "Dark palette did not update the live resource reference.");
-                var darkSettingsCanvas = (SolidColorBrush)settingsCanvas.Background;
-                Assert.AreEqual(Color.FromRgb(0x15, 0x18, 0x1D), darkSettingsCanvas.Color, "The already-created SettingsPage surface did not react to dark palette activation.");
                 var darkGood = (SolidColorBrush)application.TryFindResource("GoodBrush");
                 Assert.AreSame(darkGood, ChartPalette.Good,
                     "New chart visuals did not resolve GoodBrush from the active dark palette.");
@@ -477,7 +435,6 @@ public sealed class ThemeResourceContractTests
                 apply.Invoke(null, ["light"]);
                 lightCanvas = (SolidColorBrush)target.Background;
                 Assert.AreEqual(Color.FromRgb(0xF3, 0xF6, 0xFB), lightCanvas.Color, "Light palette was not restored.");
-                settingsHost.Close();
                 host.Close();
             }
             finally
@@ -529,20 +486,4 @@ public sealed class ThemeResourceContractTests
         }
     }
 
-    private static T? FindVisualChild<T>(DependencyObject parent, Func<T, bool> predicate) where T : DependencyObject
-    {
-        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
-        {
-            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index);
-            if (child is T match && predicate(match)) return match;
-            if (FindVisualChild(child, predicate) is { } nested) return nested;
-        }
-
-        return null;
-    }
-
-    private sealed class SettingsSmokeViewModel
-    {
-        public bool IsDarkTheme { get; set; }
-    }
 }

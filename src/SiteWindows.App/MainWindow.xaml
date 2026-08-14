@@ -19,26 +19,8 @@
         <DataTemplate DataType="{x:Type vm:PlaceholderPageViewModel}">
             <views:PlaceholderPage/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:WorkbenchViewModel}">
-            <views:WorkbenchPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:TimeStreamViewModel}">
-            <views:TimeStreamPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:TodoViewModel}">
-            <views:TodoPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:IssuesViewModel}">
-            <views:IssuesPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ProgressViewModel}">
-            <views:ProgressPage/>
-        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SyncConflictViewModel}">
             <views:SyncConflictPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
-            <views:SettingsPage/>
         </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>

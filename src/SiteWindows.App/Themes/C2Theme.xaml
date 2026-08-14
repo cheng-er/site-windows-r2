@@ -21,25 +21,17 @@
     <sys:Double x:Key="FontCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
     <sys:Double x:Key="FontLabel" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
     <sys:Double x:Key="FontTiny" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
-    <sys:Double x:Key="FontMini" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
     <sys:Double x:Key="FontPageTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">20</sys:Double>
     <sys:Double x:Key="LineTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">28</sys:Double>
     <sys:Double x:Key="LineHeading" xmlns:sys="clr-namespace:System;assembly=mscorlib">24</sys:Double>
     <sys:Double x:Key="LineBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">22</sys:Double>
-    <sys:Double x:Key="LineMeta" xmlns:sys="clr-namespace:System;assembly=mscorlib">20</sys:Double>
     <FontFamily x:Key="AppFont">Segoe UI, Microsoft YaHei UI</FontFamily>
     <GridLength x:Key="SideWidth">240</GridLength>
-    <!-- 正文限宽约 64ch（中文全角 ≈ 13px/字，取 680pt 近似） -->
-    <sys:Double x:Key="TextMaxWidth" xmlns:sys="clr-namespace:System;assembly=mscorlib">680</sys:Double>
 
     <!-- ══ 转换器 ══ -->
     <app:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
     <app:BoolToVisibilityConverter x:Key="BoolToVisibilityInvert" Invert="True"/>
     <app:EmptyToVisibilityConverter x:Key="EmptyToCollapsed"/>
-    <app:EmptyToVisibilityConverter x:Key="EmptyToVisible" Invert="True"/>
-    <app:FractionWidthConverter x:Key="FractionWidth"/>
-    <app:EnumBooleanConverter x:Key="EnumBooleanConverter"/>
-    <app:CountToVisibilityConverter x:Key="CountToVisibility"/>
 
     <!-- ══ 图标（C2 内联 SVG → StreamGeometry，16×16，描边 1.5） ══ -->
     <StreamGeometry x:Key="IconHome">M2,8 L8,3 L14,8 V14 A1,1 0 0 1 13,15 H3 A1,1 0 0 1 2,14 V8 Z</StreamGeometry>
@@ -57,7 +49,6 @@
     <StreamGeometry x:Key="IconMinimize">M3.5,8 H12.5</StreamGeometry>
     <StreamGeometry x:Key="IconMaximize">M3.5,3.5 H12.5 V12.5 H3.5 Z</StreamGeometry>
     <StreamGeometry x:Key="IconRestore">M5.5,5.5 V3.5 H12.5 V10.5 H10.5 M3.5,5.5 H10.5 V12.5 H3.5 Z</StreamGeometry>
-    <StreamGeometry x:Key="IconSearch">M11,7 A4,4 0 1 0 3,7 A4,4 0 1 0 11,7 Z M10,10 L14,14</StreamGeometry>
     <StreamGeometry x:Key="IconCheck">M3.5,8.5 L6.5,11.5 L12.5,4.5</StreamGeometry>
     <StreamGeometry x:Key="IconArrowUp">M8,12.5 V3.5 M4.5,7 L8,3.5 L11.5,7</StreamGeometry>
     <StreamGeometry x:Key="IconArrowDown">M8,3.5 V12.5 M4.5,9 L8,12.5 L11.5,9</StreamGeometry>
@@ -185,34 +176,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- R6: soft-accent row action（确认入账等成排主操作；一屏只留顶栏一枚实色主按钮） -->
-    <Style x:Key="BtnSoft" TargetType="Button">
-        <Setter Property="MinHeight" Value="36"/>
-        <Setter Property="Padding" Value="12,0"/>
-        <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-        <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{DynamicResource AccentSoftBrush}"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftHoverBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
     <!-- R1-补遗：启停/开关药丸（CheckBox 换皮）→ R5 真药丸：44×24 全圆角 + 18px 正圆滑块 + 滑移缓动 -->
     <Style x:Key="PillToggle" TargetType="CheckBox">
         <Setter Property="MinHeight" Value="28"/>
@@ -265,66 +228,6 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Track" Property="Opacity" Value="0.45"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- R1：分条进度徽标药丸 -->
-    <Style x:Key="BtnPill" TargetType="Button">
-        <Setter Property="MinHeight" Value="28"/>
-        <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
-        <Setter Property="Background" Value="{DynamicResource ControlFillBrush}"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                            CornerRadius="14" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <!-- 图表「切表格」开关：幽灵描边 ToggleButton，选中态浅强调底 -->
-    <Style x:Key="BtnToggleSmall" TargetType="ToggleButton">
-        <Setter Property="MinHeight" Value="30"/>
-        <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-        <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
-                            BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -512,55 +415,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="FilterTextBox" TargetType="TextBox">
-        <Setter Property="Height" Value="40"/>
-        <Setter Property="MinWidth" Value="220"/>
-        <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-        <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
-        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
-                    <Grid>
-                        <Border x:Name="Outer" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Opacity="0"/>
-                        <Border x:Name="Bd" Background="{DynamicResource PanelBrush}"
-                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1"
-                                CornerRadius="8" Margin="1">
-                            <Grid Margin="12,0">
-                                <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource Ink4Brush}"
-                                      StrokeThickness="1.3" Stretch="Uniform" Width="13" Height="13"
-                                      HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                                <ScrollViewer x:Name="PART_ContentHost" Margin="22,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{TemplateBinding svc:InputHints.Placeholder}"
-                                           Margin="22,0,0,0" VerticalAlignment="Center"
-                                           FontFamily="{TemplateBinding FontFamily}"
-                                           FontSize="{TemplateBinding FontSize}"
-                                           Foreground="{DynamicResource Ink4Brush}" IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Grid>
-                        </Border>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Outer" Property="Opacity" Value="1"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- ══ 弹窗录入控件：贴边文字（To Do 明细）、获焦才描强调色 ══ -->
     <Style x:Key="InputBox" TargetType="TextBox">
@@ -621,84 +475,17 @@
     </Style>
 
     <!-- ══ 杂项 ══ -->
-    <!-- R1：类型小签药丸化 -->
-    <Style x:Key="KindChip" TargetType="Border">
-        <Setter Property="BorderBrush" Value="{DynamicResource HairBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="11"/>
-        <Setter Property="Padding" Value="7,1"/>
-    </Style>
     <!-- 节头（C2 .shead h2） -->
     <Style x:Key="SectionHeader" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{StaticResource FontTitle}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="LineHeight" Value="{StaticResource LineHeading}"/>
     </Style>
-    <!-- 列表行（待办定稿）：贴页底、无卡片框、悬停浅底 -->
-    <Style x:Key="ListRow" TargetType="Border">
-        <Setter Property="Padding" Value="4,8,12,8"/>
-        <Setter Property="MinHeight" Value="48"/>
-        <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
-            </Trigger>
-        </Style.Triggers>
-    </Style>
     <!-- 元数据行小字 -->
     <Style x:Key="MetaText" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <!-- 筛选字段名 -->
-    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource MetaText}">
-        <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
-        <Setter Property="FontWeight" Value="Medium"/>
-    </Style>
-    <!-- 待办行批量勾选：18px 方框居中于 40px 命中区，避免贴上左侧优先级色条 -->
-    <Style x:Key="TodoRowCheck" TargetType="CheckBox">
-        <Setter Property="Width" Value="40"/>
-        <Setter Property="Height" Value="40"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="CheckBox">
-                    <Border Background="Transparent" Width="40" Height="40">
-                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4"
-                                BorderThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Background="{DynamicResource PanelBrush}"
-                                BorderBrush="{DynamicResource ChoiceBorderBrush}"
-                                Opacity="0">
-                            <Path x:Name="Mark" Data="{StaticResource IconCheck}" Width="11" Height="11"
-                                  Stretch="Uniform" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
-                                  Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                            <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                        </Trigger>
-                        <DataTrigger Binding="{Binding ShowBatchCheck}" Value="True">
-                            <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
-                            <Setter TargetName="Box" Property="Opacity" Value="1"/>
-                        </DataTrigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
 
     <!-- R6: 全局细滚动条（11px 槽、7px 圆头滑块、轨道透明、无箭头）。横道图底部横条与竖条同用此样式。 -->
