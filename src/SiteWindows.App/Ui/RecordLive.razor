@@ -1,0 +1,278 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Windows.Input
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IJSRuntime JS
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入记录…</div>
+  }
+  else
+  {
+    <div class="recbar">
+      <span class="fcount">@Vm.SummaryText</span>
+      <div class="seg">
+        <button type="button" class="@(Vm.IsCalendarMode ? "on" : null)" @onclick="() => Vm.IsCalendarMode = true">月历</button>
+        <button type="button" class="@(Vm.IsListMode ? "on" : null)" @onclick="() => Vm.IsListMode = true">列表</button>
+      </div>
+    </div>
+
+    @if (Vm.IsCalendarMode)
+    {
+      <div class="calbar">
+        <div>
+          <h3>@Vm.Calendar.MonthTitle</h3>
+          <div class="sub">@Vm.Calendar.SelectedSummary</div>
+        </div>
+        <div class="calnav">
+          <button type="button" class="qbtn" @onclick="() => Exec(Vm.Calendar.PrevMonthCommand)">‹</button>
+          <button type="button" class="qbtn" @onclick="() => Exec(Vm.Calendar.TodayCommand)">回到今天</button>
+          <button type="button" class="qbtn" @onclick="() => Exec(Vm.Calendar.NextMonthCommand)">›</button>
+        </div>
+      </div>
+    }
+
+    @if (Vm.IsListMode)
+    {
+      <div class="filters">
+        <label class="selectbox"><b>类型</b>
+          <select @bind="Vm.TypeFilter">
+            @foreach (var o in Vm.TypeOptions) { <option value="@o">@o</option> }
+          </select>
+        </label>
+        <label class="selectbox"><b>类别</b>
+          <select @bind="Vm.CategoryFilter">
+            @foreach (var o in Vm.CategoryOptions) { <option value="@o">@o</option> }
+          </select>
+        </label>
+        <label class="selectbox"><b>部位</b>
+          <select @bind="Vm.AreaFilter">
+            @foreach (var o in Vm.AreaOptions) { <option value="@o">@o</option> }
+          </select>
+        </label>
+        <label class="selectbox"><b>标签</b>
+          <select @bind="Vm.TagFilter">
+            @foreach (var o in Vm.TagOptions) { <option value="@o">@o</option> }
+          </select>
+        </label>
+        <label class="fsearch">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
+          <input @bind="Vm.SearchText" @bind:event="oninput" placeholder="搜索原文 / 下一步" />
+        </label>
+      </div>
+    }
+
+    @if (!string.IsNullOrEmpty(Vm.ErrorText))
+    {
+      <div class="err">@Vm.ErrorText</div>
+    }
+
+    @if (Vm.IsCalendarMode)
+    {
+      <div class="calweek">
+        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span>
+        <span class="wkend">六</span><span class="wkend">日</span>
+      </div>
+      <div class="calgrid">
+        @foreach (var cell in Vm.Calendar.Cells)
+        {
+          <button type="button"
+                  class="calcell @(cell.IsInMonth ? null : "out") @(cell.IsToday ? "today" : null) @(cell.IsSelected ? "sel" : null)"
+                  disabled="@(!cell.IsInMonth)"
+                  @onclick="() => Exec(cell.SelectCommand, cell)">
+            <span class="daynum">@cell.DayNumberText</span>
+            @if (!string.IsNullOrEmpty(cell.MarksText))
+            {
+              <span class="calmarks">@cell.MarksText</span>
+            }
+          </button>
+        }
+      </div>
+    }
+
+    @if (Vm.IsListMode)
+    {
+      @foreach (var section in Vm.Sections)
+      {
+        <div class="dayhead" id="@($"day-{section.Date:yyyyMMdd}")">
+          <b>@section.Header</b>
+          <span>@section.CountText</span>
+          @if (section.HasDailyLog)
+          {
+            <button type="button" class="qbtn go" @onclick="() => Exec(Vm.ToggleDailyLogCommand, section)" @onclick:stopPropagation="true">当天日报</button>
+          }
+        </div>
+        @if (section.IsDailyLogExpanded)
+        {
+          <div class="dailylog">@section.DailyLogText</div>
+        }
+        @foreach (var item in section.Items)
+        {
+          <div class="rcard" @onclick="() => Exec(item.OpenCommand, item)">
+            @if (item.CanClose)
+            {
+              <button type="button" class="ringbtn" title="完成"
+                      @onclick="() => Exec(item.RingCommand, item)" @onclick:stopPropagation="true">
+                <span class="ring @(item.IsClosed ? "done" : null)"></span>
+              </button>
+            }
+            <div class="rbody">
+              <div class="trow">
+                <div class="t">@item.Text</div>
+                @if (item.CanPromote)
+                {
+                  <button type="button" class="qbtn" @onclick="() => Exec(item.PromoteCommand, item)" @onclick:stopPropagation="true">升格</button>
+                }
+              </div>
+              @if (item.ShowNextBand)
+              {
+                <div class="nxline"><span class="lab">下一步</span><span class="txt">@item.NextActionText</span></div>
+              }
+              else if (item.NextActionIsWarning)
+              {
+                <div class="nxline"><span class="lab">下一步</span><span class="txt warn">缺下一步——点开补全</span></div>
+              }
+              @if (item.ShowCloseBand)
+              {
+                <div class="nxline"><span class="lab">闭环</span><span class="txt">@item.CloseBandText</span></div>
+              }
+              @if (item.HasPhotos)
+              {
+                <div class="photos">
+                  @foreach (var photo in item.Photos)
+                  {
+                    var src = Context.Photos.ImgSrc(photo);
+                    if (src is not null)
+                    {
+                      <img src="@src" alt="" />
+                    }
+                    else if (photo.Exists)
+                    {
+                      <i class="ph-cap" title="超出内联上限"></i>
+                    }
+                    else
+                    {
+                      <i class="ph-miss">照片缺失</i>
+                    }
+                  }
+                </div>
+              }
+              <div class="meta">
+                <span class="kind"><i class="@(item.IsSiteIssue ? "crit" : "acc")"></i>@TypeMeta(item)</span>
+                @if (!string.IsNullOrWhiteSpace(item.StatusText) && item.StatusText != "—")
+                {
+                  <span class="chip @StatusChip(item.StatusText)">@item.StatusText</span>
+                }
+                @if (item.NextActionIsWarning)
+                {
+                  <span class="chip warn">缺下一步</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.SourceText))
+                {
+                  <span class="kind">@item.SourceText</span>
+                }
+                <span class="sp"></span>
+              </div>
+            </div>
+          </div>
+        }
+      }
+
+      @if (Vm.IsEmpty)
+      {
+        <div class="empty">
+          <div>没有符合条件的记录</div>
+          <div>调整筛选条件，或等待同步下行新数据</div>
+        </div>
+      }
+    }
+  }
+</div>
+
+@code {
+    [Inject] public BlazorRecordContext Context { get; set; } = default!;
+    private TimeStreamViewModel? Vm => Context.Stream;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        Vm.ScrollTargetRequested += OnScrollTargetRequested;
+        HookAll();
+    }
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookInpc(Vm.Calendar);
+        HookCol(Vm.Sections);
+        HookCol(Vm.Calendar.Cells);
+        HookCol(Vm.TypeOptions);
+        HookCol(Vm.CategoryOptions);
+        HookCol(Vm.AreaOptions);
+        HookCol(Vm.TagOptions);
+        foreach (var section in Vm.Sections) HookInpc(section);
+        foreach (var cell in Vm.Calendar.Cells) HookInpc(cell);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnScrollTargetRequested() => _ = InvokeAsync(ScrollToTargetAsync);
+
+    private async Task ScrollToTargetAsync()
+    {
+        if (Vm?.ScrollTargetDay is not { } day) return;
+        await JS.InvokeVoidAsync("scrollRecordDay", day.ToString("yyyyMMdd"));
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static string TypeMeta(ItemCardViewModel item) =>
+        string.IsNullOrWhiteSpace(item.CategoryText) ? item.TypeLabel : $"{item.TypeLabel} · {item.CategoryText}";
+
+    private static string StatusChip(string status) => status switch
+    {
+        "已闭环" or "已取消" => "good",
+        "跟进中" or "进行中" or "等待中" => "acc",
+        _ => "dim",
+    };
+
+    public void Dispose()
+    {
+        if (Vm is not null) Vm.ScrollTargetRequested -= OnScrollTargetRequested;
+        ClearHooks();
+    }
+}

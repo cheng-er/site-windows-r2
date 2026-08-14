@@ -43,6 +43,9 @@
         <DataTemplate DataType="{x:Type vm:BlazorWorkbenchViewModel}">
             <views:BlazorWorkbenchPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BlazorRecordViewModel}">
+            <views:BlazorRecordPage/>
+        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <!-- U10：全局新建快捷键 Ctrl+M -->
