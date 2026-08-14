@@ -61,42 +61,6 @@ public sealed class PlaceholderPageViewModel
     public required string MilestoneNote { get; init; }
 }
 
-/// <summary>B1：Blazor 工作台页路由标记，携带活 VM 供视图注入。</summary>
-public sealed class BlazorWorkbenchViewModel
-{
-    public required WorkbenchViewModel Workbench { get; init; }
-}
-
-/// <summary>B2：Blazor 记录页路由标记，携带活 TimeStreamViewModel 供视图注入。</summary>
-public sealed class BlazorRecordViewModel
-{
-    public required TimeStreamViewModel Stream { get; init; }
-}
-
-/// <summary>B3：Blazor 待办页路由标记，携带活 TodoViewModel 供视图注入。</summary>
-public sealed class BlazorTodoViewModel
-{
-    public required TodoViewModel Todo { get; init; }
-}
-
-/// <summary>B3：Blazor 问题库页路由标记，携带活 IssuesViewModel 供视图注入。</summary>
-public sealed class BlazorIssuesViewModel
-{
-    public required IssuesViewModel Issues { get; init; }
-}
-
-/// <summary>B4：Blazor 工程进度页路由标记，携带活 ProgressViewModel 供视图注入。</summary>
-public sealed class BlazorProgressViewModel
-{
-    public required ProgressViewModel Progress { get; init; }
-}
-
-/// <summary>B4：Blazor 设置页路由标记，携带活 SettingsViewModel 供视图注入。</summary>
-public sealed class BlazorSettingsViewModel
-{
-    public required SettingsViewModel Settings { get; init; }
-}
-
 /// <summary>
 /// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
 /// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
@@ -237,8 +201,19 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public object? CurrentPage
     {
         get => _currentPage;
-        private set => Set(ref _currentPage, value);
+        private set
+        {
+            if (Set(ref _currentPage, value))
+                Raise(nameof(IsBlazorPage));
+        }
     }
+
+    public bool IsBlazorPage => CurrentPage is WorkbenchViewModel
+        or TimeStreamViewModel
+        or TodoViewModel
+        or IssuesViewModel
+        or ProgressViewModel
+        or SettingsViewModel;
 
     private string _pageTitle = "";
     public string PageTitle
@@ -493,21 +468,14 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             PlaceholderPageViewModel p => p.Title,
             WorkbenchViewModel => "今日工作台",
             TimeStreamViewModel => "记录",
-            BlazorRecordViewModel => "记录",
             TodoViewModel => "待办管理",
-            BlazorTodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
-            BlazorIssuesViewModel => "问题库",
             ProgressViewModel => "工程进度",
-            BlazorProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
-            BlazorSettingsViewModel => "设置与同步",
-            BlazorWorkbenchViewModel => "今日工作台",
             _ => "",
         };
         if (page is SettingsViewModel settings) settings.RefreshRegistryState();
-        if (page is BlazorSettingsViewModel blazorSettings) blazorSettings.Settings.RefreshRegistryState();
         if (page is SyncConflictViewModel conflicts && !conflicts.HasLoaded)
         {
             _ = conflicts.LoadAsync();
@@ -619,11 +587,11 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             SyncConflicts = new SyncConflictViewModel(
                 factory.OpenSyncConflictService(AppEnvironment.DatabasePath),
                 message => AppInteraction.Current.Confirm(message, "同步冲突"));
-            _pages["stream"] = new BlazorRecordViewModel { Stream = Stream };
-            _pages["workbench"] = new BlazorWorkbenchViewModel { Workbench = Workbench };
-            _pages["todo"] = new BlazorTodoViewModel { Todo = Todo };
-            _pages["issues"] = new BlazorIssuesViewModel { Issues = Issues };
-            _pages["progress"] = new BlazorProgressViewModel { Progress = Progress };
+            _pages["stream"] = Stream;
+            _pages["workbench"] = Workbench;
+            _pages["todo"] = Todo;
+            _pages["issues"] = Issues;
+            _pages["progress"] = Progress;
             _pages["conflicts"] = SyncConflicts;
             var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
             var peerSync = new PeerSyncCoordinator(
@@ -640,7 +608,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 _auditLogStore!,
                 peerDeviceService,
                 peerSync);
-            _pages["settings"] = new BlazorSettingsViewModel { Settings = Settings };
+            _pages["settings"] = Settings;
             Raise(nameof(Stream));
             Raise(nameof(Workbench));
             Raise(nameof(Todo));

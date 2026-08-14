@@ -242,8 +242,8 @@
 </div>
 
 @code {
-    [Inject] public BlazorIssuesContext Context { get; set; } = default!;
-    private IssuesViewModel? Vm => Context.Issues;
+    [Inject] public BlazorAppContext Context { get; set; } = default!;
+    private IssuesViewModel? Vm => Context.App.Issues;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
 

@@ -82,14 +82,13 @@ public sealed class XamlRenderSmokeTests
     }
 
     [TestMethod]
-    public void BlazorWorkbenchPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
+    public void BlazorShellHost_ConstructsAndAppliesTemplate_WithoutBindingErrors()
     {
-        // B1：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // 测试项目假 IWriteHost 为另一测试类的 private nested type，不可复用；
-        // DataContext 留空，Wire() 在无 BlazorWorkbenchViewModel 时直接返回。
+        // B5：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
+        // DataContext 留空，Wire() 在无 MainViewModel 时直接返回。
         Environment.SetEnvironmentVariable(
             "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b1-blazor-workbench-missing.db"));
+            Path.Combine(Path.GetTempPath(), "cr-b5-blazor-shell-missing.db"));
         WpfTestHost.Run(() =>
         {
             var application = CreateOrConfigureApplication();
@@ -99,167 +98,12 @@ public sealed class XamlRenderSmokeTests
                 Assert.AreNotEqual(
                     DatabasePathPolicy.DefaultDatabasePath,
                     AppEnvironment.DatabasePath,
-                    "B1 工作台冒烟禁止解析到生产库路径。");
-                var page = new BlazorWorkbenchPage();
+                    "B5 单壳冒烟禁止解析到生产库路径。");
+                var page = new BlazorShellHost();
                 page.ApplyTemplate();
                 page.Measure(new Size(1280, 720));
                 page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorWorkbenchPage/construct-template");
-            }
-            finally
-            {
-                ClearThemeResources(application);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void BlazorRecordPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
-    {
-        // B2：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // DataContext 留空，Wire() 在无 BlazorRecordViewModel 时直接返回。
-        Environment.SetEnvironmentVariable(
-            "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b2-blazor-record-missing.db"));
-        WpfTestHost.Run(() =>
-        {
-            var application = CreateOrConfigureApplication();
-            using var bindingErrors = new BindingErrorScope();
-            try
-            {
-                Assert.AreNotEqual(
-                    DatabasePathPolicy.DefaultDatabasePath,
-                    AppEnvironment.DatabasePath,
-                    "B2 记录页冒烟禁止解析到生产库路径。");
-                var page = new BlazorRecordPage();
-                page.ApplyTemplate();
-                page.Measure(new Size(1280, 720));
-                page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorRecordPage/construct-template");
-            }
-            finally
-            {
-                ClearThemeResources(application);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void BlazorTodoPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
-    {
-        // B3：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // DataContext 留空，Wire() 在无 BlazorTodoViewModel 时直接返回。
-        Environment.SetEnvironmentVariable(
-            "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b3-blazor-todo-missing.db"));
-        WpfTestHost.Run(() =>
-        {
-            var application = CreateOrConfigureApplication();
-            using var bindingErrors = new BindingErrorScope();
-            try
-            {
-                Assert.AreNotEqual(
-                    DatabasePathPolicy.DefaultDatabasePath,
-                    AppEnvironment.DatabasePath,
-                    "B3 待办页冒烟禁止解析到生产库路径。");
-                var page = new BlazorTodoPage();
-                page.ApplyTemplate();
-                page.Measure(new Size(1280, 720));
-                page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorTodoPage/construct-template");
-            }
-            finally
-            {
-                ClearThemeResources(application);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void BlazorIssuesPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
-    {
-        // B3：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // DataContext 留空，Wire() 在无 BlazorIssuesViewModel 时直接返回。
-        Environment.SetEnvironmentVariable(
-            "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b3-blazor-issues-missing.db"));
-        WpfTestHost.Run(() =>
-        {
-            var application = CreateOrConfigureApplication();
-            using var bindingErrors = new BindingErrorScope();
-            try
-            {
-                Assert.AreNotEqual(
-                    DatabasePathPolicy.DefaultDatabasePath,
-                    AppEnvironment.DatabasePath,
-                    "B3 问题库冒烟禁止解析到生产库路径。");
-                var page = new BlazorIssuesPage();
-                page.ApplyTemplate();
-                page.Measure(new Size(1280, 720));
-                page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorIssuesPage/construct-template");
-            }
-            finally
-            {
-                ClearThemeResources(application);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void BlazorProgressPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
-    {
-        // B4：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // DataContext 留空，Wire() 在无 BlazorProgressViewModel 时直接返回。
-        Environment.SetEnvironmentVariable(
-            "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b4-blazor-progress-missing.db"));
-        WpfTestHost.Run(() =>
-        {
-            var application = CreateOrConfigureApplication();
-            using var bindingErrors = new BindingErrorScope();
-            try
-            {
-                Assert.AreNotEqual(
-                    DatabasePathPolicy.DefaultDatabasePath,
-                    AppEnvironment.DatabasePath,
-                    "B4 进度页冒烟禁止解析到生产库路径。");
-                var page = new BlazorProgressPage();
-                page.ApplyTemplate();
-                page.Measure(new Size(1280, 720));
-                page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorProgressPage/construct-template");
-            }
-            finally
-            {
-                ClearThemeResources(application);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void BlazorSettingsPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
-    {
-        // B4：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // DataContext 留空，Wire() 在无 BlazorSettingsViewModel 时直接返回。
-        Environment.SetEnvironmentVariable(
-            "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b4-blazor-settings-missing.db"));
-        WpfTestHost.Run(() =>
-        {
-            var application = CreateOrConfigureApplication();
-            using var bindingErrors = new BindingErrorScope();
-            try
-            {
-                Assert.AreNotEqual(
-                    DatabasePathPolicy.DefaultDatabasePath,
-                    AppEnvironment.DatabasePath,
-                    "B4 设置页冒烟禁止解析到生产库路径。");
-                var page = new BlazorSettingsPage();
-                page.ApplyTemplate();
-                page.Measure(new Size(1280, 720));
-                page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorSettingsPage/construct-template");
+                bindingErrors.AssertNone("BlazorShellHost/construct-template");
             }
             finally
             {

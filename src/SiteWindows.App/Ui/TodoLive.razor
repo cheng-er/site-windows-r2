@@ -164,8 +164,8 @@
 </div>
 
 @code {
-    [Inject] public BlazorTodoContext Context { get; set; } = default!;
-    private TodoViewModel? Vm => Context.Todo;
+    [Inject] public BlazorAppContext Context { get; set; } = default!;
+    private TodoViewModel? Vm => Context.App.Todo;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
 

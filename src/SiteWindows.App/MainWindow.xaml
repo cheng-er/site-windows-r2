@@ -40,24 +40,6 @@
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsPage/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorWorkbenchViewModel}">
-            <views:BlazorWorkbenchPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorRecordViewModel}">
-            <views:BlazorRecordPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorTodoViewModel}">
-            <views:BlazorTodoPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorIssuesViewModel}">
-            <views:BlazorIssuesPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorProgressViewModel}">
-            <views:BlazorProgressPage/>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:BlazorSettingsViewModel}">
-            <views:BlazorSettingsPage/>
-        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <!-- U10：全局新建快捷键 Ctrl+M -->
@@ -281,7 +263,10 @@
 
             <!-- 内容 + 卷宗抽屉 -->
             <Grid Grid.Row="4">
-                <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" Margin="32,24,32,32"/>
+                <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" Margin="32,24,32,32"
+                                Visibility="{Binding IsBlazorPage, Converter={StaticResource BoolToVisibilityInvert}}"/>
+                <views:BlazorShellHost Margin="32,24,32,32"
+                                       Visibility="{Binding IsBlazorPage, Converter={StaticResource BoolToVisibility}}"/>
 
                 <!-- 抽屉遮罩 + 面板 -->
                 <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">

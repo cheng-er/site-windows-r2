@@ -1,6 +1,0 @@
-<UserControl x:Class="SiteWindows.App.Views.BlazorTodoPage"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:blazor="clr-namespace:Microsoft.AspNetCore.Components.WebView.Wpf;assembly=Microsoft.AspNetCore.Components.WebView.Wpf">
-    <blazor:BlazorWebView x:Name="WebView" HostPage="wwwroot\index.html"/>
-</UserControl>

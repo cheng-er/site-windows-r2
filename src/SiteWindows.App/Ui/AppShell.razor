@@ -1,0 +1,43 @@
+﻿@using System.ComponentModel
+@using SiteWindows.App.ViewModels
+@implements IDisposable
+@inject BlazorAppContext Context
+
+<div class="shell">
+  @if (Context.App.CurrentPage is WorkbenchViewModel)
+  {
+    <WorkbenchLive @key="Context.App.CurrentPage" />
+  }
+  else if (Context.App.CurrentPage is TimeStreamViewModel)
+  {
+    <RecordLive @key="Context.App.CurrentPage" />
+  }
+  else if (Context.App.CurrentPage is TodoViewModel)
+  {
+    <TodoLive @key="Context.App.CurrentPage" />
+  }
+  else if (Context.App.CurrentPage is IssuesViewModel)
+  {
+    <IssuesLive @key="Context.App.CurrentPage" />
+  }
+  else if (Context.App.CurrentPage is ProgressViewModel)
+  {
+    <ProgressLive @key="Context.App.CurrentPage" />
+  }
+  else if (Context.App.CurrentPage is SettingsViewModel)
+  {
+    <SettingsLive @key="Context.App.CurrentPage" />
+  }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Context.App.PropertyChanged += OnAppChanged;
+    }
+
+    private void OnAppChanged(object? sender, PropertyChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Context.App.PropertyChanged -= OnAppChanged;
+}

@@ -4,13 +4,6 @@ using SiteWindows.App.ViewModels;
 
 namespace SiteWindows.App.Ui;
 
-/// <summary>B2：把主窗创建的活 TimeStreamViewModel 交给 Blazor 组件（同进程直引，无桥）。</summary>
-public sealed class BlazorRecordContext
-{
-    public TimeStreamViewModel? Stream { get; set; }
-    public RecordPhotoServing Photos { get; set; } = new();
-}
-
 /// <summary>
 /// 设计/49 §3：单根则映射 photos.app；多根则不映射，Exists 的前
 /// <see cref="MaxInlineExisting"/> 张读文件转 base64 data URI。

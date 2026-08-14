@@ -73,8 +73,8 @@
 </div>
 
 @code {
-    [Inject] public BlazorWorkbenchContext Context { get; set; } = default!;
-    private WorkbenchViewModel? Vm => Context.Workbench;
+    [Inject] public BlazorAppContext Context { get; set; } = default!;
+    private WorkbenchViewModel? Vm => Context.App.Workbench;
     private readonly List<INotifyCollectionChanged> _hooked = [];
 
     protected override void OnInitialized()

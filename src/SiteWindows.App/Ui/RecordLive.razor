@@ -194,8 +194,8 @@
 </div>
 
 @code {
-    [Inject] public BlazorRecordContext Context { get; set; } = default!;
-    private TimeStreamViewModel? Vm => Context.Stream;
+    [Inject] public BlazorAppContext Context { get; set; } = default!;
+    private TimeStreamViewModel? Vm => Context.App.Stream;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
 
