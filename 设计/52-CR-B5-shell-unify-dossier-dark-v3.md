@@ -192,8 +192,66 @@
 | 提交 | 归档 1 + 实施 5，共 6 个；逐文件 add；**不 push、不出包、不 amend** |
 | 生产库 | 全程不打开 `site-windows\data\console.db`；块 2 取证只用拷出来的备份副本，用完删 `work\b5-probe\` |
 | 报告 | `docs\验收记录\B5-实施报告.md`（`Set-Content -Encoding UTF8`），含：五块各自的改动清单、抽屉绑定枚举表、**B3-F1 取证观察与结论**、删除文件清单、C2Theme 删除项清单、硬编码颜色改令牌清单、偏差与决策 |
+| 截图 | 按 §7 交 15 张真实运行截图到 `work\b5-shots\`（不入库）；缺图必须在报告里说明原因 |
 | 收尾句 | 报告最后一句写「已暂停，等待设计方验收」 |
 
-## 7. 设计方在验收时做的事（实施方不做）
+## 7. 截图交付（本单新增硬性交付物，与报告同等重要）
+
+设计方验收时要**对着截图逐屏挑细节**，然后另出一张精修单。所以本单必须交出真实截图。
+
+### 7.1 环境（钉死）
+
+- 库：**块 2 §2.3 那个备份链副本** `work\b5-probe\probe.db`（`SITE_WINDOWS_DB` 指向它）。**绝不用生产库出图。**
+- 显示：系统缩放 **100%**；应用启动后**最大化**；截**整屏** PNG。
+- 版本：块 5 做完、门禁全绿之后的那份构建（即最终形态），不要中途截。
+
+### 7.2 采集方法（可直接抄）
+
+```powershell
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+function Shot([string]$name) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $dir = "D:\CCSwitch\claude\site-windows-r2\work\b5-shots"
+  if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+  $bmp.Save("$dir\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose(); $bmp.Dispose()
+}
+```
+
+`work\` 已在 `.gitignore`（`.gitignore:10`）——截图**不入库、不推送**，只留本机给设计方看。里面是真实工程内容，别往别处拷。
+
+### 7.3 清单（15 张，文件名照抄）
+
+浅色主题：
+
+| 文件名 | 画面要求 |
+|---|---|
+| `01-工作台-浅色` | 默认进入态 |
+| `02-记录-浅色` | 时间流 + 月历都在画面里 |
+| `03-待办-浅色` | **必须有一行的分条清单是展开的**（这是 B3-F1 的验收凭据） |
+| `04-问题库-浅色` | 纵向分区看板 + 下方统计卡 |
+| `05-进度-浅色` | 横道图，含今天线；底部横向滚动条要看得见 |
+| `06-设置-浅色` | 从顶部外观区截到周期规则表 |
+| `07-抽屉-浅色` | 卷宗抽屉打开态（挑一条**字段填得比较全**的事项，不要挑满屏空值的） |
+| `08-新建弹窗-浅色` | 类型选「工作任务」，让下一步/截止/提醒区都露出来 |
+| `09-升格弹窗-浅色` | 常态（未进确认态）即可 |
+
+深色主题（设置页把「主题外观」打开后）：
+
+| 文件名 | 画面要求 |
+|---|---|
+| `10-工作台-深色` / `11-待办-深色` / `12-问题库-深色` / `13-进度-深色` / `14-设置-深色` | 同上各页 |
+| `15-抽屉-深色` | 抽屉打开态 |
+
+### 7.4 红线
+
+- **截不到就如实说**。若你无法驱动界面（点不动、起不来、开发者工具打不开），在报告里写清楚卡在哪一步、试过什么，**只交能截到的那几张**。
+- **绝不许用设计稿、HTML 预览、拼接图、示意图冒充运行截图**。这批图是我判断视觉的唯一依据，假图会直接导致精修单出错。
+- 报告里给一份「已交截图清单 + 缺哪几张 + 为什么缺」。
+
+## 8. 设计方在验收时做的事（实施方不做）
 
 出 **v3.0** 包（exe + wwwroot 双件）、算 SHA256、更新 README、推 GitHub、写 `B5-验收.md`。
