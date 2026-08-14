@@ -12,7 +12,7 @@ public partial class CloseItemDialog
 
     private void OnClose(object sender, RoutedEventArgs e) => Dismiss(false);
 
-    /// <summary>F3 静态入口：对 issue/task 做正常或终止闭环；返回 DialogResult==true。</summary>
+    /// <summary>F3 静态入口：对日常提醒、现场问题或工作任务做正常或终止闭环；返回 DialogResult==true。</summary>
     public static bool Show(
         Services.IWriteHost host,
         ViewModels.ItemCardViewModel card,

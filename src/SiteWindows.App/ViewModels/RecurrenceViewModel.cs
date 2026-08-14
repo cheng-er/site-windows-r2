@@ -335,10 +335,13 @@ public sealed class RecurrenceViewModel : ViewModelBase
         try
         {
             var recent = (await _host.Query.GetAllAsync(cancellationToken))
-                .Where(item => item.ItemType == "task")
+                .Where(ItemTypeSemantics.IsWorkTask)
                 .OrderByDescending(item => item.CreatedAt, StringComparer.Ordinal)
                 .Take(80)
-                .Select(item => new RecentTaskSummary(item.Text, item.DueAt, item.Status))
+                .Select(item => new RecentTaskSummary(
+                    item.Text,
+                    item.DueAt,
+                    ItemTypeSemantics.EffectiveCanonicalStatus(item)))
                 .ToList();
             var suggestions = await _host.SuggestRecurrenceAsync(recent, cancellationToken);
             _suggestion = suggestions.FirstOrDefault();

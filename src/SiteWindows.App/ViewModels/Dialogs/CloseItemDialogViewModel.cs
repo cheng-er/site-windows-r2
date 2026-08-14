@@ -89,6 +89,11 @@ public sealed class CloseItemDialogViewModel : ViewModelBase
     {
         if (IsBusy) return false;
         ErrorText = "";
+        if (!_card.CanClose)
+        {
+            ErrorText = "仅日常提醒、现场问题和工作任务可以闭环";
+            return false;
+        }
         IsBusy = true;
         try
         {

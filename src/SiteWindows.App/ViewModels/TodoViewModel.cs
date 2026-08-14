@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
@@ -27,7 +27,7 @@ public sealed class TodoRowViewModel : ViewModelBase
         string remindText,
         string dueText,
         bool isLate,
-        DateOnly today,
+        bool isDueToday,
         bool isChecklistExpanded)
     {
         _owner = owner;
@@ -39,9 +39,11 @@ public sealed class TodoRowViewModel : ViewModelBase
         RemindText = remindText;
         DueText = dueText;
         IsLate = isLate;
-        _selectedStatus = card.Model.Status;
+        IsDueToday = isDueToday;
+        HasDue = dueText is not "" and not "—";
+        _selectedStatus = card.StatusText;
         _selectedPriority = card.Model.Priority;
-        StatusDot = DotOf(_selectedStatus);
+        StatusDot = DotOf(card.CanonicalStatus);
         _isChecklistExpanded = isChecklistExpanded;
         ChecklistSteps = card.NextSteps
             .Select((step, index) => new ChecklistStepViewModel(
@@ -104,11 +106,23 @@ public sealed class TodoRowViewModel : ViewModelBase
     /// <summary>截止列：due_at「8-12」，空显「—」；逾期红色。</summary>
     public string DueText { get; }
     public bool IsLate { get; }
+    public bool IsDueToday { get; }
+    public bool HasDue { get; }
+    public bool IsHighPriority => _selectedPriority == "督办";
+    public bool IsMediumPriority => _selectedPriority == "跟进";
+    public string KindMeta => $"{TypeLabel} · {SelectedStatus}";
+    public string NextLineText => NextActionIsWarning
+        ? "缺下一步"
+        : HasChecklist && ChecklistSteps.Count > 0
+            ? $"{ChecklistSteps[0].Text}　{NextStepProgressText}"
+            : NextActionText;
 
-    public static IReadOnlyList<string> StatusChoices { get; } = ["未处理", "跟进中", "已闭环"];
+    public static IReadOnlyList<string> StatusChoices { get; } = ItemTypeSemantics.NonTerminalLifecycleChoices
+        .Select(choice => choice.Label)
+        .ToArray();
     public static IReadOnlyList<string> PriorityChoices { get; } = ["督办", "跟进", "记录"];
 
-    /// <summary>行内状态下拉（F3）：选择变更即走 PatchAsync；选「已闭环」转入闭环弹窗。</summary>
+    /// <summary>行内状态下拉只编辑四个非终态；DONE/CANCELLED 必须经过专用闭环路径。</summary>
     public string SelectedStatus
     {
         get => _selectedStatus;
@@ -149,20 +163,32 @@ public sealed class TodoRowViewModel : ViewModelBase
         get => _isChecked;
         set
         {
-            if (Set(ref _isChecked, value)) _owner.RowCheckChanged();
+            if (Set(ref _isChecked, value))
+            {
+                Raise(nameof(ShowBatchCheck));
+                _owner.RowCheckChanged();
+            }
         }
     }
+
+    /// <summary>批量勾选默认隐身，悬停/已选/进入批量态才画出方框，避免和完成圈抢主视觉。</summary>
+    public bool ShowBatchCheck => IsChecked || _owner.HasSelection;
+
+    public void NotifyBatchCheck() => Raise(nameof(ShowBatchCheck));
 
     /// <summary>写入成功后就地刷新行显示（不触发下拉变更处理）。</summary>
     public void ApplyWritten(SiteItem item)
     {
         _suppressCombo = true;
-        _selectedStatus = item.Status;
+        _selectedStatus = ItemTypeSemantics.StatusLabel(item);
         _selectedPriority = item.Priority;
         _suppressCombo = false;
         Raise(nameof(SelectedStatus));
         Raise(nameof(SelectedPriority));
-        StatusDot = DotOf(item.Status);
+        Raise(nameof(KindMeta));
+        Raise(nameof(IsHighPriority));
+        Raise(nameof(IsMediumPriority));
+        StatusDot = DotOf(ItemTypeSemantics.EffectiveCanonicalStatus(item));
     }
 
     /// <summary>写失败 / 转弹窗时把下拉显示拨回原值。</summary>
@@ -174,12 +200,15 @@ public sealed class TodoRowViewModel : ViewModelBase
         _suppressCombo = false;
         Raise(nameof(SelectedStatus));
         Raise(nameof(SelectedPriority));
+        Raise(nameof(KindMeta));
+        Raise(nameof(IsHighPriority));
+        Raise(nameof(IsMediumPriority));
     }
 
-    private static Brush DotOf(string status) => status switch
+    private static Brush DotOf(string canonicalStatus) => canonicalStatus switch
     {
-        "已闭环" => GoodDot,
-        "跟进中" => AccentDot,
+        ItemTypeSemantics.Done or ItemTypeSemantics.Cancelled => GoodDot,
+        ItemTypeSemantics.FollowUp or ItemTypeSemantics.InProgress or ItemTypeSemantics.Waiting => AccentDot,
         _ => NeutralDot,
     };
 
@@ -237,8 +266,11 @@ public sealed class TodoViewModel : ViewModelBase
     public ObservableCollection<TodoGroupViewModel> Groups { get; } = [];
     public ObservableCollection<CompletedRowViewModel> CompletedRows { get; } = [];
 
-    public ObservableCollection<string> TypeOptions { get; } = [All, "问题", "任务"];
-    public ObservableCollection<string> StatusOptions { get; } = [All, "未处理", "跟进中"];
+    public ObservableCollection<string> TypeOptions { get; } = [All, "日常提醒", "现场问题", "工作任务"];
+    public ObservableCollection<string> StatusOptions { get; } = [
+        All,
+        .. ItemTypeSemantics.NonTerminalLifecycleChoices.Select(choice => choice.Label),
+    ];
     public ObservableCollection<string> PriorityOptions { get; } = [All, "督办", "跟进", "记录"];
 
     private string _typeFilter = All;
@@ -336,8 +368,11 @@ public sealed class TodoViewModel : ViewModelBase
     public string SelectedCountText => $"已选 {SelectedCount} 条";
     public bool CanApplyBatch => HasSelection && !string.IsNullOrEmpty(SelectedBatchPriority);
 
-    internal void RowCheckChanged() =>
+    internal void RowCheckChanged()
+    {
         SelectedCount = AllRows().Count(r => r.IsChecked);
+        foreach (var row in AllRows()) row.NotifyBatchCheck();
+    }
 
     // ══ 命令 ══
     private ICommand? _openCommand;
@@ -369,21 +404,20 @@ public sealed class TodoViewModel : ViewModelBase
         CompletedToggleText = IsCompletedExpanded ? "收起" : "展开";
     });
 
-    // ══ 行内快捷写（F3）：状态 / 优先级下拉 ══
+    // ══ 行内快捷写（F3）：四个非终态 / 优先级下拉 ══
     public async Task HandleStatusChangeAsync(TodoRowViewModel row, string value, string previous)
     {
-        // 选「已闭环」必须有 result（02§四）→ 转入闭环弹窗，下拉拨回原值
-        if (value == "已闭环")
+        var canonicalStatus = ItemTypeSemantics.NormalizeStatus(value);
+        if (!ItemTypeSemantics.IsEditableNonTerminalStatus(canonicalStatus))
         {
             row.RevertCombos(previous, row.Card.Model.Priority);
-            RequestClose(row);
+            AppInteraction.Current.Alert("操作失败", "DONE/CANCELLED 必须使用闭环或终止操作，不能通过普通状态下拉修改。");
             return;
         }
 
         try
         {
-            var written = await _host.Writer.PatchAsync(
-                row.Card.Id, new ItemPatch(new Dictionary<string, object?> { ["status"] = value }));
+            var written = await _host.Writer.SetLifecycleStatusAsync(row.Card.Id, canonicalStatus);
             ReplaceOpen(written);
             row.ApplyWritten(written);
             _host.ShowToast($"状态已改为「{value}」");
@@ -411,7 +445,7 @@ public sealed class TodoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            row.RevertCombos(row.Card.Model.Status, previous);
+            row.RevertCombos(row.Card.StatusText, previous);
             AppInteraction.Current.Alert("操作失败", ex.Message);
         }
     }
@@ -492,6 +526,7 @@ public sealed class TodoViewModel : ViewModelBase
 
     private void RequestClose(TodoRowViewModel row)
     {
+        if (!row.Card.CanClose) return;
         // 结果框前先透出 Core 的硬拦语义；否则 CloseAsync 会先要求 result，用户看不到真正阻因。
         if (row.Card.IncompleteNextStepCount > 0)
         {
@@ -508,12 +543,10 @@ public sealed class TodoViewModel : ViewModelBase
         {
             var items = await _host.Query.GetAllAsync(cancellationToken);
             _open = items
-                .Where(i => i.ItemType is "issue" or "task" &&
-                            i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt))
+                .Where(i => ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsClosed(i))
                 .ToList();
             _closed = items
-                .Where(i => i.ItemType is "issue" or "task" &&
-                            (i.Status == "已闭环" || !string.IsNullOrEmpty(i.ClosedAt)))
+                .Where(i => ItemTypeSemantics.IsTodo(i) && ItemTypeSemantics.IsClosed(i))
                 .OrderByDescending(i => i.ClosedAt, StringComparer.Ordinal)
                 .ToList();
             BuildCompleted();
@@ -531,10 +564,16 @@ public sealed class TodoViewModel : ViewModelBase
         if (!_loaded) return;
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
 
-        var typeKey = TypeFilter switch { "问题" => "issue", "任务" => "task", _ => (string?)null };
+        var typeKey = TypeFilter switch
+        {
+            "日常提醒" => ItemTypeSemantics.DailyReminder,
+            "现场问题" => ItemTypeSemantics.SiteIssue,
+            "工作任务" => ItemTypeSemantics.WorkTask,
+            _ => (string?)null,
+        };
         var filtered = _open.Where(i =>
-            (typeKey is null || i.ItemType == typeKey) &&
-            (StatusFilter == All || i.Status == StatusFilter) &&
+            (typeKey is null || ItemTypeSemantics.EffectiveCanonicalType(i) == typeKey) &&
+            (StatusFilter == All || ItemTypeSemantics.StatusLabel(i) == StatusFilter) &&
             (PriorityFilter == All || i.Priority == PriorityFilter)).ToList();
 
         List<SiteItem> Bucket(Func<DateOnly?, bool> pred) => filtered
@@ -576,7 +615,7 @@ public sealed class TodoViewModel : ViewModelBase
             Services.TimeText.Parse(i.RemindAt) is { } r ? $"{r.Month}-{r.Day} {r:HH:mm}" : "—",
             dueDay is { } d ? $"{d.Month}-{d.Day}" : "—",
             dueDay is { } dd && dd < today,
-            today,
+            dueDay == today,
             _expandedChecklistItemIds.Contains(i.Id))
         {
             RingCommand = RingCommand,

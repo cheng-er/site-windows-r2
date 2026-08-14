@@ -68,9 +68,9 @@ public sealed class DossierViewModel : ViewModelBase
     // ══ CR-009 分条清单（卷宗内完整展示、可逐条勾选） ══
     public ObservableCollection<ChecklistStepViewModel> ChecklistSteps { get; } = [];
     public bool HasChecklist => ChecklistSteps.Count > 0;
-    public bool CanToggleChecklist => Host is not null && Item is { IsClosable: true, IsClosed: false };
-    public bool CanClose => Host is not null && Item is { IsClosable: true, IsClosed: false };
-    public bool CanTerminate => Host is not null && Item is { IsClosable: true, IsClosed: false };
+    public bool CanToggleChecklist => Host is not null && Item is { CanClose: true, IsClosed: false };
+    public bool CanClose => Host is not null && Item is { CanClose: true, IsClosed: false };
+    public bool CanTerminate => Host is not null && Item is { CanClose: true, IsClosed: false };
     public string IncompleteStepText => Item is { IncompleteNextStepCount: > 0 } c
         ? $"还有 {c.IncompleteNextStepCount} 条未完成"
         : "";

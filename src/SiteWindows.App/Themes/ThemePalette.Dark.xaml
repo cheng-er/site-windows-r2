@@ -11,8 +11,8 @@
     <Color x:Key="HairColor">#32FFFFFF</Color>
     <Color x:Key="Hair2Color">#1FFFFFFF</Color>
     <Color x:Key="HoverColor">#12FFFFFF</Color>
-    <Color x:Key="AccentColor">#98A6FF</Color>
-    <Color x:Key="AccentSoftColor">#2D98A6FF</Color>
+    <Color x:Key="AccentColor">#5B88FF</Color>
+    <Color x:Key="AccentSoftColor">#2D5B88FF</Color>
     <Color x:Key="CritColor">#FF867A</Color>
     <Color x:Key="CritBgColor">#2BCF5048</Color>
     <Color x:Key="WarnColor">#F0C766</Color>
@@ -22,8 +22,8 @@
     <Color x:Key="NeutralColor">#8792A2</Color>
     <Color x:Key="TrackColor">#343A45</Color>
     <Color x:Key="ShadowColor">#000000</Color>
-    <Color x:Key="BrandStartColor">#6B77E8</Color>
-    <Color x:Key="BrandEndColor">#4A54B8</Color>
+    <Color x:Key="BrandStartColor">#5B82FB</Color>
+    <Color x:Key="BrandEndColor">#3D68F0</Color>
 
     <SolidColorBrush x:Key="CanvasBrush" Color="#181B21"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#20242C"/>
@@ -35,11 +35,11 @@
     <SolidColorBrush x:Key="HairBrush" Color="#32FFFFFF"/>
     <SolidColorBrush x:Key="Hair2Brush" Color="#1FFFFFFF"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#12FFFFFF"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#98A6FF"/>
-    <SolidColorBrush x:Key="AccentShade2Brush" Color="#AFB9FF"/>
-    <SolidColorBrush x:Key="AccentShade3Brush" Color="#C5CCFF"/>
-    <SolidColorBrush x:Key="AccentShade4Brush" Color="#D9DDFF"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2D98A6FF"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#5B88FF"/>
+    <SolidColorBrush x:Key="AccentShade2Brush" Color="#7BA3FF"/>
+    <SolidColorBrush x:Key="AccentShade3Brush" Color="#9BB8FF"/>
+    <SolidColorBrush x:Key="AccentShade4Brush" Color="#BDCEFF"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2D5B88FF"/>
     <SolidColorBrush x:Key="CritBrush" Color="#FF867A"/>
     <SolidColorBrush x:Key="CritBgBrush" Color="#2BCF5048"/>
     <SolidColorBrush x:Key="CritBorderBrush" Color="#66FF867A"/>
@@ -52,13 +52,13 @@
     <SolidColorBrush x:Key="TrackBrush" Color="#343A45"/>
     <SolidColorBrush x:Key="PageBgBrush" Color="#16191F"/>
     <SolidColorBrush x:Key="TopbarBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="OnAccentBrush" Color="#141820"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#AEB9FF"/>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7BA3FF"/>
     <SolidColorBrush x:Key="ControlFillBrush" Color="#2A303A"/>
     <SolidColorBrush x:Key="ControlHoverBrush" Color="#363E4B"/>
     <SolidColorBrush x:Key="DrawerScrimBrush" Color="#70000000"/>
-    <SolidColorBrush x:Key="FocusRingBrush" Color="#4D98A6FF"/>
-    <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#8098A6FF"/>
+    <SolidColorBrush x:Key="FocusRingBrush" Color="#4D5B88FF"/>
+    <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#805B88FF"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#72B7FF"/>
     <SolidColorBrush x:Key="InfoBgBrush" Color="#2B72B7FF"/>
     <SolidColorBrush x:Key="InfoSoftBrush" Color="#2B72B7FF"/>
@@ -68,16 +68,16 @@
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#171B21"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#72B7FF"/>
     <LinearGradientBrush x:Key="AccentPrimaryBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#A6B2FF" Offset="0"/>
-        <GradientStop Color="#8E9CF5" Offset="1"/>
+        <GradientStop Color="#5A86FF" Offset="0"/>
+        <GradientStop Color="#4772FA" Offset="1"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="AccentPrimaryHoverBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#B4BEFF" Offset="0"/>
-        <GradientStop Color="#9AA7F8" Offset="1"/>
+        <GradientStop Color="#6B93FF" Offset="0"/>
+        <GradientStop Color="#5280FC" Offset="1"/>
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#7D8BE8"/>
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#3D68F0"/>
     <SolidColorBrush x:Key="AccentTopGlossBrush" Color="#40FFFFFF"/>
-    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#4098A6FF"/>
+    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#405B88FF"/>
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#38FFFFFF"/>
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#59FFFFFF"/>
 </ResourceDictionary>

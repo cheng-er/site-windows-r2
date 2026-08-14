@@ -16,7 +16,7 @@
                 Padding="20,14">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Style="{StaticResource KindChip}">
+                    <Border Style="{StaticResource KindChip}" BorderBrush="{Binding Item.TypeBrush}">
                         <TextBlock Text="{Binding Item.TypeLabel}" FontSize="{StaticResource FontTiny}"
                                    Foreground="{DynamicResource Ink4Brush}"/>
                     </Border>
@@ -47,7 +47,7 @@
             <StackPanel Margin="20,18,20,32">
                 <!-- 标题（原文首行） -->
                 <TextBlock Text="{Binding TitleText}" FontSize="{StaticResource FontTopbar}"
-                           FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21"/>
+                           FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="{StaticResource LineHeading}"/>
 
                 <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8"
                         BorderBrush="{DynamicResource CritBorderBrush}" BorderThickness="1" Padding="14,10" Margin="0,12,0,0"
@@ -59,7 +59,7 @@
                 <!-- 原文（完整、可选中，永不改写） -->
                 <TextBlock Text="{Binding Item.Text}" Margin="0,14,0,0"
                            HorizontalAlignment="Left"
-                           FontSize="15" Foreground="{DynamicResource Ink2Brush}"
+                           FontSize="{StaticResource FontTopbar}" Foreground="{DynamicResource Ink2Brush}"
                            TextWrapping="Wrap" LineHeight="27" TextTrimming="None"
                            MaxWidth="{StaticResource TextMaxWidth}"/>
 
@@ -224,7 +224,7 @@
                                                     <TextBlock Text="{Binding Content}" Margin="0,4,0,0"
                                                                FontSize="{StaticResource FontSmall}"
                                                                Foreground="{DynamicResource Ink2Brush}"
-                                                               TextWrapping="Wrap" LineHeight="20"
+                                                               TextWrapping="Wrap" LineHeight="{StaticResource LineBody}"
                                                                Visibility="{Binding Content, Converter={StaticResource EmptyToCollapsed}}"/>
                                                 </StackPanel>
                                             </Grid>

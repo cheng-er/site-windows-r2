@@ -11,7 +11,7 @@ public partial class NewItemDialog
 
     private void OnClose(object sender, RoutedEventArgs e) => Dismiss(false);
 
-    /// <summary>F3 静态入口：presetType（issue/task/note）预选类型；返回 DialogResult==true。</summary>
+    /// <summary>F3 静态入口：presetType 接受旧 issue/task/note 与五类 canonical type；返回 DialogResult==true。</summary>
     public static bool Show(
         Services.IWriteHost host,
         string? presetType = null,

@@ -11,7 +11,7 @@ public partial class PromoteDialog
 
     private void OnClose(object sender, RoutedEventArgs e) => Dismiss(false);
 
-    /// <summary>F3 静态入口：随手记升格为任务；返回 DialogResult==true。</summary>
+    /// <summary>F3 静态入口：工作记录或现场事实升格为任务；返回 DialogResult==true。</summary>
     public static bool Show(Services.IWriteHost host, ViewModels.ItemCardViewModel card)
     {
         var window = new PromoteDialog();

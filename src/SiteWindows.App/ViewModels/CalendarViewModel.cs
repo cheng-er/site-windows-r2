@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -32,6 +32,31 @@ public sealed class CalendarCellViewModel : ViewModelBase
     }
 
     public ICommand? SelectCommand { get; set; }
+
+    public ObservableCollection<CalendarChipViewModel> Chips { get; } = [];
+
+    private int _moreCount;
+    public string MoreText => _moreCount > 0 ? $"+{_moreCount} 条" : "";
+    public bool HasMore => _moreCount > 0;
+
+    public void SetEventChips(IEnumerable<CalendarChipViewModel> chips, int moreCount)
+    {
+        Chips.Clear();
+        foreach (var chip in chips) Chips.Add(chip);
+        _moreCount = moreCount;
+        Raise(nameof(MoreText));
+        Raise(nameof(HasMore));
+    }
+}
+
+/// <summary>月历格内事项短条：点开卷宗；点格子空白处只换选中日。</summary>
+public sealed class CalendarChipViewModel
+{
+    public required ItemCardViewModel Card { get; init; }
+    public required string Title { get; init; }
+    /// <summary>rec=新增记，ok=闭环，due=到期，late=逾期到期。</summary>
+    public required string Kind { get; init; }
+    public ICommand? OpenCommand { get; set; }
 }
 
 /// <summary>当日面板里的条目（可点击进卷宗抽屉）。</summary>
@@ -54,16 +79,22 @@ public sealed class CalendarViewModel : ViewModelBase
     private readonly IQueryService _query;
     private readonly Action<ItemCardViewModel> _openDossier;
     private readonly Action<DateOnly>? _onDaySelected;
+    private readonly Func<string?> _initialDayProvider;
     private readonly Dictionary<DateOnly, CalendarDay> _dayCache = [];
     private DateOnly _month;
     private DateOnly _selectedDay;
     private bool _initialized;
 
-    public CalendarViewModel(IQueryService query, Action<ItemCardViewModel> openDossier, Action<DateOnly>? onDaySelected = null)
+    public CalendarViewModel(
+        IQueryService query,
+        Action<ItemCardViewModel> openDossier,
+        Action<DateOnly>? onDaySelected = null,
+        Func<string?>? initialDayProvider = null)
     {
         _query = query;
         _openDossier = openDossier;
         _onDaySelected = onDaySelected;
+        _initialDayProvider = initialDayProvider ?? (() => Services.AppEnvironment.InitialDay);
     }
 
     public ObservableCollection<CalendarCellViewModel> Cells { get; } = [];
@@ -80,6 +111,13 @@ public sealed class CalendarViewModel : ViewModelBase
     {
         get => _selectedDayTitle;
         private set => Set(ref _selectedDayTitle, value);
+    }
+
+    private string _selectedSummary = "";
+    public string SelectedSummary
+    {
+        get => _selectedSummary;
+        private set => Set(ref _selectedSummary, value);
     }
 
     private bool _hasSelection;
@@ -120,15 +158,17 @@ public sealed class CalendarViewModel : ViewModelBase
     public ICommand TodayCommand => new RelayCommand(async _ => await GoTodayAsync());
 
     private ICommand? _selectDayCommand;
-    public ICommand SelectDayCommand => _selectDayCommand ??= new RelayCommand(p =>
+    public ICommand SelectDayCommand => _selectDayCommand ??= new RelayCommand(async p =>
     {
-        if (p is CalendarCellViewModel cell) SelectDayAsync(cell.Day);
+        if (p is CalendarCellViewModel cell) await SelectDayAsync(cell.Day);
     });
 
     private ICommand? _openEntryCommand;
     public ICommand OpenEntryCommand => _openEntryCommand ??= new RelayCommand(p =>
     {
         if (p is CalendarEntryViewModel entry) _openDossier(entry.Card);
+        else if (p is CalendarChipViewModel chip) _openDossier(chip.Card);
+        else if (p is ItemCardViewModel card) _openDossier(card);
     });
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -137,7 +177,7 @@ public sealed class CalendarViewModel : ViewModelBase
         _initialized = true;
 
         // 验收辅助：--day yyyy-MM-dd 指定初始选中日期（默认今天）
-        if (Services.AppEnvironment.InitialDay is { } raw &&
+        if (_initialDayProvider() is { } raw &&
             DateOnly.TryParse(raw, CultureInfo.InvariantCulture, out var day))
         {
             await LoadMonthAsync(new DateOnly(day.Year, day.Month, 1), cancellationToken);
@@ -187,7 +227,7 @@ public sealed class CalendarViewModel : ViewModelBase
 
         try
         {
-            // 逐日取四组聚合（Core 契约最小粒度为单日），计算概况标记
+            var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
             for (var d = 0; d < DateTime.DaysInMonth(month.Year, month.Month); d++)
             {
                 var day = month.AddDays(d);
@@ -198,6 +238,18 @@ public sealed class CalendarViewModel : ViewModelBase
                 if (data.Closed.Count > 0) parts.Add($"闭{data.Closed.Count}");
                 if (data.Due.Count > 0) parts.Add($"到期{data.Due.Count}");
                 cell.MarksText = string.Join("·", parts);
+
+                var chips = new List<CalendarChipViewModel>();
+                foreach (var item in data.Created.Items)
+                    chips.Add(MakeChip(item, "rec"));
+                foreach (var item in data.Closed.Items)
+                    chips.Add(MakeChip(item, "ok"));
+                foreach (var item in data.Due.Items)
+                {
+                    var dueDay = TimeText.DayOf(item.DueAt);
+                    chips.Add(MakeChip(item, dueDay is { } dd && dd < today ? "late" : "due"));
+                }
+                cell.SetEventChips(chips.Take(3), Math.Max(0, chips.Count - 3));
             }
         }
         catch (Exception ex)
@@ -214,15 +266,35 @@ public sealed class CalendarViewModel : ViewModelBase
         return data;
     }
 
-    private Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default, bool notify = true)
+    private async Task SelectDayAsync(DateOnly day, CancellationToken cancellationToken = default, bool notify = true)
     {
         _selectedDay = day;
         foreach (var cell in Cells) cell.IsSelected = cell.Day == day;
         SelectedDayTitle = Services.TimeText.DayTitle(day) +
                            (day == DateOnly.FromDateTime(TimeText.SiteNow().DateTime) ? " · 今天" : "");
         HasSelection = true;
+        try
+        {
+            var data = await GetDayAsync(day, cancellationToken);
+            SelectedSummary = $"已选 {Services.TimeText.DayTitle(day)} · 记 {data.Created.Count} · 闭 {data.Closed.Count} · 到 {data.Due.Count}";
+        }
+        catch (Exception)
+        {
+            SelectedSummary = $"已选 {Services.TimeText.DayTitle(day)}";
+        }
         if (notify) _onDaySelected?.Invoke(day);
-        return Task.CompletedTask;
+    }
+
+    private CalendarChipViewModel MakeChip(SiteItem item, string kind)
+    {
+        var first = item.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? item.Text;
+        return new CalendarChipViewModel
+        {
+            Card = new ItemCardViewModel(item),
+            Title = first,
+            Kind = kind,
+            OpenCommand = OpenEntryCommand,
+        };
     }
 
     /// <summary>日报渲染：front 的平铺键值逐行（跳过 date）+ 各节「## 节名」与 raw 正文。</summary>

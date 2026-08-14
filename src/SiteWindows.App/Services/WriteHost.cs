@@ -67,4 +67,5 @@ public sealed record NewItemPrefill(
     string RemindAt = "",
     string SiteArea = "",
     string LinkedNode = "",
-    string NextAction = "");
+    string NextAction = "",
+    string CanonicalType = "");

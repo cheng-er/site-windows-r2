@@ -9,7 +9,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// <summary>
 /// F3「新建事项」弹窗 VM（WPF 无关，可被无界面 harness 直接驱动）。
 /// 校验口径（02§四）：Core 是最终裁判，这里只做体验预校验（内容必填、时间可解析）。
-/// note 不允许 status/due/remind/priority 等字段，只带 内容/部位/关联节点/标签。
+/// 现场事实和工作记录不带 status/due/remind/priority 等待办字段，只带内容/部位/关联节点/标签。
 /// </summary>
 public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
 {
@@ -38,42 +38,65 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<string> Severities { get; } = ["一般", "较大", "重大"];
     public IReadOnlyList<string> Priorities { get; } = ["督办", "跟进", "记录"];
 
-    private string _selectedType = "issue";
-    /// <summary>事项类型：issue / task / note；非法值忽略（保持当前类型）。</summary>
+    private string _selectedType = ItemTypeSemantics.SiteIssue;
+    /// <summary>共同五类型；仍兼容 issue/task/note 形式的旧预设。</summary>
     public string SelectedType
     {
         get => _selectedType;
         set
         {
-            if (value is not ("issue" or "task" or "note")) return;
-            if (Set(ref _selectedType, value))
+            var canonicalType = ItemTypeSemantics.NormalizeType(value);
+            if (!ItemTypeSemantics.TypeChoices.Any(choice => choice.CanonicalType == canonicalType)) return;
+            if (Set(ref _selectedType, canonicalType))
             {
-                Raise(nameof(IsIssue));
-                Raise(nameof(IsTask));
-                Raise(nameof(IsNote));
+                Raise(nameof(IsDailyReminder));
+                Raise(nameof(IsSiteFact));
+                Raise(nameof(IsSiteIssue));
+                Raise(nameof(IsWorkTask));
+                Raise(nameof(IsWorkNote));
+                Raise(nameof(CanSchedule));
+                Raise(nameof(CanClose));
+                Raise(nameof(CanPromote));
                 Raise(nameof(ShowDueHint));
+                Raise(nameof(CanSubmit));
             }
         }
     }
 
-    // 单选钮两路绑定用：勾选时切类型（同组互斥由 RadioButton GroupName 保证）
-    public bool IsIssue
+    // Explicit five-type bindings.
+    public bool IsDailyReminder
     {
-        get => SelectedType == "issue";
-        set { if (value) SelectedType = "issue"; }
+        get => SelectedType == ItemTypeSemantics.DailyReminder;
+        set { if (value) SelectedType = ItemTypeSemantics.DailyReminder; }
     }
 
-    public bool IsTask
+    public bool IsSiteFact
     {
-        get => SelectedType == "task";
-        set { if (value) SelectedType = "task"; }
+        get => SelectedType == ItemTypeSemantics.SiteFact;
+        set { if (value) SelectedType = ItemTypeSemantics.SiteFact; }
     }
 
-    public bool IsNote
+    public bool IsSiteIssue
     {
-        get => SelectedType == "note";
-        set { if (value) SelectedType = "note"; }
+        get => SelectedType == ItemTypeSemantics.SiteIssue;
+        set { if (value) SelectedType = ItemTypeSemantics.SiteIssue; }
     }
+
+    public bool IsWorkTask
+    {
+        get => SelectedType == ItemTypeSemantics.WorkTask;
+        set { if (value) SelectedType = ItemTypeSemantics.WorkTask; }
+    }
+
+    public bool IsWorkNote
+    {
+        get => SelectedType == ItemTypeSemantics.WorkNote;
+        set { if (value) SelectedType = ItemTypeSemantics.WorkNote; }
+    }
+
+    public bool CanSchedule => ItemTypeSemantics.IsTodo(SelectedType);
+    public bool CanClose => CanSchedule;
+    public bool CanPromote => SelectedType is ItemTypeSemantics.SiteFact or ItemTypeSemantics.WorkNote;
 
     private string _text = "";
     public string Text
@@ -93,7 +116,10 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
     public string SelectedCategory
     {
         get => _selectedCategory;
-        set => Set(ref _selectedCategory, value);
+        set
+        {
+            if (Set(ref _selectedCategory, value)) Raise(nameof(CanSubmit));
+        }
     }
 
     private string _selectedSeverity = "一般";
@@ -169,8 +195,8 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         set => Set(ref _remindAtText, value);
     }
 
-    /// <summary>task 且截止留空 → 待补全提示条（02§五 待补全队列口径）。</summary>
-    public bool ShowDueHint => IsTask && string.IsNullOrWhiteSpace(DueAtText);
+    /// <summary>工作任务截止留空 → 待补全提示条。</summary>
+    public bool ShowDueHint => IsWorkTask && string.IsNullOrWhiteSpace(DueAtText);
 
     private bool _hasSniffSuggestion;
     public bool HasSniffSuggestion
@@ -210,7 +236,9 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
     /// <summary>取消钮可用态（IsEnabled 需 bool，不能复用 Visibility 转换器）。</summary>
     public bool IsIdle => !IsBusy;
 
-    public bool CanSubmit => !IsBusy && !string.IsNullOrWhiteSpace(Text);
+    public bool CanSubmit => !IsBusy &&
+                             !string.IsNullOrWhiteSpace(Text) &&
+                             (!IsSiteIssue || !string.IsNullOrWhiteSpace(SelectedCategory));
 
     public ICommand SelectTypeCommand { get; }
     public ICommand SubmitCommand { get; }
@@ -220,7 +248,9 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
 
     private void ApplyPrefill(NewItemPrefill prefill)
     {
-        SelectedType = prefill.ItemType;
+        SelectedType = string.IsNullOrWhiteSpace(prefill.CanonicalType)
+            ? prefill.ItemType
+            : prefill.CanonicalType;
         Text = prefill.Text;
         DueAtText = FormatInput(prefill.DueAt);
         RemindAtText = FormatInput(prefill.RemindAt);
@@ -312,8 +342,8 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         DateTimeOffset? remind;
         try
         {
-            due = TimeText.ParseInput(DueAtText);
-            remind = TimeText.ParseInput(RemindAtText);
+            due = CanSchedule ? TimeText.ParseInput(DueAtText) : null;
+            remind = CanSchedule ? TimeText.ParseInput(RemindAtText) : null;
         }
         catch (FormatException ex)
         {
@@ -333,31 +363,40 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .ToList();
 
+            if (IsSiteIssue && string.IsNullOrWhiteSpace(SelectedCategory))
+            {
+                ErrorText = "现场问题必须选择分类";
+                return false;
+            }
+
             var draft = new ItemDraft
             {
-                ItemType = SelectedType,
+                CanonicalType = SelectedType,
+                ItemType = ItemTypeSemantics.LegacyTypeProjection(SelectedType),
                 Text = Text.Trim(),
                 SiteArea = SiteArea.Trim(),
                 LinkedNode = LinkedNode.Trim(),
                 Tags = JsonSerializer.Serialize(tags),
             };
-            // 02§四：note 不允许状态/截止/提醒/优先级等字段，只带上面的公共字段
-            if (!IsNote)
+            // Only shared todo types own lifecycle/scheduling/management fields.
+            if (CanSchedule)
             {
                 draft = draft with
                 {
+                    CanonicalStatus = ItemTypeSemantics.Open,
+                    Status = ItemTypeSemantics.LegacyStatusProjection(ItemTypeSemantics.Open),
                     Priority = SelectedPriority,
                     // CR-009 兼容分档：仅一条时沿用 next_action；两条及以上在创建后写 next_steps。
                     NextAction = stepTexts.Count == 1 ? stepTexts[0] : "",
                     DueAt = due is { } d ? TimeText.ToIso(d) : "",
                     RemindAt = remind is { } r ? TimeText.ToIso(r) : "",
-                    Category = IsIssue ? SelectedCategory : "",
-                    Severity = IsIssue ? SelectedSeverity : "",
+                    Category = IsSiteIssue ? SelectedCategory : "",
+                    Severity = IsSiteIssue ? SelectedSeverity : "",
                 };
             }
 
             var created = await _host.Writer.CreateAsync(draft);
-            if (!IsNote && stepTexts.Count >= 2)
+            if (CanSchedule && stepTexts.Count >= 2)
             {
                 await _host.Writer.PatchAsync(created.Id, new ItemPatch(new Dictionary<string, object?>
                 {
@@ -380,12 +419,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private string TypeLabel => SelectedType switch
-    {
-        "task" => "任务",
-        "note" => "随手记",
-        _ => "问题",
-    };
+    private string TypeLabel => ItemTypeSemantics.TypeLabel(SelectedType);
 
     public void Dispose()
     {

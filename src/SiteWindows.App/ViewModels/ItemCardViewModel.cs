@@ -14,25 +14,38 @@ public sealed class PhotoViewModel
     public PhotoViewModel(string storedPath)
     {
         StoredPath = storedPath;
-        FullPath = Services.AppEnvironment.ResolvePhotoPath(storedPath);
-        Exists = File.Exists(FullPath);
-        if (Exists)
+        try
         {
-            try
+            FullPath = Services.AppEnvironment.ResolvePhotoPath(storedPath);
+            Exists = File.Exists(FullPath);
+            if (Exists)
             {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.DecodePixelWidth = 240;
-                bmp.UriSource = new Uri(FullPath, UriKind.Absolute);
-                bmp.EndInit();
-                bmp.Freeze();
-                Image = bmp;
+                try
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 240;
+                    bmp.UriSource = new Uri(FullPath, UriKind.Absolute);
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    Image = bmp;
+                }
+                catch
+                {
+                    Exists = false; // 损坏文件按缺失处理
+                }
             }
-            catch
-            {
-                Exists = false; // 损坏文件按缺失处理
-            }
+        }
+        catch (ArgumentException)
+        {
+            FullPath = "";
+            Exists = false;
+        }
+        catch (InvalidOperationException)
+        {
+            FullPath = "";
+            Exists = false;
         }
     }
 
@@ -46,7 +59,7 @@ public sealed class PhotoViewModel
 /// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
 /// 状态口径（02 数据字典）：全库仅 未处理/跟进中/已闭环 三值；
 /// 闭环判定 = status=="已闭环" 或 closed_at 非空；跟进中给活跃色、未处理中性色、已闭环绿色。
-/// 待补全 = 未闭环且（issue 缺 category|site_area|下一步，task 缺 due_at|下一步）；
+/// 待补全 = 未闭环且（现场问题缺 category|site_area|下一步，工作任务缺 due_at|下一步）；
 /// CR-009 后「下一步」由 next_action 或 next_steps 任一承载。
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
@@ -54,25 +67,36 @@ public sealed class ItemCardViewModel : ViewModelBase
     private static Brush GoodDot => ThemeService.ResolveBrush("GoodBrush", Brushes.Green);
     private static Brush AccentDot => ThemeService.ResolveBrush("AccentBrush", Brushes.Blue);
     private static Brush NeutralDot => ThemeService.ResolveBrush("NeutralBrush", Brushes.Gray);
+    private static Brush WarnDot => ThemeService.ResolveBrush("WarnBrush", Brushes.Orange);
+    private static Brush CritDot => ThemeService.ResolveBrush("CritBrush", Brushes.Red);
 
     public ItemCardViewModel(SiteItem item)
     {
         Model = item;
         Id = item.Id;
         Text = item.Text;
-        TypeLabel = item.ItemType switch
+        CanonicalType = ItemTypeSemantics.EffectiveCanonicalType(item);
+        CanonicalStatus = ItemTypeSemantics.EffectiveCanonicalStatus(item);
+        TypeLabel = ItemTypeSemantics.TypeLabel(CanonicalType);
+        IsDailyReminder = ItemTypeSemantics.IsDailyReminder(item);
+        IsSiteFact = ItemTypeSemantics.IsSiteFact(item);
+        IsSiteIssue = ItemTypeSemantics.IsSiteIssue(item);
+        IsWorkTask = ItemTypeSemantics.IsWorkTask(item);
+        IsWorkNote = ItemTypeSemantics.IsWorkNote(item);
+        CanSchedule = ItemTypeSemantics.CanSchedule(item);
+        CanClose = ItemTypeSemantics.CanClose(item);
+        CanPromote = ItemTypeSemantics.CanPromote(item);
+        IsTodo = ItemTypeSemantics.IsTodo(item);
+        IsClosed = ItemTypeSemantics.IsClosed(item);
+        TypeBrush = CanonicalType switch
         {
-            "issue" => "问题",
-            "task" => "任务",
-            "note" => "随手记",
-            var t when string.IsNullOrEmpty(t) => "记录",
-            var t => t,
+            ItemTypeSemantics.DailyReminder => WarnDot,
+            ItemTypeSemantics.SiteFact => GoodDot,
+            ItemTypeSemantics.SiteIssue => CritDot,
+            ItemTypeSemantics.WorkTask => AccentDot,
+            ItemTypeSemantics.WorkNote => NeutralDot,
+            _ => NeutralDot,
         };
-        IsIssue = item.ItemType == "issue";
-        IsTask = item.ItemType == "task";
-        IsNote = item.ItemType == "note";
-        IsClosable = IsIssue || IsTask;
-        IsClosed = item.Status == "已闭环" || !string.IsNullOrEmpty(item.ClosedAt);
 
         NextSteps = NextStepList.Parse(item.NextSteps);
         HasNextSteps = NextSteps.Count > 0;
@@ -86,17 +110,17 @@ public sealed class ItemCardViewModel : ViewModelBase
             : HasNextAction
                 ? item.NextAction
                 : IsClosed ? "—" : "未填写 —— 写清由谁、在何时、完成什么";
-        NextActionIsWarning = !HasNextAction && !IsClosed && IsClosable;
+        NextActionIsWarning = !HasNextAction && !IsClosed && CanClose;
 
-        NeedsCompletion = !IsClosed && (IsIssue
+        NeedsCompletion = !IsClosed && (IsSiteIssue
             ? string.IsNullOrWhiteSpace(item.Category) || string.IsNullOrWhiteSpace(item.SiteArea) || !HasNextAction
-            : IsTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction));
+            : IsWorkTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction));
 
-        StatusText = string.IsNullOrWhiteSpace(item.Status) ? "—" : item.Status;
-        StatusDot = item.Status switch
+        StatusText = ItemTypeSemantics.StatusLabel(CanonicalStatus);
+        StatusDot = CanonicalStatus switch
         {
-            "已闭环" => GoodDot,
-            "跟进中" => AccentDot,
+            ItemTypeSemantics.Done or ItemTypeSemantics.Cancelled => GoodDot,
+            ItemTypeSemantics.FollowUp or ItemTypeSemantics.InProgress or ItemTypeSemantics.Waiting => AccentDot,
             _ => NeutralDot,
         };
 
@@ -120,16 +144,29 @@ public sealed class ItemCardViewModel : ViewModelBase
         HasPhotos = Photos.Count > 0;
 
         CreatedDay = Services.TimeText.DayOf(item.CreatedAt);
+
+        ShowCloseBand = IsClosed && !string.IsNullOrWhiteSpace(item.Result);
+        ShowNextBand = !ShowCloseBand && HasNextAction && !NextActionIsWarning;
+        CloseBandText = FirstLine(item.Result);
+        FootText = JoinMeta(TypeLabel, CategoryText, StatusText == "—" ? "" : StatusText, SourceText);
     }
 
     public SiteItem Model { get; }
     public string Id { get; }
     public string Text { get; }
+    public string CanonicalType { get; }
+    public string CanonicalStatus { get; }
     public string TypeLabel { get; }
-    public bool IsIssue { get; }
-    public bool IsTask { get; }
-    public bool IsNote { get; }
-    public bool IsClosable { get; }
+    public bool IsDailyReminder { get; }
+    public bool IsSiteFact { get; }
+    public bool IsSiteIssue { get; }
+    public bool IsWorkTask { get; }
+    public bool IsWorkNote { get; }
+    public bool IsTodo { get; }
+    public bool CanSchedule { get; }
+    public bool CanClose { get; }
+    public bool CanPromote { get; }
+    public Brush TypeBrush { get; }
     public bool IsClosed { get; }
     /// <summary>兼容既有绑定：单条 next_action 或 CR-009 分条任一存在即为 true。</summary>
     public bool HasNextAction { get; }
@@ -153,6 +190,19 @@ public sealed class ItemCardViewModel : ViewModelBase
     public IReadOnlyList<PhotoViewModel> Photos { get; }
     public bool HasPhotos { get; }
     public DateOnly? CreatedDay { get; }
+    public bool ShowNextBand { get; }
+    public bool ShowCloseBand { get; }
+    public string CloseBandText { get; }
+    public string FootText { get; }
+
+    private static string FirstLine(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        return text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? text;
+    }
+
+    private static string JoinMeta(params string[] parts) =>
+        string.Join(" · ", parts.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     public static IReadOnlyList<string> ParseJsonArray(string json)
     {

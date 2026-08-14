@@ -8,7 +8,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// <summary>
 /// F3「确认入账（待补全）」补全面板 VM（WPF 无关）。
 /// 被「确认入账」弹窗与卷宗抽屉共用：抽屉用时不传 dismiss。
-/// 缺失口径（CR-009）：issue 缺 分类|部位|下一步，task 缺 截止|下一步；
+/// 缺失口径（CR-009）：现场问题缺 分类|部位|下一步，工作任务缺 截止|下一步；
 /// 下一步由 next_action（单条）或 next_steps（分条）任一承载。
 /// </summary>
 public sealed class CompletionPanelViewModel : ViewModelBase
@@ -31,17 +31,18 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         Title = title;
         var model = card.Model;
 
-        IsIssue = card.IsIssue;
-        IsTask = card.IsTask;
+        IsSiteIssue = card.IsSiteIssue;
+        IsWorkTask = card.IsWorkTask;
+        CanSchedule = card.CanSchedule;
         Subtitle = DialogText.FirstLine(model.Text);
 
         // 预填（05 界面规格）：分类空则默认「安全」；时间转录入格式 yyyy-MM-dd HH:mm
-        _selectedCategory = IsIssue && string.IsNullOrWhiteSpace(model.Category)
+        _selectedCategory = IsSiteIssue && string.IsNullOrWhiteSpace(model.Category)
             ? NormalizeSuggestedCategory(suggestion?.Category)
             : model.Category;
         _siteArea = FirstNotBlank(model.SiteArea, suggestion?.SiteArea);
-        _dueAtText = FormatInput(FirstNotBlank(model.DueAt, IsTask ? suggestion?.DueAt : null));
-        _remindAtText = FormatInput(FirstNotBlank(model.RemindAt, suggestion?.RemindAt));
+        _dueAtText = FormatInput(FirstNotBlank(model.DueAt, CanSchedule ? suggestion?.DueAt : null));
+        _remindAtText = FormatInput(FirstNotBlank(model.RemindAt, CanSchedule ? suggestion?.RemindAt : null));
         _linkedNode = FirstNotBlank(model.LinkedNode, suggestion?.LinkedNode);
 
         // CR-009：已有分条完整带回并保留完成态；旧单条则以一行编辑器呈现。
@@ -68,8 +69,9 @@ public sealed class CompletionPanelViewModel : ViewModelBase
 
     public IReadOnlyList<string> Categories { get; } = AllowedCategories;
 
-    public bool IsIssue { get; }
-    public bool IsTask { get; }
+    public bool IsSiteIssue { get; }
+    public bool IsWorkTask { get; }
+    public bool CanSchedule { get; }
 
     /// <summary>弹窗标题。</summary>
     public string Title { get; }
@@ -182,8 +184,8 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         DateTimeOffset? remind;
         try
         {
-            due = IsTask ? TimeText.ParseInput(DueAtText) : null;
-            remind = TimeText.ParseInput(RemindAtText);
+            due = CanSchedule ? TimeText.ParseInput(DueAtText) : null;
+            remind = CanSchedule ? TimeText.ParseInput(RemindAtText) : null;
         }
         catch (FormatException ex)
         {
@@ -197,17 +199,17 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         // 收集与库内原值不同的字段（04§四 PATCH 白名单键名）。
         // 下一步允许清空，以落实分条的删除与「仍要入账」软提醒。
         var fields = new Dictionary<string, object?>();
-        if (IsIssue && SelectedCategory != model.Category)
+        if (IsSiteIssue && SelectedCategory != model.Category)
             fields["category"] = SelectedCategory;
         if (!string.IsNullOrWhiteSpace(SiteArea) && SiteArea.Trim() != model.SiteArea)
             fields["site_area"] = SiteArea.Trim();
-        if (!string.Equals(next.NextAction, model.NextAction, StringComparison.Ordinal))
+        if (CanSchedule && !string.Equals(next.NextAction, model.NextAction, StringComparison.Ordinal))
             fields["next_action"] = next.NextAction;
-        if (!string.Equals(next.NextSteps, model.NextSteps, StringComparison.Ordinal))
+        if (CanSchedule && !string.Equals(next.NextSteps, model.NextSteps, StringComparison.Ordinal))
             fields["next_steps"] = next.NextSteps;
-        if (IsTask && due is { } d && DueAtText.Trim() != FormatInput(model.DueAt))
+        if (CanSchedule && due is { } d && DueAtText.Trim() != FormatInput(model.DueAt))
             fields["due_at"] = TimeText.ToIso(d);
-        if (remind is { } r && RemindAtText.Trim() != FormatInput(model.RemindAt))
+        if (CanSchedule && remind is { } r && RemindAtText.Trim() != FormatInput(model.RemindAt))
             fields["remind_at"] = TimeText.ToIso(r);
         if (!string.IsNullOrWhiteSpace(LinkedNode) && LinkedNode.Trim() != model.LinkedNode)
             fields["linked_node"] = LinkedNode.Trim();
@@ -251,24 +253,24 @@ public sealed class CompletionPanelViewModel : ViewModelBase
         AllowedCategories.Contains(category, StringComparer.Ordinal) ? category! : "安全";
 
     private static bool HasSuggestionValue(SiteItem model, AiPrefillSuggestion suggestion) =>
-        (model.ItemType == "issue" && string.IsNullOrWhiteSpace(model.Category) &&
+        (ItemTypeSemantics.IsSiteIssue(model) && string.IsNullOrWhiteSpace(model.Category) &&
          AllowedCategories.Contains(suggestion.Category, StringComparer.Ordinal)) ||
         (string.IsNullOrWhiteSpace(model.SiteArea) && !string.IsNullOrWhiteSpace(suggestion.SiteArea)) ||
         (string.IsNullOrWhiteSpace(model.LinkedNode) && !string.IsNullOrWhiteSpace(suggestion.LinkedNode)) ||
         (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false) && !string.IsNullOrWhiteSpace(suggestion.NextAction)) ||
-        (model.ItemType == "task" && string.IsNullOrWhiteSpace(model.DueAt) && !string.IsNullOrWhiteSpace(suggestion.DueAt)) ||
-        (string.IsNullOrWhiteSpace(model.RemindAt) && !string.IsNullOrWhiteSpace(suggestion.RemindAt));
+        (ItemTypeSemantics.CanSchedule(model) && string.IsNullOrWhiteSpace(model.DueAt) && !string.IsNullOrWhiteSpace(suggestion.DueAt)) ||
+        (ItemTypeSemantics.CanSchedule(model) && string.IsNullOrWhiteSpace(model.RemindAt) && !string.IsNullOrWhiteSpace(suggestion.RemindAt));
 
     private string ComputeMissing(SiteItem model)
     {
         var names = new List<string>();
-        if (IsIssue)
+        if (IsSiteIssue)
         {
             if (string.IsNullOrWhiteSpace(model.Category)) names.Add("分类");
             if (string.IsNullOrWhiteSpace(model.SiteArea)) names.Add("部位");
             if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false)) names.Add("下一步动作");
         }
-        else if (IsTask)
+        else if (IsWorkTask)
         {
             if (string.IsNullOrWhiteSpace(model.DueAt)) names.Add("截止");
             if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false)) names.Add("下一步动作");

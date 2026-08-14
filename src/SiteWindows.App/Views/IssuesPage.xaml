@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="SiteWindows.App.Views.IssuesPage"
+<UserControl x:Class="SiteWindows.App.Views.IssuesPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              d:DesignHeight="600" d:DesignWidth="900"
@@ -139,10 +139,10 @@
                                                                 CornerRadius="12" Padding="12" Margin="0,10,0,0"
                                                                 Cursor="Hand" MouseLeftButtonUp="OnCardClick">
                                                             <StackPanel>
-                                                                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
+                                                                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontBody}"
                                                                            FontWeight="SemiBold" TextWrapping="Wrap"
                                                                            TextTrimming="CharacterEllipsis"
-                                                                           LineHeight="20" MaxHeight="60"/>
+                                                                           LineHeight="{StaticResource LineBody}" MaxHeight="60"/>
                                                                 <TextBlock Text="{Binding SiteAreaText}" FontSize="{StaticResource FontCaption}"
                                                                            Foreground="{DynamicResource Ink3Brush}" TextWrapping="Wrap"
                                                                            Margin="0,8,0,0"/>

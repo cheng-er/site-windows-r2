@@ -251,9 +251,8 @@ internal sealed class DailyOperationsHost
         var today = DateOnly.FromDateTime(now.DateTime);
         var items = await query.GetAllAsync();
         var attention = items.Any(item =>
-            item.ItemType is "issue" or "task" &&
-            item.Status != "已闭环" &&
-            string.IsNullOrEmpty(item.ClosedAt) &&
+            ItemTypeSemantics.IsTodo(item) &&
+            !ItemTypeSemantics.IsClosed(item) &&
             ((TimeText.DayOf(item.DueAt) is { } due && due <= today) ||
              (TimeText.Parse(item.RemindAt) is { } remind && remind <= now)));
         if (attention == _hasTrayAttention()) return;

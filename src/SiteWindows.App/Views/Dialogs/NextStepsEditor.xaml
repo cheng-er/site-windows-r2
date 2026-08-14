@@ -1,19 +1,63 @@
 <UserControl x:Class="SiteWindows.App.Views.Dialogs.NextStepsEditor"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svc="clr-namespace:SiteWindows.App.Services">
     <!--
-      CR-009 下一步分条编辑（输入侧）：DataContext 继承父 VM，
-      需父 VM 提供 Steps（ObservableCollection&lt;NextStepInputViewModel&gt;）与 AddStepCommand。
-      行命令挂行 VM；「+ 添加一条」为链接式按钮（强调色第三处用法）。
+      下一步分条：对照 Microsoft To Do 的 Steps——左侧空心圈、文字贴边、行尾幽灵图标。
+      DataContext 继承父 VM，需提供 Steps 与 AddStepCommand。
     -->
     <UserControl.Resources>
-        <!-- 行内小按钮：遵循 U10 点击目标 ≥40px。 -->
-        <Style x:Key="StepRowBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+        <Style x:Key="StepInput" TargetType="TextBox">
             <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="MinWidth" Value="40"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSmall}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="FontSize" Value="{StaticResource FontCaption}"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Grid>
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                            <TextBlock Text="{TemplateBinding svc:InputHints.Placeholder}"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Ink4Brush}" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BtnAddStep" TargetType="Button">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="0,0,10,0">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -21,37 +65,58 @@
         <ItemsControl ItemsSource="{Binding Steps}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Grid Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+                    <Border BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,0,0,1">
+                        <Grid MinHeight="40">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                        <!-- 输入框 + 占位提示（空时叠加显示，不抢焦点） -->
-                        <Grid>
-                            <TextBox x:Name="Tb" Style="{StaticResource InputBox}" MinHeight="40"
+                            <Ellipse Width="18" Height="18" Stroke="{DynamicResource ChoiceBorderBrush}"
+                                     StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+
+                            <TextBox Grid.Column="1" Style="{StaticResource StepInput}"
+                                     svc:InputHints.Placeholder="添加下一步"
                                      Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBlock Text="一条下一步…" IsHitTestVisible="False" Margin="13,0,0,0"
-                                       VerticalAlignment="Center"
-                                       FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink4Brush}"
-                                       Visibility="{Binding Text, ElementName=Tb, Converter={StaticResource EmptyToVisible}}"/>
-                        </Grid>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0"
-                                    VerticalAlignment="Center">
-                            <Button Content="↑" Style="{StaticResource StepRowBtn}"
-                                    ToolTip="上移" Command="{Binding MoveUpCommand}"/>
-                            <Button Content="↓" Style="{StaticResource StepRowBtn}" Margin="4,0,0,0"
-                                    ToolTip="下移" Command="{Binding MoveDownCommand}"/>
-                            <Button Content="×" Style="{StaticResource StepRowBtn}" Margin="4,0,0,0"
-                                    ToolTip="删除" Command="{Binding RemoveCommand}"/>
-                        </StackPanel>
-                    </Grid>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource BtnIcon}" ToolTip="上移"
+                                        Command="{Binding MoveUpCommand}">
+                                    <Path Data="{StaticResource IconArrowUp}" Width="12" Height="12"
+                                          Stretch="Uniform" Stroke="{DynamicResource Ink3Brush}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Button>
+                                <Button Style="{StaticResource BtnIcon}" ToolTip="下移"
+                                        Command="{Binding MoveDownCommand}">
+                                    <Path Data="{StaticResource IconArrowDown}" Width="12" Height="12"
+                                          Stretch="Uniform" Stroke="{DynamicResource Ink3Brush}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Button>
+                                <Button Style="{StaticResource BtnIcon}" ToolTip="删除"
+                                        Command="{Binding RemoveCommand}">
+                                    <Path Data="{StaticResource IconClose}" Width="11" Height="11"
+                                          Stretch="Uniform" Stroke="{DynamicResource Ink3Brush}"
+                                          StrokeThickness="1.5"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Button Content="+ 添加一条" Style="{StaticResource BtnSmall}" MinHeight="40" HorizontalAlignment="Left"
-                Command="{Binding AddStepCommand}"/>
+        <Button Style="{StaticResource BtnAddStep}" Command="{Binding AddStepCommand}" Margin="0,4,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Grid Width="18" Height="18">
+                    <Ellipse Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                    <Path Data="{StaticResource IconPlus}" Width="9" Height="9" Stretch="Uniform"
+                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock Text="添加下一步" Margin="10,0,0,0" VerticalAlignment="Center"
+                           FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource AccentBrush}"/>
+            </StackPanel>
+        </Button>
     </StackPanel>
 </UserControl>

@@ -76,7 +76,7 @@ public sealed class CompletionItemViewModel : ViewModelBase
     {
         var model = Card.Model;
         var values = new List<string>();
-        if (model.ItemType == "issue" && string.IsNullOrWhiteSpace(model.Category) &&
+        if (ItemTypeSemantics.IsSiteIssue(model) && string.IsNullOrWhiteSpace(model.Category) &&
             AllowedCategories.Contains(suggestion.Category, StringComparer.Ordinal))
             values.Add($"分类 → {suggestion.Category}");
         if (string.IsNullOrWhiteSpace(model.SiteArea) && !string.IsNullOrWhiteSpace(suggestion.SiteArea))
@@ -86,7 +86,7 @@ public sealed class CompletionItemViewModel : ViewModelBase
         if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false) &&
             !string.IsNullOrWhiteSpace(suggestion.NextAction))
             values.Add($"下一步 → {suggestion.NextAction}");
-        if (model.ItemType == "task" && string.IsNullOrWhiteSpace(model.DueAt) && TimeText.Parse(suggestion.DueAt) is { } due)
+        if (ItemTypeSemantics.CanSchedule(model) && string.IsNullOrWhiteSpace(model.DueAt) && TimeText.Parse(suggestion.DueAt) is { } due)
             values.Add($"截止 → {due:MM-dd HH:mm}");
         if (string.IsNullOrWhiteSpace(model.RemindAt) && TimeText.Parse(suggestion.RemindAt) is { } remind)
             values.Add($"提醒 → {remind:MM-dd HH:mm}");
@@ -402,12 +402,13 @@ public sealed class WorkbenchViewModel : ViewModelBase
         HasObligationSuggestion = false;
         _host.OpenNewItem(new NewItemPrefill(
             suggestion.Text,
-            "task",
+            ItemTypeSemantics.LegacyTypeProjection(ItemTypeSemantics.WorkTask),
             prefill?.DueAt ?? "",
             prefill?.RemindAt ?? "",
             prefill?.SiteArea ?? "",
             prefill?.LinkedNode ?? "",
-            prefill?.NextAction ?? ""));
+            prefill?.NextAction ?? "",
+            CanonicalType: ItemTypeSemantics.WorkTask));
     }
 
     private void IgnoreObligations()
@@ -419,8 +420,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
     private void Build(IReadOnlyList<SiteItem> items, IReadOnlyList<ProgressNode> nodes)
     {
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
-        bool Unclosed(SiteItem i) =>
-            i.ItemType is "issue" or "task" && i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt);
+        bool Unclosed(SiteItem i) => ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsClosed(i);
 
         var open = items.Where(Unclosed).ToList();
         static DateOnly? DayOf(string raw) => Services.TimeText.DayOf(raw);
@@ -473,15 +473,15 @@ public sealed class WorkbenchViewModel : ViewModelBase
             FocusMainIsCrit = false;
         }
 
-        var openIssues = open.Count(i => i.ItemType == "issue");
-        var openTasks = open.Count(i => i.ItemType == "task");
+        var openIssues = open.Count(ItemTypeSemantics.IsSiteIssue);
+        var openTodos = open.Count;
         var leaves = nodes.Where(n => n.IsLeaf == 1).ToList();
         var doneLeaves = leaves.Count(n => n.Status == "已完成" || !string.IsNullOrWhiteSpace(n.ActualFinishDate));
         var pct = leaves.Count > 0 ? (int)Math.Round(doneLeaves * 100.0 / leaves.Count) : 0;
 
-        BuildStatTiles(items, open, openTasks, openIssues, today, doneLeaves, leaves.Count, pct);
+        BuildStatTiles(items, open, openTodos, openIssues, today, doneLeaves, leaves.Count, pct);
 
-        // ③ 待补全队列（02§五：仅未闭环；issue 缺 分类|部位|下一步，task 缺 截止|下一步）
+        // ③ 待补全队列（仅未闭环；现场问题缺分类|部位|下一步，工作任务缺截止|下一步）
         CompletionQueue.Clear();
         foreach (var i in open)
         {
@@ -495,7 +495,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
             {
                 Card = new ItemCardViewModel(i),
                 Title = FirstLine(i.Text),
-                TypeLabel = i.ItemType == "issue" ? "问题" : "任务",
+                TypeLabel = ItemTypeSemantics.TypeLabel(i),
                 MissingText = "缺：" + string.Join("、", missing.Select(m => m.Label)),
                 SuggestText = string.Join("；", realSuggests),
                 OpenCommand = OpenCommand,
@@ -515,7 +515,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
     private void BuildStatTiles(
         IReadOnlyList<SiteItem> items,
         IReadOnlyList<SiteItem> open,
-        int openTasks,
+        int openTodos,
         int openIssues,
         DateOnly today,
         int doneLeaves,
@@ -528,7 +528,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var overdueItems = open
             .Where(i => Services.TimeText.DayOf(i.DueAt) is { } d && d < today)
             .ToList();
-        var closed = items.Where(i => i.Status == "已闭环").ToList();
+        var closed = items.Where(ItemTypeSemantics.IsClosed).ToList();
         var closedToday = closed.Count(i => DayOfClosed(i) == today);
         var maxOverdueDays = overdueItems
             .Select(i => Services.TimeText.DayOf(i.DueAt))
@@ -566,7 +566,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
         StatTiles.Add(new StatTileViewModel
         {
             Label = "在办事项",
-            NumberText = openTasks.ToString(),
+            NumberText = openTodos.ToString(),
             FootText = $"未闭环问题 {openIssues}",
             CapBrush = capAccent,
         });
@@ -619,15 +619,15 @@ public sealed class WorkbenchViewModel : ViewModelBase
     private static List<(string Label, string Suggest)> MissingFields(SiteItem i)
     {
         var list = new List<(string, string)>();
-        if (i.ItemType == "issue")
+        if (ItemTypeSemantics.IsSiteIssue(i))
         {
             if (string.IsNullOrWhiteSpace(i.Category)) list.Add(("分类", "分类 → 安全（默认）"));
             if (string.IsNullOrWhiteSpace(i.SiteArea)) list.Add(("部位", "部位 → —"));
             if (NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false)) list.Add(("下一步", "下一步 → —"));
         }
-        else if (i.ItemType == "task")
+        else if (ItemTypeSemantics.CanSchedule(i))
         {
-            if (string.IsNullOrWhiteSpace(i.DueAt)) list.Add(("截止", "截止 → —"));
+            if (ItemTypeSemantics.IsWorkTask(i) && string.IsNullOrWhiteSpace(i.DueAt)) list.Add(("截止", "截止 → —"));
             if (NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false)) list.Add(("下一步", "下一步 → —"));
         }
         return list;
@@ -635,7 +635,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
 
     private void BuildIssueDist(IReadOnlyList<SiteItem> items)
     {
-        var issues = items.Where(i => i.ItemType == "issue").ToList();
+        var issues = items.Where(ItemTypeSemantics.IsSiteIssue).ToList();
         var buckets = CategoryOrder
             .Select(c => (Label: c, Count: issues.Count(i => i.Category == c)))
             .ToList();

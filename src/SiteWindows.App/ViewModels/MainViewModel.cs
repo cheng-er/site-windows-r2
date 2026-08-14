@@ -333,7 +333,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             AppInteraction.Current.Alert("新建事项", "数据库尚未就绪，暂不能录入。");
             return;
         }
-        AppInteraction.Current.ShowNewItem(this, prefill?.ItemType, prefill);
+        AppInteraction.Current.ShowNewItem(
+            this,
+            string.IsNullOrWhiteSpace(prefill?.CanonicalType) ? prefill?.ItemType : prefill.CanonicalType,
+            prefill);
     }
 
     public void ShowToast(string message)
@@ -386,7 +389,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _dirtyPages.Add("counts");
         _dirtyPages.Add("workbench");
         _dirtyPages.Add("stream");
-        if (written.ItemType == "issue") _dirtyPages.Add("issues");
+        if (ItemTypeSemantics.IsSiteIssue(written)) _dirtyPages.Add("issues");
         _dirtyDossierIds.Add(written.Id);
     }
 
@@ -500,7 +503,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             return;
         }
         var card = new ItemCardViewModel(item);
-        SelectPage(card.IsIssue ? "issues" : "todo");
+        SelectPage(card.IsSiteIssue ? "issues" : "todo");
         OpenDossier(card);
     }
 
@@ -790,9 +793,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         var entries = new List<(int Rank, DateTimeOffset At, MiniPanelEntry Entry)>();
         foreach (var item in await _query.GetAllAsync())
         {
-            if (item.ItemType is not ("issue" or "task") ||
-                item.Status == "已闭环" ||
-                !string.IsNullOrEmpty(item.ClosedAt)) continue;
+            if (!ItemTypeSemantics.IsTodo(item) || ItemTypeSemantics.IsClosed(item)) continue;
 
             var due = TimeText.Parse(item.DueAt);
             var remind = TimeText.Parse(item.RemindAt);
@@ -834,8 +835,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ? null
             : (await _query.GetAllAsync())
                 .FirstOrDefault(item =>
-                    item.ItemType is "issue" or "task" &&
-                    item.Status != "已闭环" &&
+                    ItemTypeSemantics.IsTodo(item) &&
+                    !ItemTypeSemantics.IsClosed(item) &&
                     (string.IsNullOrWhiteSpace(AppEnvironment.DemoItemId) || item.Id == AppEnvironment.DemoItemId));
         if (card is null) return;
         WindowsNotificationService.ClearHistoryForDemo();
@@ -899,29 +900,29 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                     AppEnvironment.DialogType,
                     string.IsNullOrWhiteSpace(AppEnvironment.DialogText)
                         ? null
-                        : new NewItemPrefill(AppEnvironment.DialogText!, AppEnvironment.DialogType ?? "task"));
+                        : new NewItemPrefill(AppEnvironment.DialogText!, AppEnvironment.DialogType ?? ItemTypeSemantics.WorkTask));
                 break;
             case "close":
-                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c1)
+                if (Pick(i => ItemTypeSemantics.CanClose(i) && !ItemTypeSemantics.IsClosed(i)) is { } c1)
                     AppInteraction.Current.ShowCloseItem(this, c1);
                 break;
             case "promote":
-                if (Pick(i => i.ItemType == "note" && i.Archived == 0 && i.PromotedTo == "") is { } c2)
+                if (Pick(ItemTypeSemantics.CanPromote) is { } c2)
                     AppInteraction.Current.ShowPromoteItem(this, c2);
                 break;
             case "complete":
-                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c3)
+                if (Pick(i => ItemTypeSemantics.CanClose(i) && !ItemTypeSemantics.IsClosed(i)) is { } c3)
                 {
                     var suggestion = await ((IWriteHost)this).PrefillAsync(c3.Text);
                     AppInteraction.Current.ShowCompleteItem(this, c3, suggestion);
                 }
                 break;
             case "postpone":
-                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c4)
+                if (Pick(i => ItemTypeSemantics.CanClose(i) && !ItemTypeSemantics.IsClosed(i)) is { } c4)
                     AppInteraction.Current.ShowPostponeItem(this, c4);
                 break;
             case "edit":
-                if (Pick(i => i.ItemType is "issue" or "task" && i.Status != "已闭环" && i.ClosedAt == "") is { } c5)
+                if (Pick(i => ItemTypeSemantics.CanClose(i) && !ItemTypeSemantics.IsClosed(i)) is { } c5)
                     AppInteraction.Current.ShowCompleteItemEdit(this, c5);
                 break;
         }
@@ -934,12 +935,11 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
 
         var overdue = items.Count(i =>
-            i.ItemType is "issue" or "task" &&
-            i.Status != "已闭环" &&
-            string.IsNullOrEmpty(i.ClosedAt) &&
+            ItemTypeSemantics.IsTodo(i) &&
+            !ItemTypeSemantics.IsClosed(i) &&
             TimeText.DayOf(i.DueAt) is { } due && due < today);
         var openIssues = items.Count(i =>
-            i.ItemType == "issue" && i.Status != "已闭环" && string.IsNullOrEmpty(i.ClosedAt));
+            ItemTypeSemantics.IsSiteIssue(i) && !ItemTypeSemantics.IsClosed(i));
 
         _navByKey["todo"].CountText = overdue > 0 ? overdue.ToString() : "";
         _navByKey["todo"].IsHot = overdue > 0;

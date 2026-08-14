@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="SiteWindows.App.Views.ProgressPage"
+<UserControl x:Class="SiteWindows.App.Views.ProgressPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -24,7 +24,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSmall}"
-                                               FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="20"/>
+                                               FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="{StaticResource LineBody}"/>
                                     <TextBlock Text="{Binding MetaText}" Margin="0,3,0,0"
                                                Style="{StaticResource MetaText}"/>
                                 </StackPanel>
@@ -481,9 +481,9 @@
                     </Grid>
                 </ScrollViewer>
 
-                <ScrollBar x:Name="GanttHScroll" Orientation="Horizontal" Style="{x:Null}"
+                <ScrollBar x:Name="GanttHScroll" Orientation="Horizontal"
                            Grid.Row="2" Grid.Column="1"
-                           Height="12" Margin="0,2,0,0"
+                           Height="11" MinHeight="11" Margin="0,2,0,0"
                            Visibility="Collapsed"
                            Scroll="OnGanttHScroll"/>
 
@@ -575,7 +575,7 @@
                         <Border Background="{DynamicResource SideBrush}" CornerRadius="12"
                                 Padding="12,10" Margin="0,10,0,0">
                             <TextBlock Text="{Binding SelectedNode.LatestProgressText}"
-                                       FontSize="{StaticResource FontSmall}" LineHeight="20" TextWrapping="Wrap"/>
+                                       FontSize="{StaticResource FontSmall}" LineHeight="{StaticResource LineBody}" TextWrapping="Wrap"/>
                         </Border>
 
                         <StackPanel Margin="0,16,0,0"

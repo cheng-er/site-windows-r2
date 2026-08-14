@@ -57,18 +57,22 @@ public sealed class TimeStreamViewModel : ViewModelBase
     private List<ItemCardViewModel> _all = [];
     private bool _loaded;
 
-    public TimeStreamViewModel(IWriteHost host, Action<ItemCardViewModel> openDossier)
+    public TimeStreamViewModel(
+        IWriteHost host,
+        Action<ItemCardViewModel> openDossier,
+        Func<string?>? initialDayProvider = null)
     {
         _host = host;
         _openDossier = openDossier;
-        Calendar = new CalendarViewModel(_host.Query, _openDossier, OnDaySelected);
+        Calendar = new CalendarViewModel(_host.Query, _openDossier, OnDaySelected, initialDayProvider);
     }
 
     public CalendarViewModel Calendar { get; }
 
     public ObservableCollection<DaySectionViewModel> Sections { get; } = [];
 
-    public ObservableCollection<string> TypeOptions { get; } = [All, "问题", "任务", "随手记"];
+    public ObservableCollection<string> TypeOptions { get; } =
+        [All, .. ItemTypeSemantics.TypeChoices.Select(choice => choice.Label)];
     public ObservableCollection<string> CategoryOptions { get; } = [All];
     public ObservableCollection<string> AreaOptions { get; } = [All];
     public ObservableCollection<string> TagOptions { get; } = [All];
@@ -172,6 +176,7 @@ public sealed class TimeStreamViewModel : ViewModelBase
         async p =>
         {
             if (p is not ItemCardViewModel card) return;
+            if (!card.CanClose) return;
             if (card.IncompleteNextStepCount > 0)
             {
                 await _host.OpenDossierWithChecklistGuardAsync(card, card.IncompleteNextStepCount);
@@ -184,7 +189,8 @@ public sealed class TimeStreamViewModel : ViewModelBase
     private ICommand? _promoteCommand;
     public ICommand PromoteCommand => _promoteCommand ??= new RelayCommand(p =>
     {
-        if (p is ItemCardViewModel card) AppInteraction.Current.ShowPromoteItem(_host, card);
+        if (p is ItemCardViewModel card && card.CanPromote)
+            AppInteraction.Current.ShowPromoteItem(_host, card);
     });
 
     private ICommand? _toggleDailyLogCommand;
@@ -253,17 +259,15 @@ public sealed class TimeStreamViewModel : ViewModelBase
     {
         if (!_loaded) return;
 
-        var typeKey = TypeFilter switch
-        {
-            "问题" => "issue",
-            "任务" => "task",
-            "随手记" => "note",
-            _ => null,
-        };
+        var typeKey = TypeFilter == All
+            ? null
+            : ItemTypeSemantics.TypeChoices
+                .FirstOrDefault(choice => choice.Label == TypeFilter)
+                ?.CanonicalType;
         var search = SearchText.Trim();
 
         var filtered = _all.Where(c =>
-            (typeKey is null || c.Model.ItemType == typeKey) &&
+            (typeKey is null || c.CanonicalType == typeKey) &&
             (CategoryFilter == All || c.Model.Category == CategoryFilter) &&
             (AreaFilter == All || c.Model.SiteArea == AreaFilter) &&
               (TagFilter == All || c.Tags.Contains(TagFilter)) &&

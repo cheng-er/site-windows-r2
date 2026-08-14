@@ -5,8 +5,8 @@
     <SolidColorBrush x:Key="NavInkDimBrush" Color="#8A8F95"/>
     <SolidColorBrush x:Key="NavGroupBrush" Color="#A0A4AB"/>
     <SolidColorBrush x:Key="NavHoverBrush" Color="#0D141618"/>
-    <SolidColorBrush x:Key="NavSelBrush" Color="#1F5E6AD2"/>
-    <SolidColorBrush x:Key="NavSelInkBrush" Color="#4A54B8"/>
+    <SolidColorBrush x:Key="NavSelBrush" Color="#1F4772FA"/>
+    <SolidColorBrush x:Key="NavSelInkBrush" Color="#4772FA"/>
     <SolidColorBrush x:Key="NavHairBrush" Color="#14141618"/>
     <SolidColorBrush x:Key="NavCountBgBrush" Color="#12141618"/>
     <SolidColorBrush x:Key="NavCountInkBrush" Color="#5B5F63"/>

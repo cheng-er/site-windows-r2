@@ -2,6 +2,8 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Services;
 
@@ -27,7 +29,7 @@ public static class AppEnvironment
     public static bool OpenFirstCard { get; }
     /// <summary>验收截图（F3）：初始化后自动打开指定弹窗（new/close/promote/complete/postpone）。</summary>
     public static string? InitialDialog { get; }
-    /// <summary>验收截图（F3）：配合 --dialog new 预选类型（issue/task/note）。</summary>
+    /// <summary>验收截图：配合 --dialog new 预选旧 issue/task/note 或五类 canonical type。</summary>
     public static string? DialogType { get; }
     /// <summary>验收截图：初始化后把当前页滚到底部（工作台底部三卡）。</summary>
     public static bool ScrollBottom { get; }
@@ -108,11 +110,67 @@ public static class AppEnvironment
     private static string ComputeToken(string value) => Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
-    /// <summary>照片相对路径（如 附件/历史/wx_x.jpg）→ 绝对路径；已 rooted 则原样返回。</summary>
-    public static string ResolvePhotoPath(string stored)
+    /// <summary>
+    /// Resolves only the shared safe-relative attachment namespace. Canonical dated paths use
+    /// the configured site-record cloud mirror; Core preserves the legacy 附件/历史 fallback.
+    /// Rooted and traversal paths deliberately fail instead of reading arbitrary local files.
+    /// </summary>
+    public static string ResolvePhotoPath(string stored) =>
+        ResolvePhotoPath(stored, LoadAttachmentOptions());
+
+    /// <summary>Public overload keeps the WPF seam testable without changing process configuration.</summary>
+    public static string ResolvePhotoPath(string stored, SyncOptions options) =>
+        AttachmentPathPresentation.Resolve(stored, options);
+
+    private static SyncOptions LoadAttachmentOptions()
     {
-        if (Path.IsPathRooted(stored)) return stored;
-        return Path.GetFullPath(Path.Combine(DataDirectory, stored.Replace('/', Path.DirectorySeparatorChar)));
+        var dataDirectory = DataDirectory;
+        var siteRecordDirectory = "";
+        if (string.IsNullOrWhiteSpace(SyncConfigPath) || !File.Exists(SyncConfigPath))
+            return new SyncOptions { DataDirectory = dataDirectory, SiteRecordDirectory = siteRecordDirectory };
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(SyncConfigPath, Encoding.UTF8));
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return new SyncOptions { DataDirectory = dataDirectory, SiteRecordDirectory = siteRecordDirectory };
+
+            var configDirectory = Path.GetDirectoryName(SyncConfigPath)!;
+            var resolutionRoot = string.Equals(Path.GetFileName(configDirectory), "app", StringComparison.OrdinalIgnoreCase)
+                ? Directory.GetParent(configDirectory)?.FullName ?? configDirectory
+                : configDirectory;
+            dataDirectory = ResolveConfiguredPath(document.RootElement, "data_dir", resolutionRoot, dataDirectory);
+            siteRecordDirectory = ResolveConfiguredPath(document.RootElement, "site_record_dir", resolutionRoot, "");
+        }
+        catch (JsonException)
+        {
+            // The card can still render its existing missing-image state.
+        }
+        catch (IOException)
+        {
+            // The card can still render its existing missing-image state.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The card can still render its existing missing-image state.
+        }
+
+        return new SyncOptions { DataDirectory = dataDirectory, SiteRecordDirectory = siteRecordDirectory };
+    }
+
+    private static string ResolveConfiguredPath(
+        JsonElement root,
+        string property,
+        string resolutionRoot,
+        string fallback)
+    {
+        if (!root.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String)
+            return fallback;
+        var configured = value.GetString()?.Trim();
+        if (string.IsNullOrWhiteSpace(configured)) return fallback;
+        return Path.GetFullPath(Path.IsPathRooted(configured)
+            ? configured
+            : Path.Combine(resolutionRoot, configured));
     }
 }
 

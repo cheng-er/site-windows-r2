@@ -218,7 +218,7 @@ public sealed class IssuesViewModel : ViewModelBase
         try
         {
             var items = await _host.Query.GetAllAsync(cancellationToken);
-            var issues = items.Where(i => i.ItemType == "issue").ToList();
+            var issues = items.Where(ItemTypeSemantics.IsSiteIssue).ToList();
             Build(issues);
             if (includeAiReview)
                 await LoadAiReviewAsync(issues, cancellationToken);
@@ -232,7 +232,7 @@ public sealed class IssuesViewModel : ViewModelBase
     public async Task RefreshAiReviewAsync(CancellationToken cancellationToken)
     {
         var issues = (await _host.Query.GetAllAsync(cancellationToken))
-            .Where(item => item.ItemType == "issue")
+            .Where(ItemTypeSemantics.IsSiteIssue)
             .ToList();
         await LoadAiReviewAsync(issues, cancellationToken);
     }
@@ -244,7 +244,7 @@ public sealed class IssuesViewModel : ViewModelBase
             var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
             var month = issues.Where(item => TimeText.DayOf(item.CreatedAt) is { } day &&
                                              day.Year == today.Year && day.Month == today.Month).ToList();
-            var open = issues.Where(item => item.Status != "已闭环" && string.IsNullOrWhiteSpace(item.ClosedAt)).ToList();
+            var open = issues.Where(item => !ItemTypeSemantics.IsClosed(item)).ToList();
             var overdue = open.Count(item => TimeText.DayOf(item.DueAt) is { } due && due < today);
             var categories = string.Join("，", CategoryOrder.Select(category =>
                 $"{category}{month.Count(item => item.Category == category)}条"));
@@ -261,7 +261,7 @@ public sealed class IssuesViewModel : ViewModelBase
     private void Build(List<SiteItem> issues)
     {
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
-        bool IsClosed(SiteItem i) => i.Status == "已闭环" || !string.IsNullOrEmpty(i.ClosedAt);
+        bool IsClosed(SiteItem i) => ItemTypeSemantics.IsClosed(i);
 
         var open = issues.Where(i => !IsClosed(i)).ToList();
         _closedIssues = issues.Where(IsClosed)
