@@ -1,4 +1,12 @@
-# B-series cloud gate: both configs warning-free + full suites, mirroring the local acceptance gates.
+# B-series cloud gate: both configs warning-free + suites, mirroring local acceptance gates.
+#
+# Scope note (2026-08-14, designer): the A2 dual-repo golden-fixture interlock tests
+# (GoldenFixtureTests / B2SyncTests / WritePathTests) physically link fixtures from the
+# sibling repo `site-record-app`, which is NOT on GitHub. Cloud CI therefore:
+#   1) stubs the sibling files so the csproj CopyToOutputDirectory step cannot MSB3030, and
+#   2) excludes those three classes from the cloud test run.
+# The interlock ALWAYS runs at the designer's local acceptance (real fixtures exist there).
+# The stubs are build-plumbing only and must never be mistaken for real golden fixtures.
 name: ci
 on:
   pull_request:
@@ -9,6 +17,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stub sibling golden fixtures (build-time copy only, excluded from tests)
+        shell: pwsh
+        run: |
+          $root = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "site-record-app"
+          New-Item -ItemType Directory -Force (Join-Path $root "app\src\test\resources\item-pool") | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $root "app\src\test\resources\daily-log") | Out-Null
+          foreach ($f in "promote-v1.1.json","promote-pure-photo-v1.1.json","android-local-promotion-uplink-v1.1.json","status-v1.1.json","delete-v1.1.json","pure-photo-create-v1.1.json") {
+            Set-Content -Path (Join-Path $root "app\src\test\resources\item-pool\$f") -Value "{}" -Encoding UTF8
+          }
+          Set-Content -Path (Join-Path $root "app\src\test\resources\daily-log\android-markdown-v1.1.md") -Value "stub" -Encoding UTF8
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -16,5 +34,5 @@ jobs:
         run: dotnet build SiteWindows.sln -c Debug -warnaserror
       - name: Build Release (warnings are failures)
         run: dotnet build SiteWindows.sln -c Release -warnaserror
-      - name: Test (full Core + App suites)
-        run: dotnet test SiteWindows.sln -c Debug --no-build
+      - name: Test (cloud scope; interlock classes run at local acceptance)
+        run: dotnet test SiteWindows.sln -c Debug --no-build --filter "FullyQualifiedName!~GoldenFixtureTests&FullyQualifiedName!~B2SyncTests&FullyQualifiedName!~WritePathTests"
