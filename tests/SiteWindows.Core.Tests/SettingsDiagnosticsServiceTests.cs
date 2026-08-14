@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.Core.Models;
@@ -21,7 +21,7 @@ public sealed class SettingsDiagnosticsServiceTests
         var snapshot = await OpenDiagnosticsAsync(database);
 
         Assert.AreEqual(await database.GetMetaAsync("schema_version"), snapshot.SchemaVersion, "schema 必须原样显示数据库 meta 当前值。");
-        Assert.AreEqual("1.9", snapshot.SchemaVersion);
+        Assert.AreEqual("2.3", snapshot.SchemaVersion);
         Assert.IsNull(snapshot.LastSettlementAt, "尚无结算记录时应返回 null。");
     }
 
@@ -124,7 +124,7 @@ public sealed class SettingsDiagnosticsServiceTests
 
         var snapshot = await OpenDiagnosticsAsync(database);
 
-        Assert.AreEqual("1.9", snapshot.SchemaVersion);
+        Assert.AreEqual("2.3", snapshot.SchemaVersion);
         Assert.AreEqual(before.Count, (await database.GetEditLogsAsync()).Count, "诊断查询必须只读。");
         Assert.AreEqual(0L, await database.GetCountAsync("reminder_fired"), "诊断查询不得产生任何写。");
     }

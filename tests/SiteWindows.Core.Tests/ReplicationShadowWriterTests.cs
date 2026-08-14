@@ -22,7 +22,7 @@ public sealed class ReplicationShadowWriterTests
         await using var database = await CreateLegacyDatabaseAsync();
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
-        Assert.AreEqual("1.9", result.SchemaVersion);
+        Assert.AreEqual("2.3", result.SchemaVersion);
         Assert.IsTrue(result.ReplicationOpsTableCreated);
         Assert.IsTrue(result.ReplicationFieldVersionsTableCreated);
         Assert.IsTrue(result.ReplicationPeerCursorsTableCreated);
@@ -105,7 +105,7 @@ public sealed class ReplicationShadowWriterTests
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
         Assert.AreEqual("pc-fixed00", await database.GetMetaAsync("device_id"));
-        Assert.AreEqual("1.9", result.SchemaVersion);
+        Assert.AreEqual("2.3", result.SchemaVersion);
         var eventIds = await ReadTimelineEventIdsAsync(database.Path);
         Assert.IsTrue(eventIds.All(id => id.StartsWith("legacy:pc-fixed00:", StringComparison.Ordinal)));
     }
@@ -156,7 +156,7 @@ public sealed class ReplicationShadowWriterTests
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
         CollectionAssert.AreEqual(eventIdsAfterFirst, await ReadTimelineEventIdsAsync(database.Path));
-        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class ReplicationShadowWriterTests
 
         Assert.AreEqual(1, results.Count(result => result.ReplicationOpsTableCreated));
         Assert.AreEqual(1, results.Count(result => result.SchemaVersionUpdated));
-        Assert.AreEqual("1.9", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -230,7 +230,7 @@ public sealed class ReplicationShadowWriterTests
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
-        Assert.AreEqual("1.9", result.SchemaVersion);
+        Assert.AreEqual("2.3", result.SchemaVersion);
         await using var connection = await OpenReadOnlyAsync(database.Path);
         Assert.AreEqual(
             0L,
@@ -244,7 +244,7 @@ public sealed class ReplicationShadowWriterTests
     public async Task Migrate_RejectsUnsupportedFutureVersions()
     {
         await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync("UPDATE meta SET v='2.0' WHERE k='schema_version'");
+        await database.ExecuteAsync("UPDATE meta SET v='2.4' WHERE k='schema_version'");
 
         await Assert.ThrowsExceptionAsync<InvalidOperationException>(
             () => new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync());
@@ -606,8 +606,10 @@ public sealed class ReplicationShadowWriterTests
 
         var ops = await ReadOpsAsync(database.Path);
         var patchOps = ops.Skip(opsAfterCreate.Count).ToList();
-        Assert.AreEqual(1, patchOps.Count(op => op.Kind == "set"), "text 追加不是字段 set。");
-        Assert.AreEqual("status", patchOps.Single(op => op.Kind == "set").Field);
+        CollectionAssert.AreEquivalent(
+            new[] { "status", "canonical_status", "status_updated_at_ms", "updated_at_ms" },
+            patchOps.Where(op => op.Kind == "set").Select(op => op.Field).ToList(),
+            "text 追加不是字段 set；状态的 canonical projection 与毫秒 lifecycle 版本必须同批复制。");
         Assert.AreEqual(2, patchOps.Count(op => op.Kind == "append"), "status 变化与追加文本各一条时间线 append。");
         Assert.AreEqual(1, patchOps.Select(op => op.BatchId).Distinct().Count());
         Assert.AreEqual(0, patchOps.Count(op => op.Field is "updated_at" or "sync_rev"));
@@ -626,7 +628,11 @@ public sealed class ReplicationShadowWriterTests
         var ops = await ReadOpsAsync(database.Path);
         var closeOps = ops.Skip(opsAfterCreate.Count).ToList();
         CollectionAssert.AreEquivalent(
-            new[] { "status", "result", "closed_at", "closed_by" },
+            new[]
+            {
+                "status", "canonical_status", "status_updated_at_ms", "result", "closed_at", "closed_at_ms",
+                "closed_by", "updated_at_ms",
+            },
             closeOps.Where(op => op.Kind == "set").Select(op => op.Field).ToList());
         Assert.AreEqual(1, closeOps.Select(op => op.BatchId).Distinct().Count());
         Assert.AreEqual(1, closeOps.Select(op => op.LogicalVersion).Distinct().Count());

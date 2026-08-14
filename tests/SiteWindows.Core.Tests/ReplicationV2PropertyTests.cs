@@ -141,6 +141,8 @@ public sealed class ReplicationV2PropertyTests
         Assert.AreEqual(1, result.Inserted);
         Assert.AreEqual("手机事项", await ScalarTextAsync(database.Path, "SELECT text FROM items WHERE id='sj-phone-1'"));
         Assert.AreEqual("跟进中", await ScalarTextAsync(database.Path, "SELECT sj_last_status FROM items WHERE id='sj-phone-1'"));
+        Assert.AreEqual("跟进中", await ScalarTextAsync(database.Path, "SELECT status FROM items WHERE id='sj-phone-1'"));
+        Assert.AreEqual("FOLLOW_UP", await ScalarTextAsync(database.Path, "SELECT canonical_status FROM items WHERE id='sj-phone-1'"));
     }
 
     [TestMethod]

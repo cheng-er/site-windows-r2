@@ -5,7 +5,10 @@ namespace SiteWindows.Core.Models;
 public sealed record SiteItem
 {
     [JsonPropertyName("id")] public string Id { get; init; } = "";
+    /// <summary>Legacy-safe projection retained for pre-1.1 consumers.</summary>
     [JsonPropertyName("item_type")] public string ItemType { get; init; } = "";
+    /// <summary>Authoritative five-way shared record type.</summary>
+    [JsonPropertyName("canonical_type")] public string CanonicalType { get; init; } = "";
     [JsonPropertyName("text")] public string Text { get; init; } = "";
     [JsonPropertyName("photos")] public string Photos { get; init; } = "[]";
     [JsonPropertyName("created_at")] public string CreatedAt { get; init; } = "";
@@ -15,6 +18,8 @@ public sealed record SiteItem
     [JsonPropertyName("tags")] public string Tags { get; init; } = "[]";
     [JsonPropertyName("updated_at")] public string UpdatedAt { get; init; } = "";
     [JsonPropertyName("status")] public string Status { get; init; } = "";
+    /// <summary>Authoritative six-state shared lifecycle value.</summary>
+    [JsonPropertyName("canonical_status")] public string CanonicalStatus { get; init; } = "";
     [JsonPropertyName("due_at")] public string DueAt { get; init; } = "";
     [JsonPropertyName("due_updated_at")] public string DueUpdatedAt { get; init; } = "";
     [JsonPropertyName("remind_at")] public string RemindAt { get; init; } = "";
@@ -40,6 +45,14 @@ public sealed record SiteItem
     [JsonPropertyName("pending_decision")] public int PendingDecision { get; init; }
     [JsonPropertyName("origin_ref")] public string OriginRef { get; init; } = "";
     [JsonPropertyName("sync_rev")] public int SyncRev { get; init; }
+    [JsonPropertyName("business_date")] public string BusinessDate { get; init; } = "";
+    [JsonPropertyName("created_at_ms")] public long CreatedAtMillis { get; init; }
+    [JsonPropertyName("updated_at_ms")] public long UpdatedAtMillis { get; init; }
+    /// <summary>Independent lifecycle LWW version; content/management edits must not supersede it.</summary>
+    [JsonPropertyName("status_updated_at_ms")] public long StatusUpdatedAtMillis { get; init; }
+    [JsonPropertyName("due_updated_at_ms")] public long DueUpdatedAtMillis { get; init; }
+    [JsonPropertyName("remind_updated_at_ms")] public long RemindUpdatedAtMillis { get; init; }
+    [JsonPropertyName("closed_at_ms")] public long ClosedAtMillis { get; init; }
 }
 
 public sealed record TimelineEntry
@@ -356,7 +369,11 @@ public sealed record MigrationResult(
     bool TimelineEventIdAdded,
     bool SyncConflictsTableCreated,
     bool ProgressNodesPlanGenerationAdded,
-    bool EditLogBatchIdAdded = false);
+    bool EditLogBatchIdAdded = false,
+    bool CanonicalModelColumnsAdded = false,
+    bool MobileTombstonesTableCreated = false,
+    bool StatusUpdatedAtMillisAdded = false,
+    bool MobileCounterpartsTableCreated = false);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

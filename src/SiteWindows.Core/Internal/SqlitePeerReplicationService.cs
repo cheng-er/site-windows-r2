@@ -8,15 +8,9 @@ namespace SiteWindows.Core.Internal;
 
 internal sealed class SqlitePeerReplicationService(SqliteConnectionFactory connections) : IPeerReplicationService
 {
-    private const string ItemSelect = """
-        SELECT id, item_type, text, photos, created_at, created_by, site_area, linked_node,
-               tags, updated_at, status, due_at, due_updated_at, remind_at, remind_updated_at,
-               priority, owner, assigner, next_action, next_steps, needs_report, result, closed_at,
-               closed_by, category, severity, rectify_photos, biz_type, source_kind,
-               planned_date, archived, promoted_to, promoted_from, pending_decision,
-               origin_ref, sync_rev
-        FROM items
-        """;
+    // ItemSurface owns both the ordinal order and mapper. Keeping this projection dynamic
+    // prevents a new canonical/additive items column from making peer export read stale ordinals.
+    private static readonly string ItemSelect = $"SELECT {ItemSurface.SelectClause} FROM items";
 
     public async Task<string> ExportEndpointStateAsync(string generatedAt, CancellationToken ct = default)
     {

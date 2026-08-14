@@ -18,6 +18,38 @@
     <ProjectReference Include="..\..\src\SiteWindows.Core\SiteWindows.Core.csproj" />
   </ItemGroup>
 
+  <!-- The cross-end contract fixture is owned by the Android protocol codec and linked here so
+       both implementations parse the exact same bytes. -->
+  <ItemGroup>
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\promote-v1.1.json"
+          Link="Fixtures\promote-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\promote-pure-photo-v1.1.json"
+          Link="Fixtures\promote-pure-photo-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\android-local-promotion-uplink-v1.1.json"
+          Link="Fixtures\android-local-promotion-uplink-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\status-v1.1.json"
+          Link="Fixtures\status-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\delete-v1.1.json"
+          Link="Fixtures\delete-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\pure-photo-create-v1.1.json"
+          Link="Fixtures\pure-photo-create-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\daily-log\android-markdown-v1.1.md"
+          Link="Fixtures\android-markdown-v1.1.md"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\daily-log\android-markdown-completed-v1.1.md"
+          Link="Fixtures\android-markdown-completed-v1.1.md"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\site-record-app\app\src\test\resources\item-pool\update-delete-v1.1.json"
+          Link="Fixtures\update-delete-v1.1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- L-16 / CR-063 F-1：仓库根在构建期固化进程序集元数据，避免树外 ArtifactsPath
        令 Phase-C 双拷探针无法从测试输出目录反向定位源码树。 -->
   <ItemGroup>

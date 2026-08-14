@@ -5,6 +5,8 @@ namespace SiteWindows.Core.Models;
 /// </summary>
 public sealed record ItemDraft
 {
+    /// <summary>Optional explicit canonical type; ItemType remains the legacy UI projection.</summary>
+    public string CanonicalType { get; init; } = "";
     public string ItemType { get; init; } = "";
     public string Text { get; init; } = "";
     public string Photos { get; init; } = "[]";
@@ -26,6 +28,8 @@ public sealed record ItemDraft
     public string SourceKind { get; init; } = "";
     public string PlannedDate { get; init; } = "";
     public string OriginRef { get; init; } = "";
+    public string CanonicalStatus { get; init; } = "";
+    public string BusinessDate { get; init; } = "";
 }
 
 /// <summary>

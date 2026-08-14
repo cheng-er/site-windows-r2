@@ -113,7 +113,8 @@ public sealed class NextStepWriteTests
                 ["status"] = "已闭环",
                 ["result"] = "normal close",
             })));
-        Assert.AreEqual("还有 1 条下一步未完成", patchException.Message);
+        StringAssert.Contains(patchException.Message, "CloseAsync",
+            "普通 PATCH 不能绕过闭环约束；未完成下一步的校验属于 CloseAsync 契约。");
         var normalException = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => writer.CloseAsync(
             task.Id,
             "normal close",

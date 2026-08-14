@@ -84,7 +84,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, string databasePath) : ISchemaMigrator
 {
-    internal const string TargetSchemaVersion = "1.9";
+    internal const string TargetSchemaVersion = "2.3";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -104,11 +104,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
             try
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
-                if (currentVersion is not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not "1.5" and not "1.6" and not "1.7" and not "1.8" and not TargetSchemaVersion)
+                if (currentVersion is not "1.0" and not "1.1" and not "1.2" and not "1.3" and not "1.4"
+                    and not "1.5" and not "1.6" and not "1.7" and not "1.8" and not "1.9" and not "2.0" and not "2.1" and not "2.2" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.0 through 2.2, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -240,6 +240,74 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                 {
                     await RebuildTombstonesWithCompositeKeyAsync(connection, transaction, cancellationToken);
                     tombstonesPrimaryKeyRebuilt = true;
+                }
+
+                // 2.1: mobile protocol deletes are intentionally not stored in the C2C
+                // tombstones table. They use epoch-ms ordering and never imply a C2C restore.
+                var mobileTombstonesTableCreated = !await TableExistsAsync(
+                    connection,
+                    transaction,
+                    "mobile_tombstones",
+                    cancellationToken);
+                if (mobileTombstonesTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE mobile_tombstones (
+                          item_id TEXT NOT NULL PRIMARY KEY,
+                          local_item_id TEXT NOT NULL,
+                          deleted_at_ms INTEGER NOT NULL CHECK (deleted_at_ms > 0),
+                          origin TEXT NOT NULL,
+                          last_known_type TEXT NOT NULL
+                        )
+                        """,
+                        cancellationToken);
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "CREATE INDEX idx_mobile_tombstones_deleted_at_ms ON mobile_tombstones(deleted_at_ms)",
+                        cancellationToken);
+                }
+
+                if (!await MobileTombstoneSchemaIsExactAsync(connection, transaction, cancellationToken))
+                {
+                    throw new InvalidOperationException("schema 2.1 迁移中止：mobile_tombstones 结构不符合契约。");
+                }
+
+                // 2.3: once a PC create/promote has been observed by a capable phone, that
+                // relationship must survive sync_outbox retention.  Otherwise a later delete
+                // could be silently withheld after the 30-day delivered-row pruning window.
+                var mobileCounterpartsTableCreated = !await TableExistsAsync(
+                    connection,
+                    transaction,
+                    "mobile_counterparts",
+                    cancellationToken);
+                if (mobileCounterpartsTableCreated)
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        """
+                        CREATE TABLE mobile_counterparts (
+                          local_item_id TEXT NOT NULL PRIMARY KEY,
+                          mobile_item_id TEXT NOT NULL,
+                          observed_at_ms INTEGER NOT NULL CHECK (observed_at_ms > 0),
+                          source TEXT NOT NULL
+                        )
+                        """,
+                        cancellationToken);
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "CREATE INDEX idx_mobile_counterparts_mobile_item_id ON mobile_counterparts(mobile_item_id)",
+                        cancellationToken);
+                }
+
+                if (!await MobileCounterpartSchemaIsExactAsync(connection, transaction, cancellationToken))
+                {
+                    throw new InvalidOperationException("schema 2.3 迁移中止：mobile_counterparts 结构不符合契约。");
                 }
 
                 var progressNodeColumns = await GetProgressNodeColumnsAsync(connection, transaction, cancellationToken);
@@ -555,6 +623,104 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                         + "迁移器不允许猜测或重建已有列/索引；请人工修正后重试。");
                 }
 
+                // 2.0: canonical mobile taxonomy and millisecond field versions.  The legacy
+                // columns remain intact for old UI/peer projections, so this is add-only and
+                // reversible at the protocol boundary.
+                var canonicalModelColumnsAdded = false;
+                foreach (var (name, definition) in new[]
+                         {
+                             ("canonical_type", "TEXT NOT NULL DEFAULT ''"),
+                             ("canonical_status", "TEXT NOT NULL DEFAULT ''"),
+                             ("business_date", "TEXT NOT NULL DEFAULT ''"),
+                             ("created_at_ms", "INTEGER NOT NULL DEFAULT 0"),
+                             ("updated_at_ms", "INTEGER NOT NULL DEFAULT 0"),
+                             ("due_updated_at_ms", "INTEGER NOT NULL DEFAULT 0"),
+                             ("remind_updated_at_ms", "INTEGER NOT NULL DEFAULT 0"),
+                             ("closed_at_ms", "INTEGER NOT NULL DEFAULT 0"),
+                         })
+                {
+                    if (columns.Contains(name))
+                    {
+                        continue;
+                    }
+
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        $"ALTER TABLE items ADD COLUMN {name} {definition}",
+                        cancellationToken);
+                    canonicalModelColumnsAdded = true;
+                }
+
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    """
+                    UPDATE items
+                    SET canonical_type = CASE UPPER(item_type)
+                        WHEN 'ISSUE' THEN 'SITE_ISSUE'
+                        WHEN 'TASK' THEN 'WORK_TASK'
+                        WHEN 'WORK_ITEM' THEN 'WORK_TASK'
+                        WHEN 'NOTE' THEN 'WORK_NOTE'
+                        WHEN 'DAILY_REMINDER' THEN 'DAILY_REMINDER'
+                        WHEN 'SITE_FACT' THEN 'SITE_FACT'
+                        WHEN 'SITE_ISSUE' THEN 'SITE_ISSUE'
+                        WHEN 'WORK_TASK' THEN 'WORK_TASK'
+                        WHEN 'WORK_NOTE' THEN 'WORK_NOTE'
+                        ELSE 'WORK_NOTE'
+                    END
+                    WHERE canonical_type = ''
+                    """,
+                    cancellationToken);
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    """
+                    UPDATE items
+                    SET canonical_status = CASE
+                        WHEN canonical_status <> '' THEN canonical_status
+                        WHEN status IN ('', '未处理') THEN 'OPEN'
+                        WHEN status = '跟进中' THEN 'FOLLOW_UP'
+                        WHEN status = '已闭环' THEN 'DONE'
+                        WHEN UPPER(status) IN ('OPEN','FOLLOW_UP','IN_PROGRESS','WAITING','DONE','CANCELLED') THEN UPPER(status)
+                        ELSE 'OPEN'
+                    END
+                    """,
+                    cancellationToken);
+                await ExecuteNonQueryAsync(
+                    connection,
+                    transaction,
+                    "UPDATE items SET business_date=substr(created_at, 1, 10) WHERE business_date=''",
+                    cancellationToken);
+                await BackfillCanonicalEpochMillisAsync(connection, transaction, cancellationToken);
+
+                // A 2.2 database cannot tell us whether a delivered create was pruned thirty
+                // days ago.  Conservatively retain a mobile counterpart for every common record
+                // (including promoted/archived sources): an extra tombstone is idempotent on an
+                // unknown capable peer, whereas withholding a real delete can resurrect data.
+                // Progress nodes never live in items and therefore cannot enter this surface.
+                await BackfillMobileCounterpartsAsync(connection, transaction, cancellationToken);
+
+                // 2.2: lifecycle arbitration deliberately has an independent epoch-ms version.
+                // Existing nonterminal rows have no trustworthy historic status-write timestamp,
+                // so retain 0 as an explicit legacy baseline rather than forging one from a later
+                // content/management edit. Terminal rows can safely use their closed timestamp.
+                var statusUpdatedAtMillisAdded = false;
+                if (!columns.Contains("status_updated_at_ms"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN status_updated_at_ms INTEGER NOT NULL DEFAULT 0",
+                        cancellationToken);
+                    statusUpdatedAtMillisAdded = true;
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "UPDATE items SET status_updated_at_ms=closed_at_ms WHERE status_updated_at_ms=0 AND canonical_status IN ('DONE','CANCELLED') AND closed_at_ms>0",
+                        cancellationToken);
+                }
+
                 // CR-034 B2：审计变更集批次。只允许精确的 TEXT NOT NULL DEFAULT '' 非主键列；
                 // 已存在但畸形的列必须显式失败，绝不重建或猜测性修复。
                 var editLogBatchIdAdded = false;
@@ -642,7 +808,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                     + Convert.ToInt32(timelineEventIdAdded)
                     + Convert.ToInt32(syncConflictsTableCreated)
                     + Convert.ToInt32(progressNodesPlanGenerationAdded)
-                    + Convert.ToInt32(editLogBatchIdAdded);
+                    + Convert.ToInt32(editLogBatchIdAdded)
+                    + Convert.ToInt32(canonicalModelColumnsAdded)
+                    + Convert.ToInt32(mobileTombstonesTableCreated)
+                    + Convert.ToInt32(statusUpdatedAtMillisAdded)
+                    + Convert.ToInt32(mobileCounterpartsTableCreated);
                 // R3：具名构造 —— 位置布尔串位即编译期防呆，错位不再能悄悄编成假迁移报告。
                 return new MigrationResult(
                     SchemaVersion: TargetSchemaVersion,
@@ -662,7 +832,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                     TimelineEventIdAdded: timelineEventIdAdded,
                     SyncConflictsTableCreated: syncConflictsTableCreated,
                     ProgressNodesPlanGenerationAdded: progressNodesPlanGenerationAdded,
-                    EditLogBatchIdAdded: editLogBatchIdAdded);
+                    EditLogBatchIdAdded: editLogBatchIdAdded,
+                    CanonicalModelColumnsAdded: canonicalModelColumnsAdded,
+                    MobileTombstonesTableCreated: mobileTombstonesTableCreated,
+                    StatusUpdatedAtMillisAdded: statusUpdatedAtMillisAdded,
+                    MobileCounterpartsTableCreated: mobileCounterpartsTableCreated);
             }
             catch
             {
@@ -733,6 +907,133 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
         {
             throw new InvalidOperationException($"迁移前快照完整性检查失败：{result ?? "(无结果)"}。");
         }
+    }
+
+    /// <summary>
+    /// 2.0 将 LWW 的权威版本统一为毫秒。历史库仍保留 ISO 字段，因此只回填值为 0 的
+    /// 新列；遇到非空但不可解析的历史时间必须中止迁移，不能以当前时间偷偷覆盖。
+    /// </summary>
+    private static async Task BackfillCanonicalEpochMillisAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var rows = new List<LegacyTimestampRow>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT id, created_at, updated_at, due_updated_at, remind_updated_at, closed_at,
+                       created_at_ms, updated_at_ms, due_updated_at_ms, remind_updated_at_ms, closed_at_ms
+                FROM items
+                WHERE created_at_ms=0 OR updated_at_ms=0 OR due_updated_at_ms=0
+                   OR remind_updated_at_ms=0 OR closed_at_ms=0
+                """;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add(new LegacyTimestampRow(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetInt64(6),
+                    reader.GetInt64(7),
+                    reader.GetInt64(8),
+                    reader.GetInt64(9),
+                    reader.GetInt64(10)));
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            var changes = new Dictionary<string, long>(StringComparer.Ordinal);
+            AddTimestampIfNeeded(changes, "created_at_ms", row.CreatedAtMillis, row.CreatedAt, row.Id);
+            AddTimestampIfNeeded(changes, "updated_at_ms", row.UpdatedAtMillis, row.UpdatedAt, row.Id);
+            AddTimestampIfNeeded(changes, "due_updated_at_ms", row.DueUpdatedAtMillis, row.DueUpdatedAt, row.Id);
+            AddTimestampIfNeeded(changes, "remind_updated_at_ms", row.RemindUpdatedAtMillis, row.RemindUpdatedAt, row.Id);
+            AddTimestampIfNeeded(changes, "closed_at_ms", row.ClosedAtMillis, row.ClosedAt, row.Id);
+            if (changes.Count == 0)
+            {
+                continue;
+            }
+
+            await using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = $"UPDATE items SET {string.Join(", ", changes.Keys.Select(column => column + "=$" + column))} WHERE id=$id";
+            foreach (var (column, value) in changes)
+            {
+                update.Parameters.AddWithValue("$" + column, value);
+            }
+
+            update.Parameters.AddWithValue("$id", row.Id);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            {
+                throw new InvalidOperationException($"Canonical timestamp backfill lost item '{row.Id}'.");
+            }
+        }
+    }
+
+    private static void AddTimestampIfNeeded(
+        IDictionary<string, long> changes,
+        string targetColumn,
+        long currentValue,
+        string legacyValue,
+        string itemId)
+    {
+        if (currentValue != 0 || string.IsNullOrWhiteSpace(legacyValue))
+        {
+            return;
+        }
+
+        changes[targetColumn] = ParseLegacyEpochMillis(legacyValue, itemId, targetColumn);
+    }
+
+    private static long ParseLegacyEpochMillis(string value, string itemId, string targetColumn)
+    {
+        var text = value.Trim();
+        if (HasExplicitUtcOffset(text)
+            && DateTimeOffset.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces,
+                out var offsetMoment))
+        {
+            return offsetMoment.ToUnixTimeMilliseconds();
+        }
+
+        if (DateTime.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces,
+                out var localMoment))
+        {
+            // Historic PC/phone payloads without an offset were defined as China local time.
+            return new DateTimeOffset(
+                DateTime.SpecifyKind(localMoment, DateTimeKind.Unspecified),
+                TimeSpan.FromHours(8)).ToUnixTimeMilliseconds();
+        }
+
+        throw new InvalidOperationException(
+            $"Canonical timestamp backfill failed for '{itemId}.{targetColumn}': '{value}'.");
+    }
+
+    private static bool HasExplicitUtcOffset(string value)
+    {
+        if (value.EndsWith("Z", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return value.Length >= 6
+            && (value[^6] is '+' or '-')
+            && char.IsAsciiDigit(value[^5])
+            && char.IsAsciiDigit(value[^4])
+            && value[^3] == ':'
+            && char.IsAsciiDigit(value[^2])
+            && char.IsAsciiDigit(value[^1]);
     }
 
     private static async Task<HashSet<string>> GetItemColumnsAsync(
@@ -934,6 +1235,106 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
 
     /// <summary>CR-021：tombstones 主键是否已是 (tbl, id) 复合主键。</summary>
     /// <remarks>PRAGMA table_info 的第 6 列（索引 5）是 pk：非主键列为 0，主键列为 1 起的序号。</remarks>
+    /// <summary>
+    /// 2.1 must not silently accept a same-named table with a weaker delete contract. Unlike
+    /// the older C2C tombstone table this schema is add-only and has no foreign key, so an
+    /// unknown remote delete can be retained before its record ever arrives.
+    /// </summary>
+    private static async Task<bool> MobileTombstoneSchemaIsExactAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var expected = new Dictionary<string, (string Type, bool NotNull, bool PrimaryKey)>(StringComparer.Ordinal)
+        {
+            ["item_id"] = ("TEXT", true, true),
+            ["local_item_id"] = ("TEXT", true, false),
+            ["deleted_at_ms"] = ("INTEGER", true, false),
+            ["origin"] = ("TEXT", true, false),
+            ["last_known_type"] = ("TEXT", true, false),
+        };
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(mobile_tombstones)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var actual = new Dictionary<string, (string Type, bool NotNull, bool PrimaryKey)>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            actual[reader.GetString(1)] = (
+                reader.GetString(2),
+                reader.GetInt64(3) != 0,
+                reader.GetInt64(5) != 0);
+        }
+
+        return actual.Count == expected.Count
+            && expected.All(pair => actual.TryGetValue(pair.Key, out var found)
+                && found == pair.Value)
+            && await ObjectExistsAsync(
+                connection,
+                transaction,
+                "index",
+                "idx_mobile_tombstones_deleted_at_ms",
+                cancellationToken);
+    }
+
+    private static async Task<bool> MobileCounterpartSchemaIsExactAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var expected = new Dictionary<string, (string Type, bool NotNull, bool PrimaryKey)>(StringComparer.Ordinal)
+        {
+            ["local_item_id"] = ("TEXT", true, true),
+            ["mobile_item_id"] = ("TEXT", true, false),
+            ["observed_at_ms"] = ("INTEGER", true, false),
+            ["source"] = ("TEXT", true, false),
+        };
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(mobile_counterparts)";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var actual = new Dictionary<string, (string Type, bool NotNull, bool PrimaryKey)>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            actual[reader.GetString(1)] = (
+                reader.GetString(2),
+                reader.GetInt64(3) != 0,
+                reader.GetInt64(5) != 0);
+        }
+
+        return actual.Count == expected.Count
+            && expected.All(pair => actual.TryGetValue(pair.Key, out var found) && found == pair.Value)
+            && await ObjectExistsAsync(
+                connection,
+                transaction,
+                "index",
+                "idx_mobile_counterparts_mobile_item_id",
+                cancellationToken);
+    }
+
+    private static async Task BackfillMobileCounterpartsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            """
+            INSERT INTO mobile_counterparts(local_item_id, mobile_item_id, observed_at_ms, source)
+            SELECT id,
+                   CASE WHEN TRIM(origin_ref)<>'' THEN origin_ref ELSE id END,
+                   CASE WHEN updated_at_ms>0 THEN updated_at_ms ELSE created_at_ms END,
+                   'migration_2_3'
+            FROM items
+            WHERE canonical_type IN ('DAILY_REMINDER', 'SITE_FACT', 'SITE_ISSUE', 'WORK_TASK', 'WORK_NOTE')
+            ON CONFLICT(local_item_id) DO NOTHING
+            """,
+            cancellationToken);
+    }
+
     private static async Task<bool> TombstonePrimaryKeyIsCompositeAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1090,6 +1491,19 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
         command.CommandText = sql;
         return await command.ExecuteScalarAsync(cancellationToken);
     }
+
+    private sealed record LegacyTimestampRow(
+        string Id,
+        string CreatedAt,
+        string UpdatedAt,
+        string DueUpdatedAt,
+        string RemindUpdatedAt,
+        string ClosedAt,
+        long CreatedAtMillis,
+        long UpdatedAtMillis,
+        long DueUpdatedAtMillis,
+        long RemindUpdatedAtMillis,
+        long ClosedAtMillis);
 
     /// <summary>CR-034 P1：plan_generation_id 列的精确定义快照。</summary>
     private sealed record PlanGenerationColumnInfo(string Type, bool NotNull, string? DefaultValue, bool PrimaryKey);

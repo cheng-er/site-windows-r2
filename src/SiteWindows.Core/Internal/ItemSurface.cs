@@ -7,7 +7,7 @@ namespace SiteWindows.Core.Internal;
 /// <summary>
 /// R2：items 列的单一事实来源 —— 全列有序表 / 冻结复制字段集 / 行读取 / 值字典。
 /// 未来加列只改这里；ItemSurfaceAgreementTests 保证各消费路径永不漂移。
-/// 全列顺序即所有 SELECT / INSERT 的列序（36 列）；复制面 = 全列减去
+    /// 全列顺序即所有 SELECT / INSERT 的列序；复制面 = 全列减去
 /// id / updated_at / due_updated_at / remind_updated_at / sync_rev 五个派生或本地字段。
 /// </summary>
 internal static class ItemSurface
@@ -20,6 +20,8 @@ internal static class ItemSurface
         "needs_report", "result", "closed_at", "closed_by", "category", "severity",
         "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
+        "canonical_type", "canonical_status", "business_date", "created_at_ms", "updated_at_ms", "status_updated_at_ms",
+        "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
     ];
 
     private static readonly string[] ReplicatedFieldList =
@@ -28,7 +30,8 @@ internal static class ItemSurface
         "status", "due_at", "remind_at", "priority", "owner", "assigner", "next_action", "next_steps",
         "needs_report", "result", "closed_at", "closed_by", "category", "severity", "rectify_photos",
         "biz_type", "source_kind", "planned_date", "archived", "promoted_to", "promoted_from",
-        "pending_decision", "origin_ref",
+        "pending_decision", "origin_ref", "canonical_type", "canonical_status", "business_date",
+        "created_at_ms", "updated_at_ms", "status_updated_at_ms", "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
     ];
 
     /// <summary>CR-031 设计 31 §5.1 的 items 冻结复制面（不含派生/本地字段）。</summary>
@@ -76,6 +79,15 @@ internal static class ItemSurface
         PendingDecision = GetInt32(reader, 33),
         OriginRef = GetString(reader, 34),
         SyncRev = GetInt32(reader, 35),
+        CanonicalType = GetString(reader, 36),
+        CanonicalStatus = GetString(reader, 37),
+        BusinessDate = GetString(reader, 38),
+        CreatedAtMillis = GetInt64(reader, 39),
+        UpdatedAtMillis = GetInt64(reader, 40),
+        StatusUpdatedAtMillis = GetInt64(reader, 41),
+        DueUpdatedAtMillis = GetInt64(reader, 42),
+        RemindUpdatedAtMillis = GetInt64(reader, 43),
+        ClosedAtMillis = GetInt64(reader, 44),
     };
 
     public static Dictionary<string, object> ToValues(SiteItem item) => new(StringComparer.Ordinal)
@@ -116,6 +128,15 @@ internal static class ItemSurface
         ["pending_decision"] = item.PendingDecision,
         ["origin_ref"] = item.OriginRef,
         ["sync_rev"] = item.SyncRev,
+        ["canonical_type"] = item.CanonicalType,
+        ["canonical_status"] = item.CanonicalStatus,
+        ["business_date"] = item.BusinessDate,
+        ["created_at_ms"] = item.CreatedAtMillis,
+        ["updated_at_ms"] = item.UpdatedAtMillis,
+        ["status_updated_at_ms"] = item.StatusUpdatedAtMillis,
+        ["due_updated_at_ms"] = item.DueUpdatedAtMillis,
+        ["remind_updated_at_ms"] = item.RemindUpdatedAtMillis,
+        ["closed_at_ms"] = item.ClosedAtMillis,
     };
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>
@@ -123,4 +144,7 @@ internal static class ItemSurface
 
     private static int GetInt32(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? 0 : Convert.ToInt32(reader.GetInt64(ordinal), CultureInfo.InvariantCulture);
+
+    private static long GetInt64(SqliteDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? 0L : reader.GetInt64(ordinal);
 }

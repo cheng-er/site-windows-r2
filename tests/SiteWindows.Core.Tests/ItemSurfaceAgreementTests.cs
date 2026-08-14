@@ -16,14 +16,26 @@ public sealed class ItemSurfaceAgreementTests
     [TestMethod]
     public void AllColumns_AndReplicatedFields_HaveTheFrozenShape()
     {
-        Assert.AreEqual(36, ItemSurface.AllColumns.Count, "items 冻结列数必须是 36。");
-        Assert.AreEqual(31, ItemSurface.ReplicatedFields.Count, "items 冻结复制面必须是 31 个字段。");
+        var canonicalAndMillisecondFields = new[]
+        {
+            "canonical_type", "canonical_status", "business_date", "created_at_ms",
+            "updated_at_ms", "status_updated_at_ms", "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
+        };
+
+        Assert.AreEqual(45, ItemSurface.AllColumns.Count,
+            "items 冻结列数必须是原 36 列加 canonical/毫秒九列（含独立状态版本）。");
+        Assert.AreEqual(40, ItemSurface.ReplicatedFields.Count,
+            "items 冻结复制面必须包含 canonical/毫秒九列（含独立状态版本）。");
 
         var all = ItemSurface.AllColumns.ToHashSet(StringComparer.Ordinal);
         foreach (var field in ItemSurface.ReplicatedFields)
         {
             Assert.IsTrue(all.Contains(field), $"复制面字段 {field} 必须存在于全列表中。");
         }
+        CollectionAssert.AreEquivalent(
+            canonicalAndMillisecondFields,
+            canonicalAndMillisecondFields.Where(ItemSurface.ReplicatedFields.Contains).ToArray(),
+            "canonical 类型、业务日期和毫秒版本必须全部进入复制面。");
 
         var expectedLocalFields = new[] { "id", "updated_at", "due_updated_at", "remind_updated_at", "sync_rev" };
         Assert.IsTrue(

@@ -7,15 +7,7 @@ namespace SiteWindows.Core.Internal;
 
 internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : IQueryService
 {
-    private const string ItemSelect = """
-        SELECT id, item_type, text, photos, created_at, created_by, site_area, linked_node,
-               tags, updated_at, status, due_at, due_updated_at, remind_at, remind_updated_at,
-               priority, owner, assigner, next_action, next_steps, needs_report, result, closed_at,
-               closed_by, category, severity, rectify_photos, biz_type, source_kind,
-               planned_date, archived, promoted_to, promoted_from, pending_decision,
-               origin_ref, sync_rev
-        FROM items
-        """;
+    private static readonly string ItemSelect = $"SELECT {ItemSurface.SelectClause} FROM items";
 
     public async Task<IReadOnlyList<SiteItem>> GetAllAsync(
         CancellationToken cancellationToken = default)
@@ -35,10 +27,15 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         ArgumentException.ThrowIfNullOrWhiteSpace(itemType);
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var canonicalType = CanonicalItemContract.NormalizeType(itemType);
         return await ReadItemsAsync(
             connection,
-            $"{ItemSelect} WHERE item_type=$itemType ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
-            command => command.Parameters.AddWithValue("$itemType", itemType),
+            $"{ItemSelect} WHERE canonical_type=$canonicalType OR (canonical_type='' AND item_type=$legacyType) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
+            command =>
+            {
+                command.Parameters.AddWithValue("$canonicalType", canonicalType);
+                command.Parameters.AddWithValue("$legacyType", CanonicalItemContract.LegacyType(canonicalType));
+            },
             cancellationToken);
     }
 
@@ -49,10 +46,15 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
+        var canonicalStatus = CanonicalItemContract.NormalizeStatus(status);
         return await ReadItemsAsync(
             connection,
-            $"{ItemSelect} WHERE status=$status ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
-            command => command.Parameters.AddWithValue("$status", status),
+            $"{ItemSelect} WHERE canonical_status=$canonicalStatus OR (canonical_status='' AND status=$legacyStatus) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
+            command =>
+            {
+                command.Parameters.AddWithValue("$canonicalStatus", canonicalStatus);
+                command.Parameters.AddWithValue("$legacyStatus", CanonicalItemContract.LegacyStatus(canonicalStatus));
+            },
             cancellationToken);
     }
 
@@ -128,7 +130,8 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
             connection,
             ItemSelect + """
 
-            WHERE item_type IN ('issue', 'task')
+            WHERE (canonical_type IN ('DAILY_REMINDER', 'SITE_ISSUE', 'WORK_TASK')
+               OR (canonical_type='' AND item_type IN ('issue', 'task')))
               AND due_at<>''
               AND substr(due_at, 1, 10)=$day
             ORDER BY replace(substr(due_at, 1, 19), 'T', ' ') ASC, id ASC
@@ -139,7 +142,8 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
             connection,
             ItemSelect + """
 
-            WHERE item_type IN ('issue', 'task')
+            WHERE (canonical_type IN ('DAILY_REMINDER', 'SITE_ISSUE', 'WORK_TASK')
+               OR (canonical_type='' AND item_type IN ('issue', 'task')))
               AND remind_at<>''
               AND substr(remind_at, 1, 10)=$day
             ORDER BY replace(substr(remind_at, 1, 19), 'T', ' ') ASC, id ASC

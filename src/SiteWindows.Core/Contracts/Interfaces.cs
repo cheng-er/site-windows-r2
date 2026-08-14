@@ -72,10 +72,28 @@ public interface IItemWriter
         bool done,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Changes only a non-terminal shared lifecycle state.  Terminal transitions deliberately
+    /// stay on <see cref="CloseAsync"/> so result and checklist rules cannot be bypassed by an
+    /// ordinary patch.
+    /// </summary>
+    Task<SiteItem> SetLifecycleStatusAsync(
+        string itemId,
+        string canonicalStatus,
+        CancellationToken cancellationToken = default);
+
     Task<SiteItem> CloseAsync(
         string itemId,
         string result,
         CloseMode mode,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a shared record by soft-archiving its item row and emitting a mobile tombstone.
+    /// This is deliberately distinct from promotion archival, which preserves a live relation.
+    /// </summary>
+    Task<SiteItem> DeleteAsync(
+        string itemId,
         CancellationToken cancellationToken = default);
 
     Task<TimelineEntry> AppendTimelineAsync(

@@ -32,6 +32,43 @@ public sealed class PeerReplicationServiceTests
     }
 
     [TestMethod]
+    public async Task ExportEndpointStateAsync_UsesCanonicalItemSurfaceAndLegacyPeerCanStillParseIt()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        await database.ExecuteAsync(
+            """
+            UPDATE items
+            SET canonical_type='SITE_FACT', canonical_status='OPEN', business_date='2026-08-09',
+                created_at_ms=1786204800123, updated_at_ms=1786204860456,
+                due_updated_at_ms=0, remind_updated_at_ms=0, closed_at_ms=0
+            WHERE id='pc-task-a'
+            """);
+        var peer = OpenPeer(database);
+
+        var exported = await peer.ExportEndpointStateAsync("2026-08-09T10:00:00+08:00");
+        using var document = JsonDocument.Parse(exported);
+        var item = document.RootElement.GetProperty("items")
+            .EnumerateArray().Single(row => row.GetProperty("id").GetString() == "pc-task-a");
+
+        Assert.AreEqual("SITE_FACT", item.GetProperty("canonical_type").GetString());
+        Assert.AreEqual("OPEN", item.GetProperty("canonical_status").GetString());
+        Assert.AreEqual("2026-08-09", item.GetProperty("business_date").GetString());
+        Assert.AreEqual(1786204800123L, item.GetProperty("created_at_ms").GetInt64());
+        Assert.AreEqual(1786204860456L, item.GetProperty("updated_at_ms").GetInt64());
+
+        // v1 endpoint parsing remains summary-only and must accept both the additive fields
+        // above and an older peer item which omits every canonical/ms property.
+        var summary = await peer.ParsePeerStateAsync(exported);
+        Assert.AreEqual(2, summary.ItemCount);
+        var legacySummary = await peer.ParsePeerStateAsync("""
+            {"schema_version":"1.0","device_id":"pc-old","generated_at":"2026-08-09T10:00:00+08:00",
+             "items":[{"id":"old","item_type":"task","text":"legacy","created_at":"2026-08-09T08:00:00+08:00","updated_at":"2026-08-09T08:00:00+08:00","status":"未处理","sync_rev":1}],
+             "timeline":[],"next_steps":[],"recurrences":[],"progress_nodes":[],"daily_logs":[],"tombstones":[],"sync_rev_watermark":1}
+            """);
+        Assert.AreEqual(1, legacySummary.ItemCount);
+    }
+
+    [TestMethod]
     public async Task ExportEndpointStateAsync_DoesNotWriteDatabase()
     {
         await using var database = await CreateMigratedDatabaseAsync();

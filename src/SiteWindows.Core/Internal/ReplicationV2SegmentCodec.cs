@@ -834,6 +834,12 @@ internal static class ReplicationV2SegmentCodec
             case "lead_days":
             case "pending_decision":
             case "archived":
+            case "created_at_ms":
+            case "updated_at_ms":
+            case "status_updated_at_ms":
+            case "due_updated_at_ms":
+            case "remind_updated_at_ms":
+            case "closed_at_ms":
                 if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out _))
                 {
                     throw new ReplicationV2ApplyException(ReplicationV2ApplyErrorCode.UnsupportedOperation, $"字段 {field} 需要整数 JSON 值。");
