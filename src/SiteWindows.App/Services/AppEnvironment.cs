@@ -13,9 +13,9 @@ namespace SiteWindows.App.Services;
 /// </summary>
 public static class AppEnvironment
 {
-    private const string DefaultDatabasePath = @"D:\CCSwitch\claude\site-console\data\console.db";
-
     public static string DatabasePath { get; }
+    /// <summary>未指定 --db / SITE_WINDOWS_DB 时为 true，供缺库防呆区分显式覆盖。</summary>
+    public static bool UsedDefaultDatabasePath { get; }
     /// <summary>通知与当前数据集绑定的稳定指纹，防止旧通知跨副本误写。</summary>
     public static string DataSourceToken { get; }
     /// <summary>同步状态按数据库与配置路径隔离，副本走查不会覆盖生产状态。</summary>
@@ -80,8 +80,12 @@ public static class AppEnvironment
         }
 
         db ??= Environment.GetEnvironmentVariable("SITE_WINDOWS_DB");
-        if (string.IsNullOrWhiteSpace(db)) db = DefaultDatabasePath;
-        DatabasePath = Path.GetFullPath(db);
+        UsedDefaultDatabasePath = string.IsNullOrWhiteSpace(db);
+        if (UsedDefaultDatabasePath)
+        {
+            db = DatabasePathPolicy.DefaultDatabasePath;
+        }
+        DatabasePath = Path.GetFullPath(db!);
         var canonicalDatabasePath = DatabasePath
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             .ToUpperInvariant();

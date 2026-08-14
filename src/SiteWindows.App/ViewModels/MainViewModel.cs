@@ -521,7 +521,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         if (!File.Exists(AppEnvironment.DatabasePath))
         {
-            DatabaseError = $"未找到数据库：{AppEnvironment.DatabasePath}（可用 --db 或 SITE_WINDOWS_DB 指定）";
+            DatabaseError = DatabasePathPolicy.DescribeMissingDatabase(
+                AppEnvironment.DatabasePath,
+                AppEnvironment.UsedDefaultDatabasePath)
+                ?? $"未找到数据库：{AppEnvironment.DatabasePath}（可用 --db 或 SITE_WINDOWS_DB 指定）";
             SyncDot = CritDot;
             SyncStatusText = "库未找到";
             SelectPage(AppEnvironment.InitialPage ?? "workbench");

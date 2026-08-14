@@ -11,7 +11,8 @@ namespace SiteWindows.App.Services;
 /// ① **绝不抛异常**——诊断通道自己变成故障源是最坏的结果。被独占锁定时会静默丢行，
 ///    这是有意的取舍（设计方实测：FileShare.None 占用下不抛、丢行、释放后自动恢复）。
 ///    **不要把它"修"成抛异常或重试。**
-/// ② **绝不写生产数据目录**——AppEnvironment.DataDirectory 就是 site-console\data\，
+/// ② **绝不写生产数据目录**——AppEnvironment.DataDirectory 是库文件所在目录
+///    （A4 后默认 site-windows\data\；切换前仍可能是 site-console\data\），
 ///    里面是 console.db 与封存底档；日志写那里会污染生产目录并进入备份范围。
 /// </para>
 /// </summary>

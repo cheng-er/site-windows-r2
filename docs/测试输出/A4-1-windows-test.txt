@@ -1,0 +1,8 @@
+D:\CCSwitch\claude\site-windows-r2\work\A4-1-gate\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll (.NETCoreApp,Version=v10.0)鐨勬祴璇曡繍琛?
+D:\CCSwitch\claude\site-windows-r2\work\A4-1-gate\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll (.NETCoreApp,Version=v10.0)鐨勬祴璇曡繍琛?
+鎬诲叡 1 涓祴璇曟枃浠朵笌鎸囧畾妯″紡鐩稿尮閰嶃€?
+鎬诲叡 1 涓祴璇曟枃浠朵笌鎸囧畾妯″紡鐩稿尮閰嶃€?
+
+宸查€氳繃! - 澶辫触:     0锛岄€氳繃:   112锛屽凡璺宠繃:     0锛屾€昏:   112锛屾寔缁椂闂? 8 s - SiteWindows.App.Tests.dll (net10.0)
+
+宸查€氳繃! - 澶辫触:     0锛岄€氳繃:   623锛屽凡璺宠繃:     0锛屾€昏:   623锛屾寔缁椂闂? 1 m 2 s - SiteWindows.Core.Tests.dll (net10.0)

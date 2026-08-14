@@ -54,9 +54,13 @@ public sealed class XamlRenderSmokeTests
             try
             {
                 Assert.AreNotEqual(
-                    @"D:\CCSwitch\claude\site-console\data\console.db",
+                    DatabasePathPolicy.LegacyDatabasePath,
                     AppEnvironment.DatabasePath,
-                    "主窗冒烟禁止解析到生产库路径。");
+                    "主窗冒烟禁止解析到旧生产库路径。");
+                Assert.AreNotEqual(
+                    DatabasePathPolicy.DefaultDatabasePath,
+                    AppEnvironment.DatabasePath,
+                    "主窗冒烟禁止解析到新默认库路径。");
                 foreach (var (theme, sidebarDark, expectedNav) in SidebarCombos())
                 {
                     ThemeService.Apply(theme);
