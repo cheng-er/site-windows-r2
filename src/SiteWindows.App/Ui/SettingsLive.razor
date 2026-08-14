@@ -1,0 +1,287 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Windows.Input
+@implements IDisposable
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入设置…</div>
+  }
+  else
+  {
+    <h2>设置与同步</h2>
+    <div class="lead">状态来自本机实际同步轮次、注册表与 Core 备份服务。</div>
+
+    <div class="set-card" style="margin-top:0">
+      <div class="set-row">
+        <span class="tx"><b>主题外观</b><span>在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。</span></span>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkTheme" @onchange="e => Vm.IsDarkTheme = e.Value is true" /><i></i></label>
+      </div>
+      <div class="set-row">
+        <span class="tx"><b>深色侧栏</b><span>侧栏使用深色底以突出内容区；仅浅色主题下生效，深色主题恒用深色侧栏。</span></span>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkSidebar" @onchange="e => Vm.IsDarkSidebar = e.Value is true" /><i></i></label>
+      </div>
+    </div>
+
+    <div class="set-card">
+      <div class="set-row">
+        <span class="tx"><b>同步</b><span>@Vm.SyncConfigurationText</span></span>
+        <div class="acts-inline">
+          <button type="button" class="btn primary" disabled="@(!Vm.CanSync)" @onclick="() => Exec(Vm.SyncNowCommand)">立即同步</button>
+          <button type="button" class="btn second" @onclick="() => Exec(Vm.OpenWebDavConfigCommand)">WebDAV 配置</button>
+        </div>
+      </div>
+      <div class="set-grid">
+        <div><div class="lab">状态</div><div class="val" style="font-weight:600">@Vm.SyncStateText</div></div>
+        <div>
+          <div class="lab">最后成功</div>
+          <div class="val">@Vm.LastSyncText</div>
+          <div class="hint">@Vm.SyncAgeText</div>
+        </div>
+        <div><div class="lab">本轮计数</div><div class="val">@Vm.SyncCountText</div></div>
+      </div>
+      <div class="rel" style="cursor:default;margin:18px 0 12px">
+        <div class="lab">失败明细</div>
+        <div style="margin-top:6px">@Vm.SyncFailureText</div>
+        <div class="lab" style="margin-top:14px">最近同步日志</div>
+        <pre class="mono" style="margin-top:6px;white-space:pre-wrap;font-size:12.5px">@Vm.SyncHistoryText</pre>
+      </div>
+    </div>
+
+    <div class="set-card">
+      <div class="set-row">
+        <span class="tx"><b>AI 建议</b><span>AI 只提供建议；未采纳前不会写入事项库。密钥保存后不再回显。</span></span>
+      </div>
+      <div class="set-grid" style="grid-template-columns:1fr 230px">
+        <div>
+          <div class="lab">Base URL</div>
+          <input class="input" @bind="Vm.AiBaseUrl" @bind:event="oninput" />
+          <div class="hint">仅允许 HTTPS；本机 mock 可用 http://127.0.0.1</div>
+        </div>
+        <div>
+          <div class="lab">模型</div>
+          <input class="input" @bind="Vm.AiModel" @bind:event="oninput" />
+        </div>
+      </div>
+      <div style="margin-top:13px">
+        <div class="lab">密钥</div>
+        <div class="acts-inline" style="margin-top:5px;align-items:center">
+          <span class="chip dim">@Vm.AiKeyPlaceholder</span>
+          <input type="password" class="input" style="max-width:360px" @bind="_aiKeyDraft" @bind:event="oninput"
+                 autocomplete="new-password" placeholder="留空保存＝保留原密钥" />
+        </div>
+      </div>
+      <div class="set-row">
+        <span>@Vm.AiStateText</span>
+        <div class="acts-inline">
+          <button type="button" class="btn second" disabled="@(!Vm.IsAiIdle)" @onclick="SaveAi">保存配置</button>
+          <button type="button" class="btn primary" disabled="@(!Vm.IsAiIdle)" @onclick="TestAi">测试连通</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-card">
+      <div class="set-row">
+        <span class="tx"><b>周期规则</b><span>规则在本机保存；到期结算后生成普通任务并进入同步链。</span></span>
+        <button type="button" class="btn primary" @onclick="() => Exec(Vm.Recurrence.NewCommand)">＋ 新建规则</button>
+      </div>
+      @if (Vm.Recurrence.HasSuggestion)
+      {
+        <div class="sug">
+          <div class="tx" style="flex:1">
+            <b>@Vm.Recurrence.SuggestionSourceLabel</b>
+            <span>@Vm.Recurrence.SuggestionText</span>
+          </div>
+          <button type="button" class="qbtn" @onclick="() => Exec(Vm.Recurrence.IgnoreSuggestionCommand)">忽略</button>
+          <button type="button" class="btn second" @onclick="() => Exec(Vm.Recurrence.AcceptSuggestionCommand)">采纳并预填</button>
+        </div>
+      }
+      <div class="rtbl head">
+        <span>名称</span><span>节奏</span><span>提前量</span><span>下次生成日</span><span>启停</span><span>操作</span>
+      </div>
+      @foreach (var row in Vm.Recurrence.Rows)
+      {
+        <div class="rtbl row">
+          <b>@row.Name</b>
+          <span>@row.RhythmText</span>
+          <span>@row.LeadText</span>
+          <span class="mono">@row.NextDueText</span>
+          <label class="switch" title="@row.EnabledText">
+            <input type="checkbox" checked="@row.IsEnabled" @onchange="() => Exec(row.ToggleCommand)" />
+            <i></i>
+          </label>
+          <div class="acts-inline">
+            <button type="button" class="qbtn" @onclick="() => Exec(row.EditCommand)">编辑</button>
+            <button type="button" class="btn danger" style="height:32px;padding:0 13px" @onclick="() => Exec(row.DeleteCommand)">删除</button>
+          </div>
+        </div>
+      }
+      @if (Vm.Recurrence.Rows.Count == 0)
+      {
+        <div class="hint" style="padding:24px 16px">尚无周期规则</div>
+      }
+    </div>
+
+    <div class="set-card">
+      <div class="set-row">
+        <span class="tx"><b>多端同步（Beta）</b><span>每 2 分钟发布本机端点并合并对端；主机负责手机中转，从机只运行电脑间同步。</span></span>
+        <label class="switch">
+          <input type="checkbox" checked="@Vm.MultiEndpointEnabled" @onchange="e => Vm.MultiEndpointEnabled = e.Value is true" />
+          <i></i>
+        </label>
+      </div>
+      <div class="set-grid" style="opacity:@(Vm.PeerSectionActive ? 1 : .45);pointer-events:@(Vm.PeerSectionActive ? "auto" : "none")">
+        <div>
+          <div class="lab">本机 deviceId</div>
+          <input class="input" value="@Vm.DeviceId" readonly />
+        </div>
+        <div style="grid-column:span 2">
+          <div class="lab">备注名</div>
+          <input class="input" @bind="Vm.PeerRemark" @bind:event="oninput" disabled="@(!Vm.PeerSectionActive)" />
+        </div>
+      </div>
+      <div class="set-row" style="opacity:@(Vm.PeerSectionActive ? 1 : .45)">
+        <div>
+          <div class="lab">角色</div>
+          <div class="acts-inline" style="margin-top:5px">
+            <label><input type="radio" name="peerrole" checked="@(Vm.PeerRole == "primary")" disabled="@(!Vm.PeerSectionActive)"
+                          @onchange='() => Vm.PeerRole = "primary"' /> 主机</label>
+            <label><input type="radio" name="peerrole" checked="@(Vm.PeerRole == "secondary")" disabled="@(!Vm.PeerSectionActive)"
+                          @onchange='() => Vm.PeerRole = "secondary"' /> 从机</label>
+          </div>
+        </div>
+        <button type="button" class="btn primary" disabled="@(!Vm.ExchangePeerCommand.CanExecute(null))"
+                @onclick="() => Exec(Vm.ExchangePeerCommand)">立即交换</button>
+      </div>
+      @if (!string.IsNullOrEmpty(Vm.PeerStatusText))
+      {
+        <div style="margin:0 0 14px;color:var(--ink2)">@Vm.PeerStatusText</div>
+      }
+      @if (Vm.PeerSummaries.Count > 0)
+      {
+        <div class="rel" style="cursor:default">
+          <div class="lab" style="margin-bottom:8px">最近合并的对端</div>
+          @foreach (var peer in Vm.PeerSummaries)
+          {
+            <div style="margin-bottom:6px">
+              设备：<b class="mono">@peer.DeviceId</b> · 最近合并：@peer.LastMergedText<br />
+              变更：@peer.AppliedCount · 冲突：@peer.ConflictCount · @peer.StateText
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="set-card">
+      <div class="set-row">
+        <span class="tx"><b>诊断信息</b><span>schema 版本与最近结算日来自数据库只读诊断；路径为当前数据库。</span></span>
+      </div>
+      <div class="set-kv"><span class="k">schema 版本</span><span class="v mono">@Vm.SchemaVersionText</span></div>
+      <div class="set-kv"><span class="k">数据库路径</span><span class="v mono">@Vm.DatabasePathText</span></div>
+      <div class="set-kv"><span class="k">最近备份</span><span class="v">@Vm.LastBackupText</span></div>
+      <div class="set-kv"><span class="k">最近结算日</span><span class="v">@Vm.LastSettlementText</span></div>
+      <div class="set-kv"><span class="k">提醒诊断摘要</span><span class="v">@Vm.ReminderDiagnosticsText</span></div>
+      <div class="set-kv"><span class="k">诊断日志路径</span><span class="v mono">@Vm.DiagnosticLogPath</span></div>
+      <div class="hint" style="padding:12px 0">@Vm.TimeSemanticsText</div>
+    </div>
+
+    <div class="set-card" style="margin-bottom:24px">
+      <div class="set-row"><span class="tx"><b>系统</b></span></div>
+      <div class="set-row">
+        <span class="tx"><b>开机自动启动</b><span>@Vm.AutoStartStateText</span></span>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsAutoStartEnabled" @onchange="e => Vm.IsAutoStartEnabled = e.Value is true" /><i></i></label>
+      </div>
+      <div class="set-row">
+        <span class="tx"><b>关闭主窗口时直接退出</b><span>关闭时默认驻留托盘；开启后点 × 会结束程序。</span></span>
+        <label class="switch"><input type="checkbox" checked="@Vm.ExitOnClose" @onchange="e => Vm.ExitOnClose = e.Value is true" /><i></i></label>
+      </div>
+      <div class="set-row">
+        <span class="tx"><b>每日数据库备份</b><span>@Vm.BackupStateText</span></span>
+        <button type="button" class="btn second" @onclick="() => Exec(Vm.BackupNowCommand)">立即备份</button>
+      </div>
+      <div class="set-row">
+        <span class="tx"><b>审计</b><span>查询 edit_log 编辑历史并导出 jsonl</span></span>
+        <button type="button" class="btn second" @onclick="() => Exec(Vm.OpenAuditLogCommand)">查询编辑日志</button>
+      </div>
+      @if (!string.IsNullOrEmpty(Vm.SystemMessage))
+      {
+        <div class="err">@Vm.SystemMessage</div>
+      }
+    </div>
+  }
+</div>
+
+@code {
+    [Inject] public BlazorSettingsContext Context { get; set; } = default!;
+    private SettingsViewModel? Vm => Context.Settings;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+    private string _aiKeyDraft = "";
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        HookAll();
+    }
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookInpc(Vm.Recurrence);
+        HookCol(Vm.Recurrence.Rows);
+        HookCol(Vm.PeerSummaries);
+        foreach (var row in Vm.Recurrence.Rows) HookInpc(row);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private async Task SaveAi()
+    {
+        if (Vm is null) return;
+        Vm.AiKeyInput = _aiKeyDraft;
+        await Vm.SaveAiAsync();
+        _aiKeyDraft = "";
+    }
+
+    private async Task TestAi()
+    {
+        if (Vm is null) return;
+        Vm.AiKeyInput = _aiKeyDraft;
+        await Vm.TestAiAsync();
+        _aiKeyDraft = "";
+    }
+
+    public void Dispose() => ClearHooks();
+}

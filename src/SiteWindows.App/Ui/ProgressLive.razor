@@ -1,0 +1,298 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@using System.Windows.Input
+@implements IDisposable
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入工程进度…</div>
+  }
+  else
+  {
+    <div class="set-row" style="border:0;padding:0">
+      <div class="tx">
+        <b>工程节点全景</b>
+        <span>叶子节点完成率 @Vm.CompletionRateText</span>
+      </div>
+      <span class="hint">可编辑 · 增删改可在审计中追溯</span>
+      <button type="button" class="btn primary" disabled="@(!Vm.AddNodeCommand.CanExecute(null))"
+              @onclick="() => Exec(Vm.AddNodeCommand)">新增节点</button>
+      @if (!string.IsNullOrEmpty(Vm.ImportYearlyPlanHint))
+      {
+        <span class="hint-warn">@Vm.ImportYearlyPlanHint</span>
+      }
+      <button type="button" class="btn second" title="@Vm.ImportYearlyPlanHint"
+              disabled="@(!Vm.ImportYearlyPlanCommand.CanExecute(null))"
+              @onclick="() => Exec(Vm.ImportYearlyPlanCommand)">导入年度计划</button>
+    </div>
+
+    <div class="metrics">
+      <div><div class="n">@Vm.TotalCountText</div><div class="l">全部节点</div></div>
+      <div><div class="n">@Vm.LeafCountText</div><div class="l">叶子节点</div></div>
+      <div><div class="n good">@Vm.CompletedCountText</div><div class="l">已完成</div></div>
+      <div><div class="n">@Vm.ActiveCountText</div><div class="l">正常推进</div></div>
+      <div><div class="n">@Vm.NotStartedCountText</div><div class="l">未开始</div></div>
+      <div><div class="n crit">@Vm.LateCountText</div><div class="l">滞后节点</div></div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Vm.ErrorText))
+    {
+      <div class="err">@Vm.ErrorText</div>
+    }
+
+    <div class="filters">
+      <label class="fsearch">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
+        <input @bind="Vm.Keyword" @bind:event="oninput" placeholder="搜索编号、节点、单元或进展" />
+      </label>
+      <label class="selectbox"><b>状态</b>
+        <select @bind="Vm.SelectedStatus">
+          @foreach (var o in Vm.StatusOptions) { <option value="@o">@o</option> }
+        </select>
+      </label>
+      <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearFiltersCommand)">清除筛选</button>
+      <span class="fcount">
+        <span class="kind"><i class="acc" style="background:var(--good)"></i>已完成</span>
+        <span class="kind"><i class="acc" style="background:var(--ink3)"></i>推进中</span>
+        <span class="kind"><i class="acc" style="background:var(--neutral)"></i>未开始</span>
+        <span class="kind"><i class="crit"></i>滞后</span>
+      </span>
+      <span class="fcount">@Vm.VisibleCountText</span>
+    </div>
+
+    <div class="gnt-wrap">
+      <div class="gnt-scroll">
+        <div class="gnt" style="min-width:@(380 + TrackPx)px">
+          <div class="gnt-head">
+            <div class="nm">
+              <b>节点 / 层级</b>
+              <span class="hint">@Vm.TimelineRangeText</span>
+              <span style="float:right;color:var(--ink3);font-size:12.5px">状态</span>
+            </div>
+            <div class="lane" style="width:@(TrackPx)px">
+              @foreach (var tick in Vm.TimeTicks)
+              {
+                <span class="tick" style="left:@(Pct(tick.OffsetFraction))%"><span>@tick.Label</span></span>
+              }
+              @if (Vm.ShowTodayLine)
+              {
+                <span class="todayline" style="left:@(Pct(Vm.TodayFraction))%"></span>
+              }
+            </div>
+          </div>
+
+          @foreach (var row in Vm.Rows)
+          {
+            if (row is GanttGroupRowViewModel g)
+            {
+              <div class="gnt-row group" style="height:@(g.RowHeight)px">
+                <div class="nm">
+                  <b>@g.Title</b>
+                  <span class="hint">@g.LeafCountText · @g.CountText</span>
+                </div>
+                <div class="lane" style="width:@(TrackPx)px;height:@(g.RowHeight)px"></div>
+              </div>
+            }
+            else if (row is GanttNodeRowViewModel n)
+            {
+              var node = n.Node;
+              <div class="gnt-row @(node.IsSelected ? "sel" : null)" style="height:@(n.RowHeight)px"
+                   @onclick="() => Exec(Vm.SelectNodeCommand, node)">
+                <div class="nm">
+                  <div class="gnt-nm">
+                    <span class="seq">@node.Sequence</span>
+                    <div class="tx" style="padding-left:@(node.TitleIndent.Left)px">
+                      <div class="t">@node.Title</div>
+                      <div class="m">@node.LocationText</div>
+                    </div>
+                    <span class="chip @StatusChip(node)">@node.StatusText</span>
+                  </div>
+                </div>
+                <div class="lane" style="width:@(TrackPx)px;height:@(n.RowHeight)px">
+                  @foreach (var tick in Vm.TimeTicks)
+                  {
+                    <span class="tick" style="left:@(Pct(tick.OffsetFraction))%"></span>
+                  }
+                  @if (Vm.ShowTodayLine)
+                  {
+                    <span class="todayline" style="left:@(Pct(Vm.TodayFraction))%"></span>
+                  }
+                  @if (node.HasSchedule)
+                  {
+                    <span class="@BarClass(node)" title="@($"{node.Title} {node.PlannedStartText} — {node.TargetFinishText}")"
+                          style="left:@(Pct(node.StartFraction))%;width:@(Pct(node.DurationFraction))%"></span>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+
+      @if (!Vm.HasRows)
+      {
+        <div class="empty">
+          <div>没有符合筛选条件的节点</div>
+          <div>清除筛选后查看全部工程节点</div>
+        </div>
+      }
+
+      @if (Vm.IsDetailOpen && Vm.SelectedNode is { } sel)
+      {
+        <div class="detail">
+          <div class="hd">
+            <div class="set-row" style="border:0;padding:0">
+              <div class="tx"><b style="color:var(--accent)">节点详情</b></div>
+              <button type="button" class="qbtn" @onclick="() => Exec(Vm.CloseDetailCommand)">关闭</button>
+            </div>
+            <div style="font-size:18px;font-weight:600;margin-top:8px">@sel.Title</div>
+            <div class="set-row" style="border:0;padding:7px 0 0">
+              <span class="hint">@sel.Sequence · @sel.HierarchyText</span>
+              <span>@sel.StatusText</span>
+            </div>
+          </div>
+          <div class="bd">
+            <div class="acts-inline" style="margin-bottom:16px">
+              <button type="button" class="btn primary" disabled="@(!Vm.EditSelectedNodeCommand.CanExecute(null))"
+                      @onclick="() => Exec(Vm.EditSelectedNodeCommand)">编辑节点</button>
+              <button type="button" class="btn second" disabled="@(!Vm.DeleteSelectedNodeCommand.CanExecute(null))"
+                      @onclick="() => Exec(Vm.DeleteSelectedNodeCommand)">删除节点</button>
+            </div>
+            <h4>计划与位置</h4>
+            <div class="grid2" style="margin-top:11px">
+              <div><div class="lab">计划开始</div><div class="val">@sel.PlannedStartText</div></div>
+              <div><div class="lab">目标完成</div><div class="val">@sel.TargetFinishText</div></div>
+              <div><div class="lab">实际完成</div><div class="val">@sel.ActualFinishText</div></div>
+              <div><div class="lab">最近更新</div><div class="val">@sel.UpdatedAtText</div></div>
+            </div>
+            <div style="margin-top:12px"><div class="lab">单元 / 工作面</div><div class="val">@sel.LocationText</div></div>
+            <h4 style="margin-top:18px">最新进展</h4>
+            <div class="rel" style="cursor:default;margin-top:10px">@sel.LatestProgressText</div>
+            @if (sel.HasDelayDetails)
+            {
+              <div class="set-row" style="padding:16px 0 0">
+                <b style="color:var(--crit)">滞后处置</b>
+                <span style="color:var(--crit);font-weight:600">@sel.LateDaysText</span>
+              </div>
+              <div class="err" style="margin-top:10px">
+                <div class="lab">原因</div><div>@sel.DelayReasonText</div>
+                <div class="lab" style="margin-top:9px">影响</div><div>@sel.ImpactAssessmentText</div>
+                <div class="lab" style="margin-top:9px">追回措施</div><div>@sel.RecoveryActionText</div>
+              </div>
+            }
+            <div class="set-row" style="padding:16px 0 10px">
+              <h4>关联事项</h4>
+              <span class="hint">@Vm.RelatedCountText</span>
+            </div>
+            @foreach (var rel in Vm.RelatedItems)
+            {
+              <div class="rel" @onclick="() => Exec(Vm.OpenRelatedCommand, rel)">
+                <div class="t">@rel.Title</div>
+                <div class="m">@rel.MetaText</div>
+                <div class="m">@rel.StatusText</div>
+              </div>
+            }
+            @if (!Vm.HasRelatedItems)
+            {
+              <div class="hint">暂无关联事项</div>
+            }
+            <div class="rel" style="cursor:default;margin-top:18px;font-size:12px;color:var(--ink3)">
+              节点新增、修改、删除均记录到 设置 / 系统 / 审计，可按节点编号查询历史。
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>
+
+@code {
+    [Inject] public BlazorProgressContext Context { get; set; } = default!;
+    private ProgressViewModel? Vm => Context.Progress;
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
+
+    private int TrackPx =>
+        Vm is null
+            ? 640
+            : (int)Math.Max(Vm.TimelineTrackWidth, Math.Max(640, Vm.TimeTicks.Count * 76));
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        Vm.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76));
+        HookAll();
+    }
+
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookCol(Vm.Rows);
+        HookCol(Vm.TimeTicks);
+        HookCol(Vm.RelatedItems);
+        HookCol(Vm.Groups);
+        foreach (var row in Vm.Rows)
+        {
+            HookInpc(row);
+            if (row is GanttNodeRowViewModel nodeRow) HookInpc(nodeRow.Node);
+        }
+        if (Vm.SelectedNode is not null) HookInpc(Vm.SelectedNode);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ProgressViewModel.TimeTicks) or nameof(ProgressViewModel.Rows))
+            Vm?.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76));
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
+    {
+        Vm?.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76));
+        HookAll();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static string Pct(double fraction) => $"{Math.Clamp(fraction, 0, 1) * 100:0.##}";
+
+    private static string BarClass(ProgressNodeRowViewModel n)
+    {
+        if (n.IsLate) return "bar late";
+        if (n.IsCompleted) return "bar done";
+        if (n.IsActive) return "bar act";
+        if (n.IsSummary) return "bar sum";
+        if (n.IsNotStarted) return "bar wait";
+        return "bar";
+    }
+
+    private static string StatusChip(ProgressNodeRowViewModel n) =>
+        n.IsLate ? "st-late" : n.IsCompleted ? "st-done" : n.IsActive ? "st-act" : "dim";
+
+    public void Dispose() => ClearHooks();
+}

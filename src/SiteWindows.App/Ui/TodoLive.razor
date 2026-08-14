@@ -70,7 +70,7 @@
                   @onclick="() => Exec(row.RingCommand, row)" @onclick:stopPropagation="true">
             <span class="ring @(row.Card.IsClosed ? "done" : row.IsLate ? "crit" : row.IsDueToday ? "warn" : null)"></span>
           </button>
-          <span class="body">
+          <div class="body">
             <span class="t">@row.Title</span>
             <span class="m">
               <span class="kind"><i class="@(row.TypeLabel == "现场问题" ? "crit" : "acc")"></i>@row.TypeLabel</span>
@@ -103,7 +103,7 @@
                 }
               </div>
             }
-          </span>
+          </div>
           <select class="selectbox rowsel" value="@row.SelectedStatus" title="状态（选择即保存）"
                   @onchange="e => row.SelectedStatus = e.Value as string ?? row.SelectedStatus"
                   @onclick:stopPropagation="true">
@@ -146,13 +146,13 @@
       {
         <div class="row dim" @onclick="() => Exec(row.OpenCommand, row)">
           <span class="ring done"></span>
-          <span class="body">
+          <div class="body">
             <span class="t">@row.Title</span>
             @if (row.HasResult)
             {
               <span class="m">@row.ResultText</span>
             }
-          </span>
+          </div>
           <span class="duecol">
             <b>@row.TypeLabel</b>
             <span>@row.DaysText</span>
@@ -186,14 +186,20 @@
         HookCol(Vm.StatusOptions);
         HookCol(Vm.PriorityOptions);
         HookCol(Vm.BatchPriorityOptions);
-        foreach (var group in Vm.Groups)
-        {
-            foreach (var row in group.Rows)
+        HookRows();
+    }
+
+    private void HookRows()
+    {
+        if (Vm is null) return;
+        foreach (var g in Vm.Groups)
+            foreach (var row in g.Rows)
             {
                 HookInpc(row);
+                if (row.ChecklistSteps is INotifyCollectionChanged steps)
+                    HookCol(steps);
                 foreach (var step in row.ChecklistSteps) HookInpc(step);
             }
-        }
     }
 
     private void HookInpc(INotifyPropertyChanged o)

@@ -52,6 +52,12 @@
         <DataTemplate DataType="{x:Type vm:BlazorIssuesViewModel}">
             <views:BlazorIssuesPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BlazorProgressViewModel}">
+            <views:BlazorProgressPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BlazorSettingsViewModel}">
+            <views:BlazorSettingsPage/>
+        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <!-- U10：全局新建快捷键 Ctrl+M -->

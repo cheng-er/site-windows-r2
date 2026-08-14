@@ -18,41 +18,46 @@
     }
 
     <div class="sechead"><h4>未闭环问题</h4><span class="hint">按分类浏览，点击问题进入卷宗</span></div>
-    <div class="board">
+    <div class="wall">
       @foreach (var col in Vm.Columns)
       {
-        <div class="boardcol">
+        <div class="wallband">
           <div class="sechead">
             <h4><i class="coldot" style="background:@BrushCss(col.TitleBrush)"></i>@col.Title</h4>
             <span class="cnt">@col.CountText</span>
           </div>
-          @foreach (var card in col.Cards)
+          @if (col.Cards.Count > 0)
           {
-            <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
-              <div class="rbody">
-                <div class="t clamp4">@card.Title</div>
-                @* R6 空字段纪律:值为「—」的行不上屏(部位/复查同规) *@
-                @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
-                {
-                  <div class="nxline"><span class="txt">@card.SiteAreaText</span></div>
-                }
-                <div class="meta">
-                  @if (card.SeverityText == "一般")
-                  {
-                    <span class="chip dim">一般</span>
-                  }
-                  else
-                  {
-                    <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
-                  }
-                  <span class="kind">@card.FoundDaysText</span>
-                  <span class="sp"></span>
-                  @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
-                  {
-                    <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
-                  }
+            <div class="wallcards">
+              @foreach (var card in col.Cards)
+              {
+                <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
+                  <div class="rbody">
+                    <div class="t clamp4">@card.Title</div>
+                    @* R6 空字段纪律:值为「—」的行不上屏(部位/复查同规) *@
+                    @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
+                    {
+                      <div class="nxline"><span class="txt">@card.SiteAreaText</span></div>
+                    }
+                    <div class="meta">
+                      @if (card.SeverityText == "一般")
+                      {
+                        <span class="chip dim">一般</span>
+                      }
+                      else
+                      {
+                        <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
+                      }
+                      <span class="kind">@card.FoundDaysText</span>
+                      <span class="sp"></span>
+                      @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
+                      {
+                        <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
+                      }
+                    </div>
+                  </div>
                 </div>
-              </div>
+              }
             </div>
           }
         </div>
