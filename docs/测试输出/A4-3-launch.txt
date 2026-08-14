@@ -1,0 +1,6 @@
+pid=38256
+hasExited=False
+exitCode=STILL_RUNNING
+sawPreMigration=True
+preMigrationPath=D:\CCSwitch\claude\site-windows-r2\work\rehearsal\console.db.pre-migration-1.9.db
+preMigrationExists=True

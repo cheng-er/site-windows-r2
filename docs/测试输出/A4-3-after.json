@@ -1,0 +1,13 @@
+{
+  "db": "D:\\CCSwitch\\claude\\site-windows-r2\\work\\rehearsal\\verify-after\\console.db",
+  "schema_version": "2.3",
+  "integrity_check": "ok",
+  "counts": {
+    "items": 58,
+    "progress_nodes": 157,
+    "daily_logs": 3,
+    "recurrences": 0,
+    "timeline": 58,
+    "edit_log": 313
+  }
+}
