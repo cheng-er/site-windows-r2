@@ -82,13 +82,14 @@ public sealed class XamlRenderSmokeTests
     }
 
     [TestMethod]
-    public void BlazorPreviewPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
+    public void BlazorWorkbenchPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
     {
-        // B0：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
-        // 指向不存在的临时库，避免任何工具/运行时打开生产 console.db。
+        // B1：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
+        // 测试项目假 IWriteHost 为另一测试类的 private nested type，不可复用；
+        // DataContext 留空，Wire() 在无 BlazorWorkbenchViewModel 时直接返回。
         Environment.SetEnvironmentVariable(
             "SITE_WINDOWS_DB",
-            Path.Combine(Path.GetTempPath(), "cr-b0-blazor-preview-missing.db"));
+            Path.Combine(Path.GetTempPath(), "cr-b1-blazor-workbench-missing.db"));
         WpfTestHost.Run(() =>
         {
             var application = CreateOrConfigureApplication();
@@ -98,12 +99,12 @@ public sealed class XamlRenderSmokeTests
                 Assert.AreNotEqual(
                     DatabasePathPolicy.DefaultDatabasePath,
                     AppEnvironment.DatabasePath,
-                    "B0 预览冒烟禁止解析到生产库路径。");
-                var page = new BlazorPreviewPage();
+                    "B1 工作台冒烟禁止解析到生产库路径。");
+                var page = new BlazorWorkbenchPage();
                 page.ApplyTemplate();
                 page.Measure(new Size(1280, 720));
                 page.Arrange(new Rect(0, 0, 1280, 720));
-                bindingErrors.AssertNone("BlazorPreviewPage/construct-template");
+                bindingErrors.AssertNone("BlazorWorkbenchPage/construct-template");
             }
             finally
             {

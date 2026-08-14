@@ -1,3 +1,6 @@
+@font-face{font-family:"Source Han Sans SC";font-weight:400;src:url("../fonts/SourceHanSansCN-Regular.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:500;src:url("../fonts/SourceHanSansCN-Medium.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:700;src:url("../fonts/SourceHanSansCN-Bold.otf") format("opentype")}
 /* R7 世界B tokens — 唯一取值来源：site-windows\设计\R7-定稿-世界B.html */
 :root{
   --canvas:#F3F6FB; --side:#E9EEF7; --panel:#FFFFFF; --panel-hover:#FAFCFF;
@@ -57,3 +60,18 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .duecol span{display:block;font-size:12px;color:var(--ink4)}
 .loading{padding:60px;text-align:center;color:var(--ink4);font-size:14px}
 .preview-note{margin-top:10px;font-size:12.5px;color:var(--ink4)}
+
+.row{cursor:pointer}
+.acts{display:none;gap:6px;flex:none}
+.row:hover .acts,.row:focus-within .acts{display:inline-flex}
+.qbtn{height:32px;padding:0 13px;border-radius:9px;background:var(--panel);color:var(--ink2);
+  border:1px solid var(--hair3);font-size:13px;display:inline-flex;align-items:center;cursor:pointer}
+.qbtn:hover{background:#F5F8FC}
+.ringbtn{width:40px;height:40px;display:grid;place-items:center;background:none;border:0;cursor:pointer;flex:none;padding:0;margin-left:-9px}
+.ring.done{background:var(--good);border-color:var(--good);position:relative}
+.ring.done::after{content:"";position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/68% no-repeat}
+.row.dim .t{color:var(--ink3);font-weight:400;text-decoration:line-through;text-decoration-color:#B9C4D6}
+.softbtn{height:34px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;
+  font:inherit;font-size:13.5px;font-weight:500;flex:none;background:var(--accent-soft);color:var(--accent)}
+.softbtn:hover{background:var(--accent-soft-hover)}

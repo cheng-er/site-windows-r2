@@ -1,0 +1,104 @@
+@using SiteWindows.App.ViewModels
+@using System.Collections.Specialized
+@using System.ComponentModel
+@implements IDisposable
+
+<div class="page">
+  @if (Vm is null)
+  {
+    <div class="loading">正在载入工作台…</div>
+  }
+  else
+  {
+    <div class="tiles">
+      @foreach (var tile in Vm.StatTiles)
+      {
+        <div class="tile">
+          <div class="lab"><i style="background:@TileCap(tile.Label)"></i>@tile.Label</div>
+          <div class="num @(tile.IsCrit ? "crit" : null)">@tile.NumberText</div>
+          <div class="foot">@tile.FootText</div>
+        </div>
+      }
+    </div>
+
+    @foreach (var group in Vm.ReminderGroups)
+    {
+      <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.Count</span>
+        <span class="hint">行点开卷宗 · 悬停出操作</span></div>
+      @foreach (var item in group.Items)
+      {
+        <div class="row" @onclick="() => Vm.OpenCommand.Execute(item)">
+          <button class="ringbtn" title="完成"
+                  @onclick="() => Vm.CompleteCommand.Execute(item)" @onclick:stopPropagation="true">
+            <span class="ring @(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)"></span>
+          </button>
+          <span class="body">
+            <span class="t">@item.Title</span>
+            <span class="m"><span class="kind"><i class="@(item.Card.IsSiteIssue ? "crit" : "acc")"></i>@item.Card.TypeLabel</span></span>
+          </span>
+          <span class="acts">
+            <button class="qbtn" @onclick="() => Vm.PostponeCommand.Execute(item)" @onclick:stopPropagation="true">推迟</button>
+          </span>
+          <span class="duecol">
+            <b class="@(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)">@item.DueMainText</b>
+            @if (!string.IsNullOrEmpty(item.DueSubText)) { <span>@item.DueSubText</span> }
+          </span>
+        </div>
+      }
+    }
+
+    @if (Vm.CompletionQueue.Count > 0)
+    {
+      <div class="sechead"><h4>待补全</h4><span class="cnt">@Vm.CompletionQueue.Count</span>
+        <span class="hint">缺字段,补完才好推进</span></div>
+      @foreach (var item in Vm.CompletionQueue)
+      {
+        <div class="row" @onclick="() => Vm.OpenCommand.Execute(item)">
+          <span class="body">
+            <span class="t">@item.Title</span>
+            <span class="m">
+              <span class="kind"><i class="@(item.TypeLabel == "现场问题" ? "crit" : "acc")"></i>@item.TypeLabel</span>
+              @if (!string.IsNullOrEmpty(item.SuggestText))
+              {
+                <span>·</span><span>@item.SuggestionSourceLabel</span><span>@item.SuggestText</span>
+              }
+            </span>
+          </span>
+          <span class="chip">@item.MissingText</span>
+          <button class="softbtn" @onclick="() => Vm.ConfirmCommand.Execute(item)" @onclick:stopPropagation="true">确认入账</button>
+        </div>
+      }
+    }
+  }
+</div>
+
+@code {
+    [Inject] public BlazorWorkbenchContext Context { get; set; } = default!;
+    private WorkbenchViewModel? Vm => Context.Workbench;
+    private readonly List<INotifyCollectionChanged> _hooked = [];
+
+    protected override void OnInitialized()
+    {
+        if (Vm is null) return;
+        ((INotifyPropertyChanged)Vm).PropertyChanged += OnVmChanged;
+        Hook(Vm.StatTiles); Hook(Vm.ReminderGroups); Hook(Vm.CompletionQueue);
+    }
+
+    private void Hook(INotifyCollectionChanged c) { c.CollectionChanged += OnCollectionChanged; _hooked.Add(c); }
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+    private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private static string TileCap(string label) => label switch
+    {
+        "已逾期" => "#D64550",
+        "今天到期" => "#C07C10",
+        "在办事项" => "#2564CF",
+        _ => "#1E9E54",
+    };
+
+    public void Dispose()
+    {
+        if (Vm is not null) ((INotifyPropertyChanged)Vm).PropertyChanged -= OnVmChanged;
+        foreach (var c in _hooked) c.CollectionChanged -= OnCollectionChanged;
+    }
+}

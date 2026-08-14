@@ -61,9 +61,10 @@ public sealed class PlaceholderPageViewModel
     public required string MilestoneNote { get; init; }
 }
 
-/// <summary>B0：Blazor 只读预览页占位 VM（视图自管数据,VM 仅作导航路由标记）。</summary>
-public sealed class BlazorPreviewViewModel
+/// <summary>B1：Blazor 工作台页路由标记，携带活 VM 供视图注入。</summary>
+public sealed class BlazorWorkbenchViewModel
 {
+    public required WorkbenchViewModel Workbench { get; init; }
 }
 
 /// <summary>
@@ -107,7 +108,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
             ("conflicts", "同步冲突", "IconIssue"),
-            ("blazorpreview", "工作台·预览", "IconHome"),
             ("settings", "设置与同步", "IconSettings"));
 
         Dossier = new DossierViewModel();
@@ -116,7 +116,6 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
-            ["blazorpreview"] = new BlazorPreviewViewModel(),
         };
 
         TodayText = TimeText.DayTitle(DateOnly.FromDateTime(TimeText.SiteNow().DateTime));
@@ -469,7 +468,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
-            BlazorPreviewViewModel => "工作台·预览",
+            BlazorWorkbenchViewModel => "今日工作台",
             _ => "",
         };
         if (page is SettingsViewModel settings) settings.RefreshRegistryState();
@@ -585,7 +584,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 factory.OpenSyncConflictService(AppEnvironment.DatabasePath),
                 message => AppInteraction.Current.Confirm(message, "同步冲突"));
             _pages["stream"] = Stream;
-            _pages["workbench"] = Workbench;
+            _pages["workbench"] = new BlazorWorkbenchViewModel { Workbench = Workbench };
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;
             _pages["progress"] = Progress;
