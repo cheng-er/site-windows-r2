@@ -75,3 +75,67 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .softbtn{height:34px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;
   font:inherit;font-size:13.5px;font-weight:500;flex:none;background:var(--accent-soft);color:var(--accent)}
 .softbtn:hover{background:var(--accent-soft-hover)}
+
+/* B2 记录页：从 R7 §④ 搬 rcard/nxline/photos/seg/dayhead/fsearch/selectbox/empty；月历格 R7 无稿，用同令牌按 §4 描边/填充补。 */
+.recbar{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px}
+.filters{display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap}
+.fsearch{height:40px;flex:1;min-width:160px;max-width:280px;border-radius:var(--r-ctl);background:#fff;border:1px solid var(--hair3);
+  display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--ink4);font-size:13.5px}
+.fsearch input{border:0;background:transparent;flex:1;min-width:0;font:inherit;color:var(--ink);outline:none}
+.fsearch input::placeholder{color:var(--ink4)}
+.fcount{margin-left:auto;font-size:12.5px;color:var(--ink4)}
+.selectbox{height:40px;border-radius:var(--r-ctl);border:1px solid var(--hair3);background:#fff;
+  padding:0 13px;font-size:13.5px;color:var(--ink2);display:inline-flex;align-items:center;gap:8px}
+.selectbox b{font-weight:400;color:var(--ink4)}
+.selectbox select{border:0;background:transparent;font:inherit;color:var(--ink2);outline:none;cursor:pointer}
+.seg{display:inline-flex;background:rgba(30,60,110,.07);border-radius:11px;padding:3px}
+.seg button{padding:7px 18px;border-radius:8px;font-size:13.5px;color:var(--ink2);border:0;background:transparent;cursor:pointer;font:inherit}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:var(--sh-row)}
+.dayhead{display:flex;align-items:baseline;gap:8px;margin:26px 2px 10px}
+.dayhead b{font-size:14px;font-weight:700}
+.dayhead span{font-size:12px;color:var(--ink4)}
+.qbtn.go{color:var(--accent);font-weight:500}
+.rcard{background:var(--panel);border-radius:var(--r-row);box-shadow:var(--sh-row);padding:16px 20px 14px;
+  display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.rcard + .rcard{margin-top:10px}
+.rcard:hover{background:var(--panel-hover)}
+.rcard .rbody{flex:1;min-width:0}
+.rcard .trow{display:flex;align-items:flex-start;gap:12px}
+.rcard .trow .t{flex:1}
+.rcard .t{font-size:15.5px;font-weight:500;line-height:1.55}
+.rcard .nxline{display:flex;gap:10px;margin-top:7px;font-size:13.5px;line-height:1.55}
+.rcard .nxline .lab{flex:none;color:var(--ink4);font-size:12.5px;padding-top:1px}
+.rcard .nxline .txt{color:var(--ink2)}
+.rcard .nxline .txt.warn{color:var(--warn-ink)}
+.rcard .photos{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+.rcard .photos i,.rcard .photos img{width:104px;height:74px;border-radius:9px;border:1px solid var(--hair);object-fit:cover;flex:none}
+.rcard .photos i{background:linear-gradient(135deg,#DDE5F0,#C9D5E6);display:grid;place-items:center;font-style:normal;font-size:12px;color:var(--ink4)}
+.rcard .photos i.ph-miss{background:var(--track)}
+.rcard .meta{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.rcard .meta .sp{margin-left:auto}
+.chip.acc{background:var(--accent-soft);color:var(--accent)}
+.chip.good{background:var(--good-bg);color:var(--good)}
+.chip.dim{background:rgba(30,60,110,.08);color:var(--ink3)}
+.chip.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:60px 40px;color:var(--ink4);font-size:13.5px}
+.empty div:first-child{font-size:16px;color:var(--ink3)}
+.dailylog{background:var(--accent-soft);border-radius:12px;padding:12px 11px;margin:0 0 12px;font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+.err{background:var(--crit-bg);color:var(--crit);border-radius:8px;padding:14px 10px;margin:0 0 16px;font-size:13.5px}
+.calbar{display:flex;align-items:flex-start;justify-content:space-between;margin:0 0 16px}
+.calbar h3{font-size:22px;font-weight:600;line-height:30px}
+.calbar .sub{font-size:13.5px;color:var(--ink2);margin-top:5px}
+.calnav{display:flex;gap:4px;align-items:center}
+.calweek,.calgrid{display:grid;grid-template-columns:repeat(7,1fr)}
+.calweek{margin:0 0 9px}
+.calweek span{text-align:center;font-size:13.5px;color:var(--ink3);padding:6px 0}
+.calweek .wkend{color:var(--ink4)}
+.calgrid{background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:var(--sh-card)}
+.calcell{min-height:96px;background:var(--panel);border:0;border-right:1px solid var(--hair2);border-bottom:1px solid var(--hair2);
+  padding:8px;text-align:left;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:6px}
+.calcell:nth-child(7n){border-right:0}
+.calcell.out{color:var(--ink4);cursor:default}
+.calcell.sel{background:var(--accent-soft)}
+.calcell .daynum{width:28px;height:28px;border-radius:14px;display:grid;place-items:center;font-size:13.5px;color:var(--ink2)}
+.calcell.today .daynum{border:1px solid var(--accent);color:var(--accent);font-weight:600}
+.calcell.sel .daynum{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.calmarks{font-size:12px;color:var(--ink3);line-height:1.4}

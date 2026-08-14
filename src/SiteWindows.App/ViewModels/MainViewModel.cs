@@ -67,6 +67,12 @@ public sealed class BlazorWorkbenchViewModel
     public required WorkbenchViewModel Workbench { get; init; }
 }
 
+/// <summary>B2：Blazor 记录页路由标记，携带活 TimeStreamViewModel 供视图注入。</summary>
+public sealed class BlazorRecordViewModel
+{
+    public required TimeStreamViewModel Stream { get; init; }
+}
+
 /// <summary>
 /// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
 /// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
@@ -463,6 +469,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             PlaceholderPageViewModel p => p.Title,
             WorkbenchViewModel => "今日工作台",
             TimeStreamViewModel => "记录",
+            BlazorRecordViewModel => "记录",
             TodoViewModel => "待办管理",
             IssuesViewModel => "问题库",
             ProgressViewModel => "工程进度",
@@ -583,7 +590,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             SyncConflicts = new SyncConflictViewModel(
                 factory.OpenSyncConflictService(AppEnvironment.DatabasePath),
                 message => AppInteraction.Current.Confirm(message, "同步冲突"));
-            _pages["stream"] = Stream;
+            _pages["stream"] = new BlazorRecordViewModel { Stream = Stream };
             _pages["workbench"] = new BlazorWorkbenchViewModel { Workbench = Workbench };
             _pages["todo"] = Todo;
             _pages["issues"] = Issues;

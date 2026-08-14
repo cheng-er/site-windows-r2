@@ -8,6 +8,11 @@
 </head>
 <body>
     <div id="app">正在载入…</div>
+    <script>
+      window.scrollRecordDay = function (id) {
+        document.getElementById('day-' + id)?.scrollIntoView();
+      };
+    </script>
     <script src="_framework/blazor.webview.js"></script>
 </body>
 </html>

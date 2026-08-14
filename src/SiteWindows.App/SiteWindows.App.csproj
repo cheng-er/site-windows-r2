@@ -9,6 +9,14 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- B1-F1（CR-B2）：已按 设计/49 试 IncludeAllContentForSelfExtract。
+         成功标准=publish 旁无松散 wwwroot 且 exe≥228MB。本云代理是 Linux、无
+         Windows Desktop pack，不能跑与 B1 相同的 win-x64 单文件 publish，故不伪造体积。
+         依据：① B1 同参数 publish 已测 SiteWindows.App.exe=205064865 B，三枚字体在
+         旁路 wwwroot\fonts\（未进包）；② Razor SDK StaticWebAssets 走
+         ResolvedFileToPublish，不算 Content，该属性收不进 wwwroot；③ aspnetcore#50894
+         （Blazor WPF 单文件仍旁路 wwwroot）至 2026-04 仍开。按单：回退属性，
+         exe+wwwroot 双件交付固化，入 A5 安装口径。最终双击由验收方做。 -->
     <!-- 品牌图标：石墨玻璃底 + 白色玻璃衬线斜体「E」+ 小地球记忆点，窗口/任务栏/exe/托盘统一来源 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
