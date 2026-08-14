@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工程管理 · R2 视觉终稿渲染</title>
+<style>
+:root{
+  --bg:#F4F3EF; --panel:#FFFEFB; --side:#F7F6F2;
+  --line:rgba(28,24,20,.08); --line2:rgba(28,24,20,.045);
+  --ink:#1A1916; --ink2:#3F3C38; --muted:#5C5953; --faint:#8E8A82;
+  --tonal:#EDECE6; --tonal-hover:#E4E2DA;
+  --accent:#0E7490; --accent-deep:#0A5B73; --tint:#E4F2F5;
+  --crit:#C43B32; --crit-bg:#F8E8E6; --warn:#A56B12; --good:#2D8A54;
+  --r:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
+  background:#DCDAD3;color:var(--ink);font-size:13px;line-height:1.5;
+  padding:20px;display:flex;justify-content:center}
+.num{font-variant-numeric:tabular-nums}
+.win{width:1440px;height:900px;background:var(--bg);border-radius:12px;overflow:hidden;
+     box-shadow:0 22px 60px rgba(28,24,20,.22);display:flex;flex-direction:column}
+
+.titlebar{height:40px;display:flex;align-items:center;padding:0 8px 0 14px;gap:10px;
+          background:var(--side);border-bottom:1px solid var(--line);flex:none}
+.mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(160deg,var(--accent),var(--accent-deep))}
+.appname{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.ver{font-size:11px;color:var(--muted)}
+.wctl{margin-left:auto;display:flex;height:40px}
+.wctl i{width:44px;height:40px;display:grid;place-items:center;color:var(--muted);font-style:normal;font-size:12px}
+
+.body{flex:1;display:flex;min-height:0}
+.side{width:220px;background:var(--side);border-right:1px solid var(--line);
+      display:flex;flex-direction:column;flex:none}
+.navg{padding:16px 16px 6px;font-size:11px;color:var(--faint);font-weight:600;letter-spacing:.4px}
+.nav{display:flex;align-items:center;gap:10px;margin:1px 8px;padding:0 10px;height:34px;
+     border-radius:8px;color:var(--ink2);cursor:pointer;font-size:13px;user-select:none}
+.nav:hover{background:rgba(28,24,20,.04)}
+.nav.on{background:var(--tint);color:var(--accent);font-weight:600}
+.nav .ic{width:16px;height:16px;opacity:.65;flex:none}
+.nav.on .ic{opacity:1}
+.nav .n{margin-left:auto;font-size:11px;color:var(--faint)}
+.nav .n.hot{background:var(--crit);color:#fff;border-radius:8px;padding:0 6px;line-height:16px;font-weight:600}
+.sfoot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--line);
+       font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--good)}
+
+.col{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:56px;flex:none;display:flex;align-items:center;padding:0 22px;gap:10px}
+.top h1{font-size:18px;font-weight:650;letter-spacing:.2px}
+.top .date{font-size:12px;color:var(--muted)}
+.sp{flex:1}
+.btn{height:32px;padding:0 13px;border:0;border-radius:8px;background:var(--tonal);color:var(--ink2);
+     font:inherit;font-size:12.5px;font-weight:550;cursor:pointer}
+.btn:hover{background:var(--tonal-hover)}
+.btn.p{background:var(--accent);color:#fff}
+.btn.p:hover{background:var(--accent-deep)}
+.btn.sm{height:26px;padding:0 10px;font-size:12px}
+
+.work{flex:1;display:flex;min-height:0}
+.list{flex:1;overflow:auto;padding:8px 22px 40px;min-width:0;display:flex;flex-direction:column}
+.list:has(.page-cal.on){overflow:hidden;padding-bottom:16px}
+.list::-webkit-scrollbar{width:8px}
+.list::-webkit-scrollbar-thumb{background:rgba(28,24,20,.14);border-radius:4px}
+
+.detail{width:0;flex:none;background:var(--panel);border-left:1px solid transparent;
+        display:flex;flex-direction:column;overflow:hidden;
+        transition:width .18s ease,border-color .18s ease}
+.detail>*{width:400px;flex:none}
+.detail .db{flex:1 1 auto}
+.win.show .detail{width:400px;border-left-color:var(--line)}
+.dh{padding:16px 18px 10px;display:flex;align-items:flex-start;gap:12px}
+.dh .ck{margin-top:4px}
+.dh .x{margin-left:auto;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;
+       color:var(--muted);cursor:pointer;flex:none}
+.dh .x:hover{background:var(--tonal)}
+.dh h2{font-size:16px;font-weight:650;line-height:1.4;padding-top:2px}
+.db{flex:1;overflow:auto;padding:0 18px 24px}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.df .hint{margin-left:auto;font-size:12px;color:var(--muted)}
+
+.prop{display:flex;align-items:center;gap:10px;padding:9px 4px;border-top:1px solid var(--line2);font-size:13px}
+.prop:first-of-type{border-top:0}
+.prop .k{width:64px;color:var(--muted);flex:none;font-size:12px}
+.prop .v{color:var(--ink2)}
+.prop .v.late{color:var(--crit);font-weight:600}
+.prop .v.today{color:var(--accent);font-weight:600}
+.steps{margin:8px 0 16px}
+.step{display:flex;align-items:center;gap:10px;padding:7px 2px;font-size:13px;cursor:pointer}
+.ck{width:18px;height:18px;border-radius:50%;border:1.6px solid #B7B3A8;flex:none;
+     background:transparent;cursor:pointer;position:relative;display:block;
+     line-height:0;font-size:0;box-sizing:border-box}
+.ck.on{background:var(--good);border-color:var(--good)}
+.ck.on::after{content:"";position:absolute;left:50%;top:48%;width:5px;height:8px;
+              border:solid #fff;border-width:0 1.8px 1.8px 0;
+              transform:translate(-50%,-55%) rotate(45deg)}
+.ck.ghost{visibility:hidden;pointer-events:none}
+.orig{font-size:14px;line-height:1.75;color:var(--ink);margin:8px 0 16px;max-width:36em}
+.photo{height:120px;border-radius:8px;margin:8px 0 12px;background:linear-gradient(135deg,#E4E1D8,#C9C5B8);
+       display:grid;place-items:center;color:var(--muted);font-size:12px}
+.tl .d{font-size:11.5px;color:var(--muted);font-weight:650;margin:12px 0 4px}
+.tl .e{padding:4px 0 8px;border-left:1.5px solid var(--line);margin-left:5px;padding-left:12px;font-size:12.5px;color:var(--ink2)}
+
+.sec{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.3px;margin:22px 2px 8px}
+.ghead{display:flex;align-items:baseline;gap:8px;padding:20px 2px 10px;position:sticky;top:0;background:var(--bg);z-index:2}
+.ghead b{font-size:13.5px;font-weight:700;color:var(--ink2)}
+.ghead.late b{color:var(--crit)}
+.ghead span{font-size:12.5px;color:var(--muted)}
+
+.task{display:grid;grid-template-columns:3px 20px minmax(0,1fr) auto;column-gap:12px;
+      align-items:center;padding:12px 12px 12px 8px;border-radius:8px;cursor:pointer;min-height:52px}
+.task:hover{background:rgba(28,24,20,.035)}
+.task.on{background:var(--tint)}
+.pri{width:3px;border-radius:2px;background:transparent;align-self:stretch;margin:8px 0}
+.pri.h{background:var(--crit)}
+.pri.m{background:var(--warn)}
+.task .main{min-width:0;padding:1px 0}
+.task .tt{font-size:14px;font-weight:650;line-height:1.45;color:var(--ink)}
+.task .nx{font-size:12.5px;color:var(--ink2);margin-top:6px;line-height:1.55}
+.task .nx.miss{color:var(--crit);font-weight:600;background:none;padding:0;display:block;border-radius:0}
+.task .rail{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;
+            gap:5px;padding:2px 4px 2px 12px;min-width:96px}
+.task .due{font-size:12.5px;font-weight:650;color:var(--ink2);white-space:nowrap}
+.task .due.today{color:var(--accent)}
+.task .due.late{color:var(--crit)}
+.task .meta{font-size:12px;color:var(--muted);white-space:nowrap;font-weight:550}
+.acts{display:inline-flex;gap:6px;flex:none}
+@media (hover:hover) and (pointer:fine){
+  .acts{display:none}
+  .task:hover .acts,.row:hover .acts{display:inline-flex}
+}
+
+.focus{font-size:18px;font-weight:650;letter-spacing:.2px;padding:10px 2px 14px}
+.focus em{color:var(--crit);font-style:normal}
+.stale{display:none;align-items:center;gap:10px;background:var(--crit-bg);color:var(--crit);
+       border-radius:8px;padding:9px 12px;margin:4px 0 12px;font-size:12.5px}
+.stale.on{display:flex}
+.stats{display:flex;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);margin-bottom:8px}
+.stat{flex:1;padding:12px 14px}
+.stat+.stat{border-left:1px solid var(--line2)}
+.stat .lb{font-size:11.5px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:650;margin-top:2px}
+.stat .v.late{color:var(--crit)}
+.stat .ft{font-size:11px;color:var(--faint);margin-top:1px}
+
+.block{background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+.bh{padding:11px 14px 6px;font-size:12px;font-weight:700;color:var(--ink2);display:flex;align-items:center}
+.bh.late{color:var(--crit)}
+.bh span{margin-left:auto;font-weight:500;color:var(--faint)}
+.row{display:grid;grid-template-columns:22px 1fr auto auto;gap:10px 12px;align-items:center;
+     padding:11px 14px;cursor:pointer}
+.row:hover{background:rgba(28,24,20,.03)}
+.row .tt{font-size:13.5px;font-weight:650;line-height:1.45}
+.row .sub{font-size:12.5px;color:var(--ink2);margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--tonal);color:var(--ink2);white-space:nowrap}
+.chip.late{background:var(--crit-bg);color:var(--crit);font-weight:600}
+.chip.today{background:var(--tint);color:var(--accent);font-weight:600}
+.chip.warn{background:#F6ECD8;color:var(--warn);font-weight:600}
+
+.pend{display:flex;gap:12px;padding:12px 14px;align-items:center;border-top:1px solid var(--line2)}
+.pend:first-of-type{border-top:0}
+.pend .bd{flex:1;min-width:0}
+.pend .tt{font-size:13px;font-weight:550;line-height:1.45}
+.pend .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.miss{display:inline-block;margin-top:6px;font-size:12px;color:var(--crit);background:var(--crit-bg);
+      border-radius:6px;padding:2px 8px}
+
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.mini{padding:14px 16px}
+.mini .hd{display:flex;align-items:center;margin-bottom:10px;font-size:13px;font-weight:650}
+.mini .hd a{margin-left:auto;font-size:12px;color:var(--accent);font-weight:550;cursor:pointer}
+.bar{display:grid;grid-template-columns:44px 1fr 22px;gap:8px;align-items:center;margin-bottom:7px;font-size:12px}
+.bar .tr{height:6px;border-radius:4px;background:var(--tonal);overflow:hidden}
+.bar .fl{height:100%;border-radius:4px;background:var(--accent)}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line2);font-size:12.5px}
+.kv:first-of-type{border-top:0}
+.kv .k{color:var(--ink2)} .kv .v{color:var(--muted)} .kv .v.ok{color:var(--good);font-weight:600}
+
+.day{display:flex;align-items:baseline;gap:8px;padding:16px 2px 10px;position:sticky;top:0;background:var(--bg);z-index:2}
+.day b{font-size:13.5px;font-weight:700;color:var(--ink2)}
+.day span{font-size:12.5px;color:var(--muted)}
+.day .rpt{margin-left:auto;color:var(--accent);font-size:12.5px;cursor:pointer;font-weight:550}
+.rec{background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);
+     padding:16px 18px;margin-bottom:10px;cursor:pointer;
+     display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:14px;align-items:start}
+.rec:hover{border-color:rgba(14,116,144,.28)}
+.rec.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rec > .ck{margin-top:4px}
+.rec .rbody{min-width:0;display:flex;flex-direction:column;align-items:stretch;flex:none;width:100%}
+.rec .ttl{font-size:14.5px;font-weight:650;line-height:1.6;color:var(--ink)}
+.rec .ttl.done{color:var(--muted);text-decoration:line-through}
+.rec .hdline{display:flex;align-items:flex-start;gap:12px}
+.rec .hdline .ttl{flex:1;min-width:0}
+.rec .hdline .btn{flex:none;margin-top:2px}
+.rec .nx{display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px 10px;
+         margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--side);
+         font-size:13px;line-height:1.65;color:var(--ink)}
+.rec .nxl{font-style:normal;font-size:12px;font-weight:650;color:var(--muted);padding-top:2px}
+.rec .nxt{min-width:0}
+.rec .ph{display:flex;gap:8px;margin-top:12px}
+.rec .ph i{width:64px;height:48px;border-radius:6px;background:linear-gradient(135deg,#E4E1D8,#C9C5B8);flex:none}
+.rec .foot{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--ink2);font-weight:550}
+
+.wall{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.wh{font-size:12.5px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.wh i{width:7px;height:7px;border-radius:2px}
+.wh .n{margin-left:auto;color:var(--faint);font-weight:500}
+.ic{background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);padding:12px 13px;margin-bottom:8px;cursor:pointer}
+.ic:hover,.ic.on{border-color:rgba(14,116,144,.28)}
+.ic.on{box-shadow:0 0 0 1px var(--accent);border-color:var(--accent)}
+.ic .tt{font-size:13.5px;font-weight:650;line-height:1.5;margin-bottom:8px}
+.ic .ft{font-size:12.5px;color:var(--ink2);display:flex;gap:8px;font-weight:500}
+.ic .ft .late{color:var(--crit);font-weight:600;margin-left:auto}
+.statgrid{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr}
+.statcell{padding:14px 16px;position:relative}
+.statcell+.statcell::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:var(--line)}
+.statcell .t{font-size:13px;font-weight:650;margin-bottom:10px}
+.trend{display:flex;align-items:flex-end;gap:6px;height:52px}
+.trend i{flex:1;border-radius:3px 3px 0 0;background:var(--accent);min-height:4px}
+.trendlb{display:flex;gap:6px;font-size:10.5px;color:var(--faint);margin-top:4px}
+.trendlb span{flex:1;text-align:center}
+
+.filters{display:flex;gap:8px;margin:4px 0 10px;align-items:center;flex-wrap:wrap}
+.sel,.search,.inp{height:30px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);
+     font:inherit;font-size:12px;color:var(--ink2);padding:0 10px}
+.search{flex:1;max-width:240px}
+.filters .cnt{margin-left:auto;font-size:12px;color:var(--muted)}
+.lk{color:var(--accent);cursor:pointer;font-weight:550}
+
+.page{display:none}.page.on{display:block}
+.page.page-cal.on{display:flex;flex-direction:column;flex:1;min-height:0}
+.donefold{margin-top:18px;font-size:12.5px;color:var(--muted);cursor:pointer;padding:8px 4px}
+.donefold b{font-weight:600;color:var(--ink2)}
+.donelist{display:none}
+.donerow{display:flex;gap:12px;align-items:center;padding:10px 10px;font-size:13px;color:var(--muted)}
+.donerow .t{text-decoration:line-through;flex:1}
+.donerow .w{color:var(--faint)}
+
+/* 日历：整页月视图，一屏铺开本月全部日期 */
+.calbar{display:flex;align-items:center;gap:8px;margin:4px 0 10px;flex:none}
+.calbar b{font-size:14px;font-weight:700}
+.calbar .pick{margin-left:auto;font-size:12.5px;color:var(--ink2);font-weight:550}
+.calnav{width:28px;height:28px;border:0;border-radius:7px;background:var(--tonal);cursor:pointer;font:inherit}
+.cal{flex:1;min-height:0;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);
+     overflow:hidden;display:flex;flex-direction:column}
+.calhead{display:grid;grid-template-columns:repeat(7,1fr);flex:none}
+.calhead div{padding:8px 0;text-align:center;font-size:12px;font-weight:650;color:var(--muted);border-bottom:1px solid var(--line)}
+.calgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,1fr)}
+.cell{min-height:0;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);
+      padding:6px 7px 5px;cursor:pointer;display:flex;flex-direction:column;overflow:hidden}
+.cell:nth-child(7n){border-right:0}
+.cell:hover{background:rgba(28,24,20,.03)}
+.cell.sel{background:var(--tint)}
+.cell.out{background:rgba(28,24,20,.015)}
+.cell .cd{display:flex;align-items:center;gap:6px;margin-bottom:4px;flex:none}
+.cell .dn{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;
+          font-size:12.5px;font-weight:650;color:var(--ink2)}
+.cell.out .dn{color:var(--faint);font-weight:500}
+.cell.today .dn{background:var(--accent);color:#fff;font-weight:700}
+.cell .mk{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.cell .ev{font-size:11.5px;line-height:1.35;padding:3px 6px;border-radius:4px;
+          white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-weight:550}
+.cell .ev.rec{background:var(--tonal);color:var(--ink2)}
+.cell .ev.ok{background:#E3EFE7;color:var(--good)}
+.cell .ev.due{background:var(--tint);color:var(--accent)}
+.cell .ev.late{background:var(--crit-bg);color:var(--crit)}
+.cell .ev:hover{filter:brightness(.97)}
+.cell .ev.on{box-shadow:0 0 0 1px var(--accent)}
+.cell .more{font-size:11px;color:var(--muted);padding:1px 6px;font-weight:550}
+
+/* 进度 */
+.nhead,.nrow{display:grid;grid-template-columns:84px 1fr 110px 72px 140px;gap:10px;align-items:center}
+.nhead{padding:0 14px 8px;font-size:12px;font-weight:600;color:var(--muted)}
+.nrow{padding:9px 14px;border-top:1px solid var(--line2);cursor:pointer}
+.nrow:hover{background:rgba(28,24,20,.03)}
+.nrow.grp{background:var(--side);cursor:default;font-weight:700}
+.nrow .seq{font-size:12px;color:var(--muted)}
+.nrow .nm{font-size:13px}
+.nrow .loc{font-size:12px;color:var(--muted)}
+.nbar{height:6px;border-radius:4px;background:var(--tonal);overflow:hidden}
+.nbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.nbar i.ok{background:var(--good)} .nbar i.late{background:var(--crit)}
+.st{font-size:12px;text-align:right;font-weight:550}
+.st.ok{color:var(--good)} .st.late{color:var(--crit)} .st.doing{color:var(--accent)} .st.mut{color:var(--faint)}
+.gantt{padding:12px 14px;overflow-x:auto}
+.gwrap{position:relative;min-width:880px}
+.gscale,.grow{display:grid;grid-template-columns:160px repeat(8,90px);align-items:center}
+.gscale{font-size:11.5px;color:var(--muted);margin-bottom:6px}
+.grow{padding:6px 0;border-top:1px solid var(--line2)}
+.gtrack{height:12px;border-radius:4px;background:var(--tonal);position:relative;grid-column:2 / -1}
+.gbar{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--accent);opacity:.85}
+.gbar.ok{background:var(--good)} .gbar.late{background:var(--crit)}
+/* 今天线：一条通高竖线，横贯刻度与所有行；left = 标签列 160 + 轨道区 50% */
+.gnow{position:absolute;top:0;bottom:0;left:calc(50% + 80px);width:1.5px;
+      background:var(--crit);opacity:.55;pointer-events:none}
+
+/* 周期 / 设置 */
+.aibar{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--tint);
+       border-radius:8px;margin:8px 0 14px;font-size:12.5px;color:var(--ink2)}
+.aibar b{color:var(--accent)}
+.rhead,.rrow{display:grid;grid-template-columns:1.4fr 1.2fr .7fr 1fr 56px;gap:10px;align-items:center}
+.rhead{padding:12px 14px 8px;font-size:12px;font-weight:600;color:var(--muted)}
+.rrow{padding:11px 14px;border-top:1px solid var(--line2);font-size:12.5px}
+.rrow .nm{font-weight:600}
+.rrow .mut{color:var(--muted)}
+.newrule{display:grid;grid-template-columns:1.4fr 1.2fr .7fr .7fr auto;gap:8px;align-items:center;
+         padding:12px 14px;border-top:1px solid var(--line);background:var(--side)}
+.sw{width:36px;height:20px;border-radius:99px;background:#D4D0C6;border:0;position:relative;cursor:pointer;padding:0}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:18px}
+.setrow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line2)}
+.setrow:first-child{border-top:0}
+.setrow .k{flex:1;font-size:13px;font-weight:550}
+.setrow .k .d{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
+.frow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line2)}
+.frow:first-of-type{border-top:0}
+.frow .k{width:88px;flex:none;color:var(--muted);font-size:12.5px}
+.syngrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.syngrid .k{font-size:12px;color:var(--muted)}
+.syngrid .v{font-size:14px;font-weight:600;margin-top:3px}
+.syngrid .v.ok{color:var(--good)}
+
+.note{position:fixed;right:20px;bottom:62px;width:380px;max-height:70vh;overflow:auto;z-index:50;
+      background:#1B1A17;color:#E8E6DF;border-radius:12px;padding:16px 18px;font-size:12.5px;line-height:1.7;
+      box-shadow:0 16px 40px rgba(0,0,0,.3);display:none}
+.note.on{display:block}
+.note h4{color:#fff;margin-bottom:6px}
+.note .sub{color:#9A968C;font-size:11.5px;margin-bottom:10px}
+.note li{margin:0 0 7px 16px}
+.note b{color:#8FD3E4}
+.fab{position:fixed;right:20px;bottom:18px;z-index:50;height:34px;padding:0 14px;border:0;border-radius:17px;
+     background:#1B1A17;color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="win" id="win">
+  <div class="titlebar">
+    <div class="mark"></div>
+    <span class="appname">工程管理</span>
+    <span class="ver">R2 视觉终稿 · 8 页可点</span>
+    <div class="wctl"><i>—</i><i>▢</i><i>×</i></div>
+  </div>
+  <div class="body">
+    <aside class="side">
+      <div class="navg">工作台</div>
+      <div class="nav on" data-pg="workbench" onclick="go('workbench',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 7l6-5 6 5v6H3a1 1 0 0 1-1-1z"/></svg>今日工作台</div>
+      <div class="nav" data-pg="stream" onclick="go('stream',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>时间流</div>
+      <div class="nav" data-pg="todo" onclick="go('todo',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 8l2 2 3.5-4"/></svg>待办管理<span class="n hot">4</span></div>
+      <div class="nav" data-pg="issues" onclick="go('issues',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.5L14 13.5H2z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>问题库</div>
+      <div class="nav" data-pg="calendar" onclick="go('calendar',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M5 2v3M11 2v3M2.5 7h11"/></svg>日历</div>
+      <div class="navg">工程</div>
+      <div class="nav" data-pg="progress" onclick="go('progress',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 12h12M2 8h8M2 4h5"/></svg>工程进度</div>
+      <div class="navg">系统</div>
+      <div class="nav" data-pg="rules" onclick="go('rules',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13 6.5A5 5 0 1 0 5 12"/><path d="M13 3v3.5H9.5"/></svg>周期规则</div>
+      <div class="nav" data-pg="settings" onclick="go('settings',this)">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.5v1.2M8 12.3v1.2M2.5 8h1.2M12.3 8h1.2M4.1 4.1l.85.85M11.05 11.05l.85.85M11.9 4.1l-.85.85M4.95 11.05l-.85.85"/></svg>设置与同步</div>
+      <div class="sfoot"><i class="dot"></i>已同步 · 2 分钟前</div>
+    </aside>
+
+    <div class="col">
+      <div class="top">
+        <div><h1 id="ptitle">今日工作台</h1><div class="date">8月13日 周四</div></div>
+        <div class="sp"></div>
+        <button class="btn">立即同步</button>
+        <button class="btn p">新建 · Ctrl+M</button>
+      </div>
+      <div class="work">
+        <div class="list">
+
+          <!-- 1 工作台 -->
+          <div class="page on" data-pg="workbench">
+            <div class="stale" id="staleBar">同步断流 2 天 · 云盘可能未同步　<span class="lk" onclick="go('settings',document.querySelector('[data-pg=settings]'))">去设置</span></div>
+            <div class="focus">今天有 3 项到期，<em>2 项已逾期</em></div>
+            <div class="stats">
+              <div class="stat"><div class="lb">已逾期</div><div class="v late num">2</div><div class="ft">最早 3 天</div></div>
+              <div class="stat"><div class="lb">缺下一步</div><div class="v num">3</div><div class="ft">在办事项中</div></div>
+              <div class="stat"><div class="lb">在办</div><div class="v num">8</div><div class="ft">任务 6 · 问题 2</div></div>
+              <div class="stat"><div class="lb">未闭环问题</div><div class="v num">5</div><div class="ft">较大 1</div></div>
+              <div class="stat"><div class="lb">节点完成</div><div class="v num">68%</div><div class="ft">滞后 2</div></div>
+              <div class="stat"><div class="lb">最近日报</div><div class="v num" style="font-size:16px">8-12</div><div class="ft">手机端</div></div>
+            </div>
+
+            <div class="sec">提醒 · 不处理不消失</div>
+            <div class="block">
+              <div class="bh late">已逾期<span>2</span></div>
+              <div class="row" onclick="pick(this)" data-title="塔吊月度维保记录未归档" data-kind="任务" data-status="进行中" data-pri="督办" data-due="8月10日 17:00 · 逾期 3 天" data-duecls="late" data-remind="未设" data-nx="联系维保单位补 7 月记录|扫描归档并回传资料员" data-orig="塔吊月度维保记录未归档。7 月维保已完成，纸质记录在维保单位处，需取回扫描入档。">
+                <i class="ck" onclick="tog(event,this)"></i>
+                <div><div class="tt">塔吊月度维保记录未归档</div><div class="sub">联系维保单位补 7 月记录</div></div>
+                <span class="chip late">逾期 3 天</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+              <div class="row" onclick="pick(this)" data-title="监理例会议纪要待签发" data-kind="任务" data-status="进行中" data-pri="督办" data-due="8月12日 · 逾期 1 天" data-duecls="late" data-remind="未设" data-nx="整理 8-11 纪要初稿发监理确认" data-orig="监理例会议纪要待签发。">
+                <i class="ck" onclick="tog(event,this)"></i>
+                <div><div class="tt">监理例会议纪要待签发</div><div class="sub">整理 8-11 纪要初稿发监理确认</div></div>
+                <span class="chip late">逾期 1 天</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+              <div class="bh">今天到期<span>3</span></div>
+              <div class="row" onclick="pick(this)" data-title="3号机蜗壳混凝土浇筑旁站" data-kind="任务" data-status="进行中" data-pri="普通" data-due="今天 17:00" data-duecls="today" data-remind="今天 14:00" data-nx="14:00 前通知试验员到场做坍落度" data-orig="3号机蜗壳混凝土浇筑旁站。">
+                <i class="ck" onclick="tog(event,this)"></i>
+                <div><div class="tt">3号机蜗壳混凝土浇筑旁站</div><div class="sub">14:00 前通知试验员到场</div></div>
+                <span class="chip today">今天 17:00</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+              <div class="row" onclick="pick(this)" data-title="本周安全生产周报上报" data-kind="任务" data-status="未开始" data-pri="督办" data-due="今天 18:00" data-duecls="today" data-remind="未设" data-nx="汇总隐患整改闭环情况，报安全部" data-orig="本周安全生产周报上报。">
+                <i class="ck" onclick="tog(event,this)"></i>
+                <div><div class="tt">本周安全生产周报上报</div><div class="sub">汇总隐患整改闭环情况</div></div>
+                <span class="chip today">今天 18:00</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+              <div class="row"><i class="ck"></i>
+                <div><div class="tt">钢筋进场复验取样</div><div class="sub">约第三方检测明早到场</div></div>
+                <span class="chip today">今天 12:00</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+              <div class="bh">该开始准备<span>1</span></div>
+              <div class="row"><i class="ck"></i>
+                <div><div class="tt">8 月中旬进度款申报</div><div class="sub">收集影像与计量资料</div></div>
+                <span class="chip warn">提前 3 天</span>
+                <span class="acts"><button class="btn sm">推迟</button><button class="btn sm p">完成</button></span>
+              </div>
+            </div>
+
+            <div class="sec">待补全</div>
+            <div class="block">
+              <div class="pend">
+                <span class="chip">问题</span>
+                <div class="bd">
+                  <div class="tt">3号机上游侧墙模板对拉螺杆间距偏大</div>
+                  <div class="hint">AI 预填 · 质量 · 3号机组段</div>
+                  <span class="miss">缺下一步动作</span>
+                </div>
+                <button class="btn p sm">确认入账</button>
+              </div>
+              <div class="pend">
+                <span class="chip">任务</span>
+                <div class="bd">
+                  <div class="tt">整理上周开挖单元的隐蔽验收资料</div>
+                  <div class="hint">AI 预填 · 下一步已写</div>
+                  <span class="miss">缺截止时间</span>
+                </div>
+                <button class="btn p sm">确认入账</button>
+              </div>
+            </div>
+
+            <div class="sec">概览</div>
+            <div class="grid3">
+              <div class="block mini">
+                <div class="hd">未闭环问题<a onclick="go('issues',document.querySelector('[data-pg=issues]'))">问题库</a></div>
+                <div class="bar"><span>安全</span><div class="tr"><div class="fl" style="width:60%"></div></div><span class="num">3</span></div>
+                <div class="bar"><span>质量</span><div class="tr"><div class="fl" style="width:40%"></div></div><span class="num">1</span></div>
+                <div class="bar"><span>进度</span><div class="tr"><div class="fl" style="width:20%"></div></div><span class="num">1</span></div>
+                <div class="bar"><span>材料</span><div class="tr"><div class="fl" style="width:0%"></div></div><span class="num">0</span></div>
+              </div>
+              <div class="block mini">
+                <div class="hd">工程进度<a onclick="go('progress',document.querySelector('[data-pg=progress]'))">进度页</a></div>
+                <div style="font-size:22px;font-weight:650;margin:6px 0 4px" class="num">68%</div>
+                <div style="font-size:12px;color:var(--muted)">叶子节点 62 / 92　<em style="color:var(--crit);font-style:normal">滞后 2</em></div>
+              </div>
+              <div class="block mini">
+                <div class="hd">同步<a onclick="go('settings',document.querySelector('[data-pg=settings]'))">设置</a></div>
+                <div class="kv"><span class="k">云盘</span><span class="v ok">正常</span></div>
+                <div class="kv"><span class="k">最后同步</span><span class="v num">11:26</span></div>
+                <div class="kv"><span class="k">手机待上行</span><span class="v num">0</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2 时间流 -->
+          <div class="page" data-pg="stream">
+            <div class="filters">
+              <select class="sel"><option>全部类型</option></select>
+              <select class="sel"><option>全部类别</option></select>
+              <select class="sel"><option>全部部位</option></select>
+              <select class="sel"><option>全部标签</option></select>
+              <input class="search" placeholder="搜索原文、标签、部位…">
+              <span class="cnt num">本月 47 条</span>
+            </div>
+            <div class="day"><b>今天</b><span>8月13日 · 周四</span><span class="rpt">日报未生成 · 20:00 汇总</span></div>
+            <div class="rec" onclick="pick(this)" data-title="3号机上游侧墙模板对拉螺杆间距偏大" data-kind="问题" data-status="跟进中" data-pri="—" data-due="8月15日 17:00" data-duecls="" data-remind="8月15日 08:00" data-nx="木工班复检模板加固|复查拍照归档|监理见证签字" data-orig="3号机上游侧墙模板对拉螺杆间距偏大，局部有松动迹象，浇筑前必须复检加固到位，避免跑模。" data-photo="1">
+              <i class="ck" onclick="tog(event,this)"></i>
+              <div class="rbody">
+                <div class="ttl">3号机上游侧墙模板对拉螺杆间距偏大，局部有松动迹象，浇筑前必须复检加固到位</div>
+                <div class="nx"><span class="nxl">下一步</span><span class="nxt">木工班明早 8 点复检加固，复查拍照归档后报监理见证</span></div>
+                <div class="ph"><i></i><i></i></div>
+                <div class="foot">问题 · 质量 · 3号机组段 · 跟进中 · 手机端</div>
+              </div>
+            </div>
+            <div class="rec" onclick="pick(this)" data-title="8 月中旬进度款申报资料收集" data-kind="任务" data-status="进行中" data-pri="普通" data-due="8月18日 17:00" data-duecls="" data-remind="8月15日 09:00" data-nx="收集影像与计量资料|报经营部" data-orig="8 月中旬进度款申报资料收集。">
+              <i class="ck" onclick="tog(event,this)"></i>
+              <div class="rbody">
+                <div class="ttl">8 月中旬进度款申报资料收集</div>
+                <div class="nx"><span class="nxl">下一步</span><span class="nxt">收集影像与计量资料，下周一 17:00 前报经营部</span></div>
+                <div class="foot">任务 · 进行中 · 截止 8-18 · 电脑端</div>
+              </div>
+            </div>
+            <div class="day"><b>8月12日</b><span>周二</span><span class="rpt">查看当日日报</span></div>
+            <div class="rec" onclick="pick(this)" data-title="上游围堰渗水点已封堵" data-kind="问题" data-status="已闭环" data-pri="—" data-due="—" data-duecls="" data-remind="—" data-nx="" data-orig="上游围堰渗水点已封堵。结果：双快水泥封堵完成，观察 24h 无渗漏，照片已归档。">
+              <i class="ck on"></i>
+              <div class="rbody">
+                <div class="ttl done">上游围堰渗水点已封堵</div>
+                <div class="nx"><span class="nxl">闭环</span><span class="nxt">双快水泥封堵完成，观察 24h 无渗漏</span></div>
+                <div class="foot">问题 · 安全 · 围堰 · 已闭环 · 用时 2 天</div>
+              </div>
+            </div>
+            <div class="rec">
+              <i class="ck ghost"></i>
+              <div class="rbody">
+                <div class="hdline">
+                  <div class="ttl">晚班浇筑 2 号机段，气温 34°C，混凝土入模温度偏高，已通知搅拌站加冰降温</div>
+                  <button class="btn sm" onclick="event.stopPropagation()">升格为任务</button>
+                </div>
+                <div class="foot">记录 · 2号机组段 · 21:40 · 语音转文字</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 待办 -->
+          <div class="page" data-pg="todo">
+            <div class="filters">
+              <select class="sel"><option>全部类型</option></select>
+              <select class="sel"><option>全部状态</option></select>
+              <select class="sel"><option>全部优先级</option></select>
+              <span class="cnt">6 项未完成 · <span class="lk">批量改优先级</span></span>
+            </div>
+            <div class="ghead late"><b>已逾期</b><span>1</span></div>
+            <div class="task" onclick="pick(this)" data-title="塔吊月度维保记录未归档" data-kind="任务" data-status="进行中" data-pri="督办" data-due="8月10日 17:00 · 逾期 3 天" data-duecls="late" data-remind="未设" data-nx="联系维保单位补 7 月记录|扫描归档并回传资料员" data-orig="塔吊月度维保记录未归档。7 月维保已完成，纸质记录在维保单位处，需取回扫描入档。">
+              <i class="pri h"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">塔吊月度维保记录未归档</div>
+                <div class="nx">联系维保单位补 7 月记录并扫描归档</div>
+              </div>
+              <div class="rail"><span class="due late">逾期 3 天</span><span class="meta">任务 · 进行中</span></div>
+            </div>
+            <div class="ghead"><b>今天</b><span>2</span></div>
+            <div class="task" onclick="pick(this)" data-title="3号机蜗壳混凝土浇筑旁站" data-kind="任务" data-status="进行中" data-pri="普通" data-due="今天 17:00" data-duecls="today" data-remind="今天 14:00" data-nx="14:00 前通知试验员到场做坍落度" data-orig="3号机蜗壳混凝土浇筑旁站。">
+              <i class="pri m"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">3号机蜗壳混凝土浇筑旁站</div>
+                <div class="nx">14:00 前通知试验员到场做坍落度</div>
+              </div>
+              <div class="rail"><span class="due today">今天 17:00</span><span class="meta">任务 · 进行中</span></div>
+            </div>
+            <div class="task" onclick="pick(this)" data-title="本周安全生产周报上报" data-kind="任务" data-status="未开始" data-pri="督办" data-due="今天 18:00" data-duecls="today" data-remind="未设" data-nx="汇总隐患整改闭环情况，报安全部" data-orig="本周安全生产周报上报。">
+              <i class="pri h"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">本周安全生产周报上报</div>
+                <div class="nx">汇总隐患整改闭环情况，报安全部</div>
+              </div>
+              <div class="rail"><span class="due today">今天 18:00</span><span class="meta">任务 · 未开始</span></div>
+            </div>
+            <div class="ghead"><b>未来</b><span>2</span></div>
+            <div class="task" onclick="pick(this)" data-title="8 月中旬进度款申报" data-kind="任务" data-status="进行中" data-pri="普通" data-due="8月18日 17:00" data-duecls="" data-remind="8月15日 09:00" data-nx="收集影像与计量资料|报经营部" data-orig="8 月中旬进度款申报。">
+              <i class="pri"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">8 月中旬进度款申报</div>
+                <div class="nx">收集影像与计量资料　1/3</div>
+              </div>
+              <div class="rail"><span class="due">8月18日</span><span class="meta">任务 · 进行中</span></div>
+            </div>
+            <div class="task" onclick="pick(this)" data-title="整理上周开挖单元的隐蔽验收资料" data-kind="任务" data-status="未开始" data-pri="普通" data-due="8月15日 17:00" data-duecls="" data-remind="未设" data-nx="" data-orig="整理上周开挖单元的隐蔽验收资料。">
+              <i class="pri"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">整理上周开挖单元的隐蔽验收资料</div>
+                <div class="nx miss">缺下一步</div>
+              </div>
+              <div class="rail"><span class="due">8月15日</span><span class="meta">任务 · 未开始</span></div>
+            </div>
+            <div class="ghead"><b>无时间</b><span>1</span></div>
+            <div class="task" onclick="pick(this)" data-title="联系资料员核对竣工图目录" data-kind="任务" data-status="未开始" data-pri="普通" data-due="未设" data-duecls="" data-remind="未设" data-nx="" data-orig="联系资料员核对竣工图目录。">
+              <i class="pri"></i><i class="ck" onclick="tog(event,this)"></i>
+              <div class="main">
+                <div class="tt">联系资料员核对竣工图目录</div>
+                <div class="nx miss">缺下一步</div>
+              </div>
+              <div class="rail"><span class="meta">任务 · 未开始</span></div>
+            </div>
+            <div class="donefold" onclick="var l=document.getElementById('donelist');l.style.display=l.style.display==='block'?'none':'block'">已完成 · 本周 <b>12</b> 项</div>
+            <div class="donelist" id="donelist">
+              <div class="donerow"><i class="ck on"></i><span class="t">上游围堰渗水点封堵复查</span><span class="w">用时 2 天 · 8-12</span></div>
+              <div class="donerow"><i class="ck on"></i><span class="t">7 月安全整改回执上报</span><span class="w">用时 5 天 · 8-11</span></div>
+            </div>
+          </div>
+
+          <!-- 4 问题库 -->
+          <div class="page" data-pg="issues">
+            <div class="block" style="padding:11px 14px;margin-bottom:14px;font-size:13px;color:var(--ink2)">
+              <b style="color:var(--accent)">AI 判读</b>　本月安全问题 3 起、环比上升，集中在临边防护与高支模，建议组织一次专项检查。
+            </div>
+            <div class="sec" style="margin-top:4px">未闭环问题<span style="font-weight:400;margin-left:8px">5 项</span></div>
+            <div class="wall">
+              <div>
+                <div class="wh"><i style="background:var(--crit)"></i>安全<span class="n">3</span></div>
+                <div class="ic" onclick="pick(this)" data-title="2号基坑西侧临边防护栏杆缺口" data-kind="问题" data-status="跟进中" data-pri="较大" data-due="复查已超期 1 天" data-duecls="late" data-remind="—" data-nx="补齐临边防护|拍照归档" data-orig="2号基坑西侧临边防护栏杆缺口。">
+                  <div class="tt">2号基坑西侧临边防护栏杆缺口</div>
+                  <div class="ft"><span>2号基坑</span><span>较大</span><span class="late">复查超期 1 天</span></div>
+                </div>
+                <div class="ic" onclick="pick(this)" data-title="塔吊司机交接班记录不全" data-kind="问题" data-status="跟进中" data-pri="一般" data-due="复查 8-16" data-duecls="" data-remind="—" data-nx="补齐交接班记录" data-orig="塔吊司机交接班记录不全。">
+                  <div class="tt">塔吊司机交接班记录不全</div>
+                  <div class="ft"><span>塔吊</span><span>一般</span><span>复查 8-16</span></div>
+                </div>
+                <div class="ic">
+                  <div class="tt">夜间施工照明不足，钢筋加工区照度不够</div>
+                  <div class="ft"><span>加工区</span><span>一般</span><span>复查 8-17</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="wh"><i style="background:var(--warn)"></i>质量<span class="n">1</span></div>
+                <div class="ic" onclick="pick(this)" data-title="3号机上游侧墙模板对拉螺杆间距偏大" data-kind="问题" data-status="跟进中" data-pri="较重" data-due="8月15日 17:00" data-duecls="" data-remind="8月15日 08:00" data-nx="木工班复检模板加固|复查拍照归档|监理见证签字" data-orig="3号机上游侧墙模板对拉螺杆间距偏大，局部有松动迹象。" data-photo="1">
+                  <div class="tt">3号机上游侧墙模板对拉螺杆间距偏大</div>
+                  <div class="ft"><span>3号机组段</span><span>较重</span><span>复查 8-15</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="wh"><i style="background:var(--accent)"></i>进度<span class="n">1</span></div>
+                <div class="ic">
+                  <div class="tt">下游河道疏浚进度滞后约 3 天</div>
+                  <div class="ft"><span>下游河道</span><span>一般</span><span>复查 8-18</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="wh"><i style="background:var(--faint)"></i>材料<span class="n">0</span></div>
+                <div style="padding:18px 6px;color:var(--faint);font-size:12px">当前无未闭环</div>
+              </div>
+            </div>
+            <div class="sec">统计分析</div>
+            <div class="block statgrid">
+              <div class="statcell">
+                <div class="t">月度分布</div>
+                <div class="bar"><span>安全</span><div class="tr"><div class="fl" style="width:75%"></div></div><span class="num">6</span></div>
+                <div class="bar"><span>质量</span><div class="tr"><div class="fl" style="width:38%"></div></div><span class="num">3</span></div>
+                <div class="bar"><span>进度</span><div class="tr"><div class="fl" style="width:25%"></div></div><span class="num">2</span></div>
+                <div class="bar"><span>材料</span><div class="tr"><div class="fl" style="width:13%"></div></div><span class="num">1</span></div>
+              </div>
+              <div class="statcell">
+                <div class="t">严重度</div>
+                <div class="bar"><span>较大</span><div class="tr"><div class="fl" style="width:17%;background:var(--crit)"></div></div><span class="num">1</span></div>
+                <div class="bar"><span>较重</span><div class="tr"><div class="fl" style="width:33%;background:var(--warn)"></div></div><span class="num">2</span></div>
+                <div class="bar"><span>一般</span><div class="tr"><div class="fl" style="width:50%;background:var(--faint)"></div></div><span class="num">3</span></div>
+                <div style="margin-top:12px;font-size:22px;font-weight:650" class="num">4.2<span style="font-size:12px;font-weight:500;color:var(--muted)"> 天 · 平均闭环</span></div>
+              </div>
+              <div class="statcell">
+                <div class="t">高频部位</div>
+                <div class="bar"><span>3号机</span><div class="tr"><div class="fl" style="width:80%"></div></div><span class="num">4</span></div>
+                <div class="bar"><span>围堰</span><div class="tr"><div class="fl" style="width:60%"></div></div><span class="num">3</span></div>
+                <div class="bar"><span>基坑</span><div class="tr"><div class="fl" style="width:40%"></div></div><span class="num">2</span></div>
+              </div>
+              <div class="statcell">
+                <div class="t">近 6 月</div>
+                <div class="trend"><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:70%"></i><i style="height:50%"></i><i style="height:65%"></i></div>
+                <div class="trendlb"><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 日历：整页月视图 -->
+          <div class="page page-cal" data-pg="calendar">
+            <div class="calbar">
+              <button class="calnav" type="button">‹</button>
+              <b>2026 年 8 月</b>
+              <button class="calnav" type="button">›</button>
+              <button class="btn sm" type="button" id="calToday">回到今天</button>
+              <span class="pick" id="calpick">已选 8月13日 · 记 2 · 闭 1 · 到 3</span>
+            </div>
+            <div class="cal">
+              <div class="calhead"><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>日</div></div>
+              <div class="calgrid" id="calgrid"></div>
+            </div>
+          </div>
+
+          <!-- 6 工程进度 -->
+          <div class="page" data-pg="progress">
+            <div class="stats" style="margin-top:8px">
+              <div class="stat"><div class="lb">全部节点</div><div class="v num">135</div><div class="ft">4 级结构</div></div>
+              <div class="stat"><div class="lb">叶子节点</div><div class="v num">92</div><div class="ft">计入完成率</div></div>
+              <div class="stat"><div class="lb">已完成</div><div class="v num">62</div><div class="ft">本月 +7</div></div>
+              <div class="stat"><div class="lb">进行中</div><div class="v num">24</div><div class="ft">新开工 3</div></div>
+              <div class="stat"><div class="lb">滞后</div><div class="v late num">2</div><div class="ft">最晚 8-20</div></div>
+              <div class="stat"><div class="lb">年度计划</div><div class="v num" style="font-size:16px">2026</div><div class="ft">MPP · 8-01</div></div>
+            </div>
+            <div class="filters">
+              <select class="sel"><option>全部状态</option></select>
+              <input class="search" placeholder="搜索节点名称 / 编号…">
+              <span class="cnt"><span class="lk">导入年度计划</span></span>
+            </div>
+            <div class="block">
+              <div class="nhead"><span>编号</span><span>节点名称</span><span>部位</span><span style="text-align:right">状态</span><span>进度</span></div>
+              <div class="nrow grp"><span class="seq">1.1</span><span class="nm">大坝土建工程</span><span></span><span class="st doing">进行中</span><div class="nbar"><i style="width:62%"></i></div></div>
+              <div class="nrow" onclick="pick(this)" data-title="蜗壳混凝土浇筑" data-kind="节点" data-status="进行中" data-pri="—" data-due="计划 8月下" data-duecls="" data-remind="—" data-nx="旁站浇筑|坍落度检测" data-orig="1.1.3.09 蜗壳混凝土浇筑 · 3号机组段。关联：浇筑旁站、模板复查。">
+                <span class="seq num">1.1.3.09</span><span class="nm">蜗壳混凝土浇筑</span><span class="loc">3号机组段</span><span class="st doing">进行中</span><div class="nbar"><i style="width:45%"></i></div></div>
+              <div class="nrow"><span class="seq num">1.1.3.10</span><span class="nm">上游侧墙模板拆除</span><span class="loc">3号机组段</span><span class="st mut">未开始</span><div class="nbar"><i style="width:0%"></i></div></div>
+              <div class="nrow"><span class="seq num">1.1.4.02</span><span class="nm">尾水渠底板钢筋绑扎</span><span class="loc">尾水渠</span><span class="st late">滞后 2 天</span><div class="nbar"><i class="late" style="width:70%"></i></div></div>
+              <div class="nrow"><span class="seq num">1.1.2.15</span><span class="nm">围堰防渗墙施工</span><span class="loc">上游围堰</span><span class="st ok">已完成</span><div class="nbar"><i class="ok" style="width:100%"></i></div></div>
+              <div class="nrow grp"><span class="seq">1.2</span><span class="nm">机电设备安装</span><span></span><span class="st mut">未开始</span><div class="nbar"><i style="width:8%"></i></div></div>
+              <div class="nrow"><span class="seq num">1.2.1.01</span><span class="nm">桥机轨道安装</span><span class="loc">主厂房</span><span class="st doing">进行中</span><div class="nbar"><i style="width:30%"></i></div></div>
+            </div>
+            <div class="sec">横道图 · 红线为今天</div>
+            <div class="block gantt">
+              <div class="gwrap">
+                <div class="gscale"><span></span><span>6下</span><span>7上</span><span>7下</span><span>8上</span><span>8下</span><span>9上</span><span>9下</span><span>10上</span></div>
+                <div class="grow"><span>围堰防渗墙</span><div class="gtrack"><i class="gbar ok" style="left:30px;width:140px"></i></div></div>
+                <div class="grow"><span>蜗壳混凝土</span><div class="gtrack"><i class="gbar" style="left:310px;width:160px"></i></div></div>
+                <div class="grow"><span>尾水渠底板</span><div class="gtrack"><i class="gbar late" style="left:270px;width:120px"></i></div></div>
+                <div class="grow"><span>桥机轨道</span><div class="gtrack"><i class="gbar" style="left:380px;width:200px"></i></div></div>
+                <i class="gnow"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7 周期规则 -->
+          <div class="page" data-pg="rules">
+            <div class="aibar">
+              <b>AI 建议</b>「安全例会纪要」近 4 周每周一都有一条记录，疑似周期任务。
+              <span class="sp"></span>
+              <button class="btn sm p">采纳为规则</button>
+              <button class="btn sm">忽略</button>
+            </div>
+            <div class="sec" style="margin-top:4px">周期规则<span style="font-weight:400;margin-left:8px">到点生成普通任务</span></div>
+            <div class="block">
+              <div class="rhead"><span>内容</span><span>节奏</span><span>提前量</span><span>下次生成</span><span style="text-align:center">启停</span></div>
+              <div class="rrow"><span class="nm">每周安全生产周报</span><span class="mut">每周四 · 18:00</span><span class="mut num">提前 1 天</span><span class="mut num">8-20 09:00</span><span style="display:flex;justify-content:center"><button class="sw on" onclick="this.classList.toggle('on')"></button></span></div>
+              <div class="rrow"><span class="nm">塔吊月度维保检查</span><span class="mut">每月 10 日 · 17:00</span><span class="mut num">提前 2 天</span><span class="mut num">9-08 09:00</span><span style="display:flex;justify-content:center"><button class="sw on" onclick="this.classList.toggle('on')"></button></span></div>
+              <div class="rrow"><span class="nm">月度进度款申报</span><span class="mut">每月最后周一 · 17:00</span><span class="mut num">提前 3 天</span><span class="mut num">8-28 09:00</span><span style="display:flex;justify-content:center"><button class="sw on" onclick="this.classList.toggle('on')"></button></span></div>
+              <div class="rrow" style="opacity:.55"><span class="nm">防汛物资月度盘点</span><span class="mut">每月 5 日 · 12:00</span><span class="mut num">提前 1 天</span><span class="mut">已停用</span><span style="display:flex;justify-content:center"><button class="sw" onclick="this.classList.toggle('on')"></button></span></div>
+              <div class="newrule">
+                <input class="inp" placeholder="内容，如：每周安全例会纪要">
+                <select class="inp"><option>每周 · 周一</option><option>每月 · 某日</option><option>每月最后某周几</option></select>
+                <input class="inp" placeholder="17:00">
+                <input class="inp" placeholder="提前 1 天">
+                <button class="btn p">创建</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8 设置 -->
+          <div class="page" data-pg="settings" style="max-width:820px">
+            <div class="sec" style="margin-top:8px">同步</div>
+            <div class="block mini">
+              <div class="syngrid">
+                <div><div class="k">云盘连接</div><div class="v ok">正常</div></div>
+                <div><div class="k">最后同步</div><div class="v num">11:26</div></div>
+                <div><div class="k">断流天数</div><div class="v num">0 天</div></div>
+                <div><div class="k">自动拉取</div><div class="v num">每 2 分钟</div></div>
+              </div>
+              <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn p">立即同步</button><button class="btn">冲突箱（0）</button></div>
+              <div class="frow"><span class="k">WebDAV</span><span style="color:var(--muted);flex:1">https://dav.123pan.com/dav · 已配置</span><button class="btn sm">修改</button></div>
+              <div class="frow"><span class="k">账号</span><span style="color:var(--muted);flex:1">138****2210</span><button class="btn sm">修改</button></div>
+              <div class="frow"><span class="k">密钥</span><span style="color:var(--muted);flex:1">已配置（不回显）</span><button class="btn sm">修改</button></div>
+            </div>
+            <div class="sec">AI 辅助<span style="font-weight:400;margin-left:8px">仅建议不写库</span></div>
+            <div class="block mini">
+              <div class="frow"><span class="k">接口地址</span><input class="inp" style="flex:1;max-width:360px" value="https://api.deepseek.com/v1"></div>
+              <div class="frow"><span class="k">模型</span><input class="inp" style="flex:1;max-width:360px" value="deepseek-chat"></div>
+              <div class="frow"><span class="k">密钥</span><input class="inp" type="password" style="flex:1;max-width:360px" value="sk-configured"></div>
+              <div class="frow"><span class="k"></span><button class="btn sm">测试连通</button><span style="color:var(--good);font-size:12.5px">上次成功 · 8-12</span></div>
+            </div>
+            <div class="sec">系统</div>
+            <div class="block mini">
+              <div class="setrow"><span class="k">开机自启<span class="d">当前用户生效，免管理员</span></span><button class="sw on" onclick="this.classList.toggle('on')"></button></div>
+              <div class="setrow"><span class="k">每日自动备份<span class="d">保留 14 份 · 最近今天 03:00</span></span><button class="sw on" onclick="this.classList.toggle('on')"></button></div>
+              <div class="setrow"><span class="k">侧栏深色<span class="d">内容区保持浅色</span></span><button class="sw" onclick="this.classList.toggle('on')"></button></div>
+              <div class="setrow"><span class="k">审计追溯<span class="d">edit_log 全量变更</span></span><button class="btn sm">查询 / 导出 jsonl</button></div>
+              <div class="setrow"><span class="k">关于<span class="d">工程管理 v2.8 · 数据仅存本地与自有云盘</span></span></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="detail" id="detail">
+          <div class="dh">
+            <i class="ck" id="dck"></i>
+            <h2 id="dtitle">卷宗</h2>
+            <div class="x" onclick="document.getElementById('win').classList.remove('show')">✕</div>
+          </div>
+          <div class="db">
+            <div class="sec" style="margin-top:4px">下一步</div>
+            <div class="steps" id="dsteps"></div>
+            <div class="prop"><span class="k">截止</span><span class="v" id="ddue">—</span></div>
+            <div class="prop"><span class="k">提醒</span><span class="v" id="dremind">—</span></div>
+            <div class="prop"><span class="k">优先级</span><span class="v" id="dpri">—</span></div>
+            <div class="prop"><span class="k">状态</span><span class="v" id="dstatus">—</span></div>
+            <div class="prop"><span class="k">类型</span><span class="v" id="dkind">—</span></div>
+            <div class="sec">原文</div>
+            <div class="orig" id="dorig"></div>
+            <div class="photo" id="dphoto" style="display:none">现场照片</div>
+            <div class="sec">时间线</div>
+            <div class="tl">
+              <div class="d">今天</div>
+              <div class="e">09:14 · 状态变更 · 电脑端</div>
+              <div class="d">8月12日</div>
+              <div class="e">08:12 · 创建 · 手机端</div>
+            </div>
+          </div>
+          <div class="df">
+            <button class="btn p">完成闭环</button>
+            <button class="btn">推迟</button>
+            <span class="hint" id="dhint"></span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<button class="fab" onclick="document.getElementById('note').classList.toggle('on')">8 页说明</button>
+<div class="note" id="note">
+  <h4>视觉终稿 · 怎么点</h4>
+  <div class="sub">左侧 8 项都能打开。工作台 / 时间流 / 待办 / 问题库点条目会开右侧卷宗。</div>
+  <ul>
+    <li><b>完成圈</b> 固定 18px，去掉行高撑开；待办圈与整行垂直居中，时间流圈对齐标题首行。</li>
+    <li><b>时间流</b> 标题 / 下一步色带 / 脚注分层，互不重叠。升格是按钮，跟标题一行。</li>
+    <li><b>待办</b> 左文右栏：到期与状态同一条轨道、垂直居中。辅助字用 ink2/muted，不用过淡灰。</li>
+    <li><b>今日工作台</b> 焦点句 + 六格 + 提醒三组 + 待补全 + 底部三卡。</li>
+    <li><b>日历</b> 整页月视图，一屏铺开本月 31 天。格内写事项（记灰 / 闭绿 / 到青），点事项开卷宗；点格子只换选中日。</li>
+    <li><b>问题库 / 进度 / 周期 / 设置</b> 点法同前。周期与设置不占卷宗。</li>
+  </ul>
+</div>
+
+<script>
+const TITLES={
+  workbench:'今日工作台',stream:'时间流',todo:'待办管理',issues:'问题库',
+  calendar:'日历',progress:'工程进度',rules:'周期规则',settings:'设置与同步'
+};
+const WITH_DETAIL=['workbench','stream','todo','issues','progress'];
+function go(name,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.dataset.pg===name));
+  document.querySelectorAll('.side .nav').forEach(n=>n.classList.toggle('on',n===el));
+  document.getElementById('ptitle').textContent=TITLES[name];
+  const win=document.getElementById('win');
+  if(!WITH_DETAIL.includes(name)) win.classList.remove('show');
+  if(location.hash.slice(1)!==name) history.replaceState(null,'','#'+name);
+}
+function tog(e,el){e.stopPropagation();el.classList.toggle('on')}
+function pick(el){
+  document.querySelectorAll('.task,.rec,.ic,.row,.nrow,.ev').forEach(x=>x.classList.remove('on'));
+  el.classList.add('on');
+  document.getElementById('win').classList.add('show');
+  const d=el.dataset;
+  const title=d.title || (el.querySelector('.tt,.ttl,.nm')||{}).textContent || '卷宗';
+  document.getElementById('dtitle').textContent=title;
+  document.getElementById('dkind').textContent=d.kind||'—';
+  document.getElementById('dstatus').textContent=d.status||'—';
+  document.getElementById('dpri').textContent=d.pri||'—';
+  document.getElementById('dremind').textContent=d.remind||'—';
+  const due=document.getElementById('ddue');
+  due.textContent=d.due||'—';
+  due.className='v'+(d.duecls?(' '+d.duecls):'');
+  document.getElementById('dorig').textContent=d.orig||title;
+  document.getElementById('dphoto').style.display=d.photo?'grid':'none';
+  const steps=document.getElementById('dsteps');
+  steps.innerHTML='';
+  const nx=(d.nx||'').split('|').filter(Boolean);
+  if(!nx.length){
+    steps.innerHTML='<div class="step" style="color:var(--crit)">缺下一步动作</div>';
+    document.getElementById('dhint').textContent='';
+  }else{
+    nx.forEach(function(t){
+      const s=document.createElement('div');
+      s.className='step';
+      s.innerHTML='<i class="ck" onclick="tog(event,this)"></i><span>'+t+'</span>';
+      steps.appendChild(s);
+    });
+    document.getElementById('dhint').textContent=nx.length>1?('还有 '+nx.length+' 条下一步'):'';
+  }
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape') document.getElementById('win').classList.remove('show');
+});
+(function(){
+  var WEEKS=['日','一','二','三','四','五','六'];
+  var events={
+    3:[{k:'rec',t:'夜间照明不足入账',title:'夜间施工照明不足',kind:'问题',status:'跟进中',pri:'一般',due:'复查 8-17',nx:'补照明',orig:'夜间施工照明不足，钢筋加工区照度不够。'}],
+    5:[{k:'rec',t:'桥机轨道开工',title:'桥机轨道安装',kind:'节点',status:'进行中',pri:'—',due:'计划 8 下',nx:'轨道安装',orig:'1.2.1.01 桥机轨道安装 · 主厂房。'}],
+    7:[{k:'ok',t:'7 月安全整改回执',title:'7 月安全整改回执上报',kind:'任务',status:'已闭环',pri:'普通',due:'—',nx:'',orig:'7 月安全整改回执上报。'}],
+    10:[{k:'rec',t:'临边防护栏杆缺口',title:'2号基坑西侧临边防护栏杆缺口',kind:'问题',status:'跟进中',pri:'较大',due:'复查已超期 1 天',duecls:'late',nx:'补齐临边防护|拍照归档',orig:'2号基坑西侧临边防护栏杆缺口。'},
+        {k:'due',t:'塔吊维保截止',title:'塔吊月度维保记录未归档',kind:'任务',status:'进行中',pri:'督办',due:'8月10日 17:00 · 逾期 3 天',duecls:'late',nx:'联系维保单位补 7 月记录',orig:'塔吊月度维保记录未归档。'}],
+    11:[{k:'ok',t:'安全周报上报',title:'上周安全生产周报',kind:'任务',status:'已闭环',pri:'督办',due:'—',nx:'',orig:'上周安全生产周报已上报。'},
+        {k:'ok',t:'隐蔽验收资料',title:'隐蔽验收资料整理',kind:'任务',status:'已闭环',pri:'普通',due:'—',nx:'',orig:'隐蔽验收资料已整理。'}],
+    12:[{k:'rec',t:'晚班浇筑入模偏高',title:'晚班浇筑 2 号机段入模温度偏高',kind:'记录',status:'—',pri:'—',due:'—',nx:'通知搅拌站加冰降温',orig:'晚班浇筑 2 号机段，气温 34°C，混凝土入模温度偏高。'},
+        {k:'ok',t:'围堰渗水点封堵',title:'上游围堰渗水点已封堵',kind:'问题',status:'已闭环',pri:'—',due:'—',nx:'',orig:'上游围堰渗水点已封堵。结果：双快水泥封堵完成。'}],
+    13:[{k:'rec',t:'侧墙模板螺杆偏大',title:'3号机上游侧墙模板对拉螺杆间距偏大',kind:'问题',status:'跟进中',pri:'较重',due:'8月15日 17:00',nx:'木工班复检模板加固|复查拍照归档',orig:'3号机上游侧墙模板对拉螺杆间距偏大，局部有松动迹象。',photo:'1'},
+        {k:'rec',t:'进度款资料收集',title:'8 月中旬进度款申报资料收集',kind:'任务',status:'进行中',pri:'普通',due:'8月18日 17:00',nx:'收集影像与计量资料|报经营部',orig:'8 月中旬进度款申报资料收集。'},
+        {k:'ok',t:'监理纪要签发',title:'监理例会议纪要签发',kind:'任务',status:'已闭环',pri:'督办',due:'—',nx:'',orig:'监理例会议纪要已签发。'},
+        {k:'due',t:'蜗壳浇筑旁站 17:00',title:'3号机蜗壳混凝土浇筑旁站',kind:'任务',status:'进行中',pri:'普通',due:'今天 17:00',duecls:'today',nx:'14:00 前通知试验员到场做坍落度',orig:'3号机蜗壳混凝土浇筑旁站。'},
+        {k:'due',t:'安全周报 18:00',title:'本周安全生产周报上报',kind:'任务',status:'未开始',pri:'督办',due:'今天 18:00',duecls:'today',nx:'汇总隐患整改闭环情况，报安全部',orig:'本周安全生产周报上报。'}],
+    15:[{k:'due',t:'隐蔽资料截止',title:'整理上周开挖单元的隐蔽验收资料',kind:'任务',status:'未开始',pri:'普通',due:'8月15日 17:00',nx:'',orig:'整理上周开挖单元的隐蔽验收资料。'}],
+    18:[{k:'due',t:'进度款申报截止',title:'8 月中旬进度款申报',kind:'任务',status:'进行中',pri:'普通',due:'8月18日 17:00',nx:'收集影像与计量资料|报经营部',orig:'8 月中旬进度款申报。'}],
+    20:[{k:'due',t:'周期·安全周报',title:'每周安全生产周报',kind:'任务',status:'未开始',pri:'督办',due:'8月20日 18:00',nx:'汇总隐患整改闭环情况',orig:'每周安全生产周报（周期生成）。'}]
+  };
+  var g=document.getElementById('calgrid'),pickEl=document.getElementById('calpick');
+  function countK(list){
+    var n={rec:0,ok:0,due:0},i;
+    (list||[]).forEach(function(e){ if(n[e.k]!=null) n[e.k]++; });
+    return n;
+  }
+  function selectDay(day){
+    g.querySelectorAll('.cell').forEach(function(x){x.classList.toggle('sel',x.dataset.day===String(day));});
+    var n=countK(events[day]), wd=WEEKS[new Date(2026,7,day).getDay()];
+    pickEl.textContent='已选 8月'+day+'日 · 周'+wd+' · 记 '+n.rec+' · 闭 '+n.ok+' · 到 '+n.due;
+  }
+  function evHtml(e){
+    var late=e.duecls==='late'?' late':'';
+    return '<div class="ev '+e.k+late+'" onclick="event.stopPropagation();pick(this)"'
+      +' data-title="'+e.title+'" data-kind="'+(e.kind||'')+'" data-status="'+(e.status||'')+'"'
+      +' data-pri="'+(e.pri||'')+'" data-due="'+(e.due||'')+'" data-duecls="'+(e.duecls||'')+'"'
+      +' data-remind="'+(e.remind||'—')+'" data-nx="'+(e.nx||'')+'" data-orig="'+(e.orig||e.title)+'"'
+      +(e.photo?' data-photo="1"':'')+'>'+e.t+'</div>';
+  }
+  var html='',i,d,list,show,n;
+  for(i=0;i<42;i++){
+    if(i<5){html+='<div class="cell out"><div class="cd"><span class="dn">'+(27+i)+'</span></div></div>';continue;}
+    d=i-4;
+    if(d>31){html+='<div class="cell out"><div class="cd"><span class="dn">'+(d-31)+'</span></div></div>';continue;}
+    html+='<div class="cell'+(d===13?' today sel':'')+'" data-day="'+d+'"><div class="cd"><span class="dn">'+d+'</span></div>';
+    list=events[d]||[];
+    if(list.length){
+      html+='<div class="mk">';
+      show=list.slice(0,3);
+      show.forEach(function(e){html+=evHtml(e);});
+      n=list.length-show.length;
+      if(n>0) html+='<div class="more">+'+n+' 条</div>';
+      html+='</div>';
+    }
+    html+='</div>';
+  }
+  g.innerHTML=html;
+  g.addEventListener('click',function(e){
+    var c=e.target.closest('.cell');if(!c||c.classList.contains('out'))return;
+    selectDay(c.dataset.day);
+  });
+  document.getElementById('calToday').addEventListener('click',function(){selectDay(13);});
+})();
+(function(){
+  var name=location.hash.slice(1);
+  var nav=document.querySelector('.side .nav[data-pg="'+name+'"]');
+  if(nav) go(name,nav);
+})();
+</script>
+</body>
+</html>
