@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工程管理 · R7 定稿 · 世界B 清亮</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   R7 · 世界B「清亮」设计系统 —— 本 :root 令牌块即未来 app.css 的头部
+   宪法：①正文15.5起 ②行高54+ ③零渐变全扁平 ④真字重(内嵌思源黑体)
+        ⑤阴影永不压字(浏览器渲染下 box-shadow 不参与文字光栅化,自动满足)
+   ═══════════════════════════════════════════════════════════════ */
+:root{
+  /* 面 */
+  --canvas:#F3F6FB; --side:#E9EEF7; --panel:#FFFFFF; --panel-hover:#FAFCFF;
+  --hair:rgba(30,60,110,.07); --hair2:rgba(30,60,110,.10); --hair3:rgba(30,60,110,.14);
+  /* 墨阶(正文→注脚) */
+  --ink:#1B1E24; --ink2:#434852; --ink3:#7C8798; --ink4:#93A0B4;
+  /* 强调 */
+  --accent:#2564CF; --accent-hover:#1D55B4; --accent-soft:rgba(37,100,207,.10);
+  --accent-soft-hover:rgba(37,100,207,.16); --on-accent:#FFFFFF;
+  /* 语义 */
+  --crit:#D64550; --crit-deep:#C13440; --crit-bg:rgba(214,69,80,.11);
+  --warn:#C07C10; --warn-ink:#B0730F; --warn-bg:rgba(192,124,16,.12);
+  --good:#1E9E54; --good-bg:rgba(30,158,84,.12);
+  --neutral:#8A97AB; --track:#E4EAF3;
+  /* 几何 */
+  --r-ctl:10px; --r-row:12px; --r-card:14px; --r-pill:999px;
+  /* 阴影 */
+  --sh-row:0 1px 3px rgba(30,60,110,.08);
+  --sh-card:0 1px 4px rgba(30,60,110,.08);
+  --sh-pop:0 12px 40px rgba(30,60,110,.20);
+  /* 字级(px)：页题22/700 · 节题16/700 · 行题15.5/500 · 按钮14/500
+     说明13.5/400 · 元数据12.5/400 · 注脚12/400 · 大数字30/700 */
+  --fs-page:22px; --fs-sec:16px; --fs-row:15.5px; --fs-btn:14px;
+  --fs-note:13.5px; --fs-meta:12.5px; --fs-foot:12px; --fs-big:30px;
+}
+/* 产品字体：内嵌思源黑体 SC(OFL 授权) 400/500/700 三档真字重；本稿在未装机器上回退雅黑 */
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DFE3EA;color:var(--ink);padding:26px 30px 90px;
+  font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
+  font-size:14px;line-height:1.6;font-feature-settings:"tnum"}
+
+/* ── 文档骨架 ── */
+.doc{max-width:1280px;margin:0 auto}
+.doc-head h1{font-size:21px;font-weight:700}
+.doc-head p{color:#5B6472;font-size:13px;margin-top:4px}
+.doc-head b{color:var(--crit)}
+.toc{position:sticky;top:0;z-index:50;background:#DFE3EAF0;backdrop-filter:blur(6px);
+  max-width:1280px;margin:14px auto 26px;display:flex;gap:6px;flex-wrap:wrap;padding:10px 0}
+.toc a{font-size:12.5px;color:#434852;background:#fff;border:1px solid rgba(30,60,110,.12);
+  border-radius:999px;padding:6px 14px;text-decoration:none}
+.toc a:hover{border-color:var(--accent);color:var(--accent)}
+h2.sec{max-width:1280px;margin:44px auto 6px;font-size:17px;font-weight:700;scroll-margin-top:70px}
+h2.sec small{font-weight:400;color:#7C8798;font-size:12.5px;margin-left:10px}
+p.secnote{max-width:1280px;margin:0 auto 14px;font-size:13px;color:#5B6472}
+p.secnote code{background:#fff;border-radius:4px;padding:1px 6px;font-family:Consolas,monospace;font-size:12px}
+
+/* ── 规格卡容器 ── */
+.spec{max-width:1280px;margin:0 auto;background:#fff;border-radius:14px;padding:22px 24px;
+  box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.spec + .spec{margin-top:14px}
+.spec h5{font-size:13px;font-weight:700;color:#7C8798;margin-bottom:14px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.sw{width:118px;border:1px solid rgba(30,60,110,.10);border-radius:10px;overflow:hidden}
+.sw i{display:block;height:52px}
+.sw b{display:block;font-size:11.5px;font-weight:600;padding:6px 9px 1px;font-family:Consolas,monospace}
+.sw span{display:block;font-size:11px;color:#7C8798;padding:0 9px 7px}
+.typerow{display:flex;align-items:baseline;gap:18px;padding:9px 0;border-bottom:1px solid rgba(30,60,110,.06)}
+.typerow:last-child{border-bottom:0}
+.typerow .demo{flex:1;color:var(--ink)}
+.typerow .sp{width:280px;flex:none;font-size:12px;color:#7C8798;font-family:Consolas,monospace}
+.ctlgrid{display:flex;flex-wrap:wrap;gap:22px 30px;align-items:flex-start}
+.ctl{display:flex;flex-direction:column;gap:8px}
+.ctl > span.cap{font-size:11.5px;color:#93A0B4}
+.ctl .grp{display:flex;gap:10px;align-items:center}
+
+/* ═══ 控件（正式规格,即未来组件样式） ═══ */
+.btn{height:40px;padding:0 18px;border-radius:var(--r-ctl);font-size:var(--fs-btn);font-weight:500;
+  display:inline-flex;align-items:center;gap:8px;cursor:default;border:0}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary.hov{background:var(--accent-hover)}
+.btn.second{background:var(--panel);color:var(--ink2);border:1px solid var(--hair3)}
+.btn.second.hov{background:#F5F8FC}
+.btn.soft{background:var(--accent-soft);color:var(--accent)}
+.btn.soft.hov{background:var(--accent-soft-hover)}
+.btn.danger{background:var(--crit-bg);color:var(--crit)}
+.btn.dis{opacity:.45}
+.qbtn{height:32px;padding:0 13px;border-radius:9px;background:var(--panel);color:var(--ink2);
+  border:1px solid var(--hair3);font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.qbtn.go{color:var(--accent);font-weight:500}
+.input{height:40px;min-width:220px;border-radius:var(--r-ctl);border:1px solid var(--hair3);background:#fff;
+  padding:0 14px;font-size:14px;color:var(--ink);display:inline-flex;align-items:center}
+.input.ph{color:var(--ink4)}
+.input.focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.selectbox{height:40px;border-radius:var(--r-ctl);border:1px solid var(--hair3);background:#fff;
+  padding:0 13px;font-size:13.5px;color:var(--ink2);display:inline-flex;align-items:center;gap:8px}
+.selectbox b{font-weight:400;color:var(--ink4)}
+.selectbox svg{color:var(--ink4)}
+.toggle{width:46px;height:26px;border-radius:13px;background:var(--track);position:relative;flex:none}
+.toggle i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#fff;
+  box-shadow:0 1px 2px rgba(30,60,110,.25)}
+.toggle.on{background:var(--accent)}
+.toggle.on i{left:auto;right:3px}
+.cbx{width:20px;height:20px;border-radius:6px;border:2px solid #B9C4D6;flex:none;position:relative}
+.cbx.on{background:var(--accent);border-color:var(--accent)}
+.cbx.on::after{content:"";position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/72% no-repeat}
+.ring{width:22px;height:22px;border-radius:50%;border:2px solid #B9C4D6;flex:none;position:relative}
+.ring.crit{border-color:var(--crit)} .ring.warn{border-color:var(--warn)}
+.ring.hov{border-color:var(--accent)}
+.ring.hov::after{content:"";position:absolute;inset:0;opacity:.45;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='%232564CF' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/64% no-repeat}
+.ring.done{background:var(--good);border-color:var(--good)}
+.ring.done::after{content:"";position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/68% no-repeat}
+.chip{height:24px;display:inline-flex;align-items:center;font-size:var(--fs-meta);font-weight:500;
+  border-radius:var(--r-pill);padding:0 12px;flex:none}
+.chip.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.chip.crit{background:var(--crit-bg);color:var(--crit)}
+.chip.good{background:var(--good-bg);color:var(--good)}
+.chip.acc{background:var(--accent-soft);color:var(--accent)}
+.chip.dim{background:rgba(30,60,110,.08);color:var(--ink3)}
+.cnt{font-size:12px;border-radius:var(--r-pill);padding:2px 9px;background:rgba(30,60,110,.08);color:#5B6472}
+.cnt.crit{background:var(--crit);color:#fff}
+.kind{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-meta);color:var(--ink3)}
+.kind i{width:6px;height:6px;border-radius:3px}
+.kind i.crit{background:var(--crit)} .kind i.acc{background:var(--accent)}
+.toast{display:inline-flex;align-items:center;gap:9px;background:#fff;border-radius:12px;
+  box-shadow:var(--sh-pop);padding:12px 18px;font-size:13.5px;color:var(--ink2)}
+.toast svg{color:var(--good)}
+.scroll-demo{width:180px;height:64px;border:1px solid var(--hair2);border-radius:10px;overflow-y:scroll;background:#fff;padding:8px 12px;font-size:12.5px;color:var(--ink3)}
+.scroll-demo::-webkit-scrollbar{width:10px}
+.scroll-demo::-webkit-scrollbar-thumb{background:rgba(30,60,110,.22);border-radius:5px;border:2px solid #fff}
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 40px;color:var(--ink4);font-size:13.5px}
+.empty svg{color:#C4CFDE}
+
+/* ═══ 应用壳 ═══ */
+.shell{max-width:1280px;min-width:1180px;margin:0 auto;display:flex;overflow:hidden;
+  border-radius:12px;background:var(--canvas);
+  box-shadow:0 2px 8px rgba(16,24,40,.10),0 18px 44px rgba(16,24,40,.15)}
+.shell.h-tall{height:850px}.shell.h-mid{height:700px}.shell.h-short{height:560px}
+.side{width:248px;flex:none;background:var(--side);border-right:1px solid var(--hair);
+  display:flex;flex-direction:column;padding:16px 12px 0}
+.brand{display:flex;align-items:center;gap:11px;padding:6px 8px 22px;font-size:16px;font-weight:700}
+.brand .mark{width:32px;height:32px;border-radius:10px;background:var(--accent);display:grid;place-items:center}
+.nav a{display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;border-radius:10px;
+  font-size:15px;color:var(--ink2);text-decoration:none;cursor:default}
+.nav a svg{flex:none;opacity:.8}
+.nav a:hover{background:var(--accent-soft)}
+.nav a.sel{background:#fff;color:var(--accent);font-weight:600;box-shadow:var(--sh-row)}
+.nav a .cnt{margin-left:auto}
+.navgrp{font-size:12px;padding:16px 12px 8px;color:var(--ink4)}
+.side-foot{margin-top:auto;border-top:1px solid var(--hair2);padding:14px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink3)}
+.side-foot .dot{width:7px;height:7px;border-radius:4px;background:var(--good)}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.topbar{height:76px;flex:none;display:flex;align-items:center;padding:0 32px;gap:12px}
+.topbar .tt{margin-right:auto}
+.topbar .tt h3{font-size:var(--fs-page);font-weight:700}
+.topbar .tt p{font-size:13px;color:var(--ink3);margin-top:1px}
+.winbtns{position:absolute;top:10px;right:14px;display:flex;gap:2px;z-index:5}
+.winbtns i{width:38px;height:30px;display:grid;place-items:center;font-style:normal;color:var(--ink4);font-size:11px;border-radius:8px}
+.winbtns i:hover{background:rgba(30,60,110,.08)}
+.content{flex:1;overflow:hidden;padding:4px 32px 32px}
+
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:14px}
+.tile{background:var(--panel);border-radius:var(--r-card);padding:18px 20px 16px;box-shadow:var(--sh-card)}
+.tile .lab{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink3)}
+.tile .lab i{width:7px;height:7px;border-radius:4px;flex:none}
+.tile .num{font-size:var(--fs-big);font-weight:700;line-height:1.25;margin-top:8px}
+.tile .num.crit{color:var(--crit)}
+.tile .num small{font-size:16px;font-weight:500;color:var(--ink3)}
+.tile .foot{font-size:12.5px;margin-top:2px;color:var(--ink4)}
+.sechead{display:flex;align-items:baseline;gap:10px;margin:32px 2px 12px}
+.sechead h4{font-size:var(--fs-sec);font-weight:700}
+.sechead .hint{margin-left:auto;font-size:12.5px;color:var(--ink4)}
+.row{display:flex;align-items:center;gap:14px;padding:0 20px;min-height:54px;background:var(--panel);
+  border-radius:var(--r-row);box-shadow:var(--sh-row)}
+.row + .row{margin-top:10px}
+.row:hover,.row.demo-hover{background:var(--panel-hover)}
+.row .body{min-width:0;flex:1;padding:9px 0}
+.row .t{font-size:var(--fs-row);font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .m{font-size:var(--fs-meta);margin-top:1px;display:flex;gap:8px;align-items:center;color:var(--ink4)}
+.row .m .nx{color:var(--ink4)} .row .m .nxt{color:var(--ink3)}
+.row.dim .t{color:var(--ink3);font-weight:400;text-decoration:line-through;text-decoration-color:#B9C4D6}
+.acts{display:none;gap:6px;flex:none}
+.row.demo-hover .acts,.row:hover .acts{display:inline-flex}
+.duecol{width:110px;flex:none;text-align:right;line-height:1.4}
+.duecol b{display:block;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.duecol b.crit{color:var(--crit)} .duecol b.warn{color:var(--warn)} .duecol b.good{color:var(--good)}
+.duecol span{display:block;font-size:12px;color:var(--ink4)}
+.filters{display:flex;gap:10px;margin-top:14px;align-items:center}
+.fsearch{height:40px;flex:1;max-width:280px;border-radius:var(--r-ctl);background:#fff;border:1px solid var(--hair3);
+  display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--ink4);font-size:13.5px}
+.fcount{margin-left:auto;font-size:12.5px;color:var(--ink4)}
+.seg{display:inline-flex;background:rgba(30,60,110,.07);border-radius:11px;padding:3px}
+.seg span{padding:7px 18px;border-radius:8px;font-size:13.5px;color:var(--ink2)}
+.seg span.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:var(--sh-row)}
+.dayhead{display:flex;align-items:baseline;gap:8px;margin:26px 2px 10px}
+.dayhead b{font-size:14px;font-weight:700}
+.dayhead span{font-size:12px;color:var(--ink4)}
+
+/* 记录卡（多行内容型） */
+.rcard{background:var(--panel);border-radius:var(--r-row);box-shadow:var(--sh-row);padding:16px 20px 14px}
+.rcard + .rcard{margin-top:10px}
+.rcard:hover{background:var(--panel-hover)}
+.rcard .t{font-size:var(--fs-row);font-weight:500;line-height:1.55}
+.rcard .nxline{display:flex;gap:10px;margin-top:7px;font-size:13.5px;line-height:1.55}
+.rcard .nxline .lab{flex:none;color:var(--ink4);font-size:12.5px;padding-top:1px}
+.rcard .nxline .txt{color:var(--ink2)}
+.rcard .photos{display:flex;gap:8px;margin-top:11px}
+.rcard .photos i{width:104px;height:74px;border-radius:9px;background:linear-gradient(135deg,#DDE5F0,#C9D5E6);border:1px solid var(--hair)}
+.rcard .meta{display:flex;gap:10px;align-items:center;margin-top:12px}
+.rcard .meta .sp{margin-left:auto}
+
+/* 待办表 */
+.theadr{display:flex;gap:14px;padding:10px 20px;font-size:12.5px;color:var(--ink3)}
+.batch{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:var(--r-row);
+  padding:10px 18px;margin-top:14px;font-size:13.5px;color:var(--ink2)}
+
+/* 进度条与横道 */
+.gnt{background:var(--panel);border-radius:var(--r-card);box-shadow:var(--sh-card);padding:6px 0;position:relative}
+.gnt-row{display:flex;align-items:center;min-height:46px;padding:0 20px;gap:14px}
+.gnt-row + .gnt-row{border-top:1px solid rgba(30,60,110,.05)}
+.gnt-row .nm{width:230px;flex:none;font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gnt-row .lane{flex:1;height:18px;position:relative;background:transparent}
+.gnt-row .plan{position:absolute;top:5px;height:8px;border-radius:4px;background:var(--track)}
+.gnt-row .act{position:absolute;top:5px;height:8px;border-radius:4px;background:var(--accent)}
+.gnt-row .act.late{background:var(--warn)}
+.gnt-row .pct{width:52px;flex:none;text-align:right;font-size:12.5px;color:var(--ink3)}
+.todayline{position:absolute;top:6px;bottom:6px;width:2px;background:var(--crit);opacity:.55;border-radius:1px}
+
+/* 设置 */
+.set-card{background:var(--panel);border-radius:var(--r-card);box-shadow:var(--sh-card);padding:6px 24px;margin-top:14px}
+.set-row{display:flex;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid rgba(30,60,110,.06)}
+.set-row:last-child{border-bottom:0}
+.set-row .tx{flex:1}
+.set-row .tx b{display:block;font-size:14.5px;font-weight:600}
+.set-row .tx span{display:block;font-size:12.5px;color:var(--ink4);margin-top:1px}
+
+/* 弹窗与抽屉展示台 */
+.stage{max-width:1280px;margin:0 auto;background:linear-gradient(180deg,#B8C2D4,#A9B4C8);border-radius:14px;
+  padding:44px;display:flex;gap:40px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.dialog{width:560px;background:var(--panel);border-radius:16px;box-shadow:var(--sh-pop);padding:26px 28px 22px}
+.dialog h4{font-size:18px;font-weight:700}
+.dialog .fld{margin-top:16px}
+.dialog .fld label{display:block;font-size:12.5px;color:var(--ink3);margin-bottom:6px}
+.dialog textarea{width:100%;height:88px;border-radius:var(--r-ctl);border:1px solid var(--hair3);padding:10px 14px;
+  font:inherit;font-size:14.5px;resize:none;color:var(--ink)}
+.dialog .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.drawer{width:520px;background:var(--panel);border-radius:16px;box-shadow:var(--sh-pop);overflow:hidden}
+.drawer .dh{padding:20px 24px 14px;border-bottom:1px solid rgba(30,60,110,.07)}
+.drawer .dh h4{font-size:17px;font-weight:700;line-height:1.5}
+.drawer .db{padding:16px 24px 22px}
+.drawer .tl{border-left:2px solid var(--track);margin:10px 0 0 6px;padding-left:16px}
+.drawer .tl .ev{position:relative;padding-bottom:14px}
+.drawer .tl .ev::before{content:"";position:absolute;left:-21px;top:5px;width:8px;height:8px;border-radius:4px;background:var(--accent)}
+.drawer .tl .ev b{font-size:13.5px;font-weight:600;color:var(--ink2)}
+.drawer .tl .ev span{display:block;font-size:12.5px;color:var(--ink4)}
+</style>
+</head>
+<body>
+
+<div class="doc doc-head">
+  <h1>工程管理 · R7 定稿 <span style="font-weight:400;color:#7C8798">世界B「清亮」· 全量设计系统</span></h1>
+  <p>2026-08-14 ｜ <b>这是设计稿,不是截图</b> ｜ 技术路线已定 Blazor Hybrid——<b>本页 :root 令牌与全部 CSS 即未来 app.css 的直接来源</b> ｜ 深色主题板在验证 GO 后按同一令牌派生</p>
+</div>
+<nav class="toc">
+  <a href="#s1">① 令牌</a><a href="#s2">② 控件总表</a><a href="#s3">③ 工作台</a><a href="#s4">④ 记录</a>
+  <a href="#s5">⑤ 待办管理</a><a href="#s6">⑥ 问题库</a><a href="#s7">⑦ 工程进度</a><a href="#s8">⑧ 设置</a><a href="#s9">⑨ 弹窗与抽屉</a>
+</nav>
+
+<!-- ════════ ① 令牌 ════════ -->
+<h2 class="sec" id="s1">① 设计令牌<small>颜色 · 字级 · 几何 —— 唯一取值来源,实施不得另造数值</small></h2>
+<div class="spec">
+  <h5>面与墨</h5>
+  <div class="swatches">
+    <div class="sw"><i style="background:#F3F6FB"></i><b>#F3F6FB</b><span>canvas 画布</span></div>
+    <div class="sw"><i style="background:#E9EEF7"></i><b>#E9EEF7</b><span>side 侧栏</span></div>
+    <div class="sw"><i style="background:#FFFFFF;border-bottom:1px solid #eee"></i><b>#FFFFFF</b><span>panel 卡面</span></div>
+    <div class="sw"><i style="background:#1B1E24"></i><b>#1B1E24</b><span>ink 正文</span></div>
+    <div class="sw"><i style="background:#434852"></i><b>#434852</b><span>ink2 次级</span></div>
+    <div class="sw"><i style="background:#7C8798"></i><b>#7C8798</b><span>ink3 辅助</span></div>
+    <div class="sw"><i style="background:#93A0B4"></i><b>#93A0B4</b><span>ink4 注脚</span></div>
+  </div>
+</div>
+<div class="spec">
+  <h5>强调与语义（红=逾期专用 · 琥珀=今天/缺失 · 绿=完成 · 每行彩色≤2处,纪律沿用 R6）</h5>
+  <div class="swatches">
+    <div class="sw"><i style="background:#2564CF"></i><b>#2564CF</b><span>accent 强调</span></div>
+    <div class="sw"><i style="background:#1D55B4"></i><b>#1D55B4</b><span>accent 悬停</span></div>
+    <div class="sw"><i style="background:#D64550"></i><b>#D64550</b><span>crit 逾期</span></div>
+    <div class="sw"><i style="background:#C07C10"></i><b>#C07C10</b><span>warn 今天/缺</span></div>
+    <div class="sw"><i style="background:#1E9E54"></i><b>#1E9E54</b><span>good 完成</span></div>
+    <div class="sw"><i style="background:#E4EAF3"></i><b>#E4EAF3</b><span>track 轨道</span></div>
+  </div>
+</div>
+<div class="spec">
+  <h5>字级（内嵌思源黑体 SC · OFL 授权 · 400/500/700 三档真字重;数字一律 tnum 等宽）</h5>
+  <div class="typerow"><span class="demo" style="font-size:22px;font-weight:700">今日工作台</span><span class="sp">页题 22 / 700</span></div>
+  <div class="typerow"><span class="demo" style="font-size:16px;font-weight:700">已逾期</span><span class="sp">节题 16 / 700</span></div>
+  <div class="typerow"><span class="demo" style="font-size:15.5px;font-weight:500">主变洞二层边墙开裂和顶拱渗水</span><span class="sp">行题 15.5 / 500</span></div>
+  <div class="typerow"><span class="demo" style="font-size:13.5px;color:#434852">对照方案检查质量是否达标,检查砌砖形状尺寸</span><span class="sp">说明 13.5 / 400 / ink2</span></div>
+  <div class="typerow"><span class="demo" style="font-size:12.5px;color:#7C8798">现场问题 · 手机端 · 8-12 09:41</span><span class="sp">元数据 12.5 / 400 / ink3</span></div>
+  <div class="typerow"><span class="demo" style="font-size:30px;font-weight:700">62<small style="font-size:16px;font-weight:500;color:#7C8798">/135</small></span><span class="sp">大数字 30 / 700</span></div>
+</div>
+<div class="spec">
+  <h5>几何与阴影</h5>
+  <p style="font-size:13px;color:#5B6472">圆角四档:控件 <code>10</code> · 行卡 <code>12</code> · 大卡/瓦片 <code>14</code> · 胶囊全圆。阴影三档:行 <code>0 1 3 @8%</code> · 卡 <code>0 1 4 @8%</code> · 浮层 <code>0 12 40 @20%</code>,色相一律 <code>rgba(30,60,110,α)</code>(冷蓝灰,不用纯黑)。行高:列表行 ≥54 · 导航项 46 · 控件 40 · 行内小件 32。</p>
+</div>
+
+<!-- ════════ ② 控件总表 ════════ -->
+<h2 class="sec" id="s2">② 控件总表<small>全部状态一次画完,实施逐个对照</small></h2>
+<div class="spec">
+  <h5>按钮五级 × 状态（默认 / 悬停 / 禁用）—— 全扁平,一屏只允许一枚 primary</h5>
+  <div class="ctlgrid">
+    <div class="ctl"><span class="cap">primary 主操作</span><div class="grp"><span class="btn primary">＋ 新建事项</span><span class="btn primary hov">悬停</span><span class="btn primary dis">禁用</span></div></div>
+    <div class="ctl"><span class="cap">secondary 次操作</span><div class="grp"><span class="btn second">立即同步</span><span class="btn second hov">悬停</span></div></div>
+    <div class="ctl"><span class="cap">soft 软强调(行内主操作)</span><div class="grp"><span class="btn soft" style="height:34px">确认入账</span><span class="btn soft hov" style="height:34px">悬停</span></div></div>
+    <div class="ctl"><span class="cap">quiet 行内浮现</span><div class="grp"><span class="qbtn">推迟</span><span class="qbtn go">打开</span></div></div>
+    <div class="ctl"><span class="cap">danger 危险</span><div class="grp"><span class="btn danger">删除</span></div></div>
+  </div>
+</div>
+<div class="spec">
+  <h5>输入 / 选择 / 开关 / 勾选</h5>
+  <div class="ctlgrid">
+    <div class="ctl"><span class="cap">输入框(占位 / 聚焦=蓝环)</span><div class="grp"><span class="input ph">记点什么…</span><span class="input focus">主变洞渗水复查</span></div></div>
+    <div class="ctl"><span class="cap">下拉(前缀标签内置)</span><div class="grp"><span class="selectbox"><b>类型</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span></div></div>
+    <div class="ctl"><span class="cap">开关</span><div class="grp"><span class="toggle"><i></i></span><span class="toggle on"><i></i></span></div></div>
+    <div class="ctl"><span class="cap">勾选(批量用)</span><div class="grp"><span class="cbx"></span><span class="cbx on"></span></div></div>
+  </div>
+</div>
+<div class="spec">
+  <h5>完成圈五态（紧迫度着色沿用 R6:逾期红 / 今天琥珀 / 其余灰;悬停预览勾;已办实心绿+白勾）</h5>
+  <div class="ctlgrid">
+    <div class="ctl"><span class="cap">普通 / 悬停 / 逾期 / 今天 / 已办</span><div class="grp"><span class="ring"></span><span class="ring hov"></span><span class="ring crit"></span><span class="ring warn"></span><span class="ring done"></span></div></div>
+  </div>
+</div>
+<div class="spec">
+  <h5>签与徽标 / 轻提示 / 滚动条 / 空态</h5>
+  <div class="ctlgrid">
+    <div class="ctl"><span class="cap">状态签(等高24 全圆 每行≤2枚)</span><div class="grp"><span class="chip crit">已逾期</span><span class="chip warn">缺下一步</span><span class="chip acc">跟进中</span><span class="chip good">已闭环</span><span class="chip dim">未处理</span></div></div>
+    <div class="ctl"><span class="cap">计数徽标</span><div class="grp"><span class="cnt">18</span><span class="cnt crit">4</span></div></div>
+    <div class="ctl"><span class="cap">类型点</span><div class="grp"><span class="kind"><i class="crit"></i>现场问题</span><span class="kind"><i class="acc"></i>工作任务</span></div></div>
+    <div class="ctl"><span class="cap">写成功轻提示(右下 2.8s)</span><div class="grp"><span class="toast"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>已保存,提醒设在明天 09:00</span></div></div>
+    <div class="ctl"><span class="cap">滚动条(10px 车道 圆头)</span><div class="grp"><span class="scroll-demo">滚我<br>滚动条样式演示<br>第三行<br>第四行<br>第五行<br>第六行</span></div></div>
+    <div class="ctl"><span class="cap">空态</span><div class="grp"><span class="empty"><svg width="34" height="34" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8.5 7.5 10.5 11.5 6"/></svg>没有符合条件的事项</span></div></div>
+  </div>
+</div>
+
+<!-- ════════ ③ 工作台 ════════ -->
+<h2 class="sec" id="s3">③ 今日工作台<small>第二行为悬停演示态 · 行点开卷宗 · 圈点完成 · 推迟悬停浮现</small></h2>
+<div class="shell h-tall">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>记录</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8.5 7.5 10.5 11.5 6"/></svg>待办管理<span class="cnt crit">4</span></a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13.5H2Z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>问题库<span class="cnt">18</span></a>
+      <div class="navgrp">工程</div>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 12h12M2 8h8M2 4h5"/></svg>工程进度<span class="cnt">135</span></a>
+      <div class="navgrp">系统</div>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13.5H2Z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>同步冲突</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.3 6a5.5 5.5 0 0 0-10.6 0M2.7 10a5.5 5.5 0 0 0 10.6 0M13.5 2.5V6H10M2.5 13.5V10H6"/></svg>设置与同步</a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar">
+      <div class="tt"><h3>今日工作台</h3><p>8月14日 周五 · 现场时间</p></div>
+      <span class="btn second"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.3 6a5.5 5.5 0 0 0-10.6 0M2.7 10a5.5 5.5 0 0 0 10.6 0M13.5 2.5V6H10M2.5 13.5V10H6"/></svg>立即同步</span>
+      <span class="btn primary"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>新建事项</span>
+    </div>
+    <div class="content">
+      <div class="tiles">
+        <div class="tile"><div class="lab"><i style="background:var(--crit)"></i>已逾期</div><div class="num crit">5</div><div class="foot">2 件还没写下一步</div></div>
+        <div class="tile"><div class="lab"><i style="background:var(--warn)"></i>今天到期</div><div class="num">2</div><div class="foot">今日已闭环 2 项</div></div>
+        <div class="tile"><div class="lab"><i style="background:var(--accent)"></i>在办事项</div><div class="num">8</div><div class="foot">未闭环问题 18</div></div>
+        <div class="tile"><div class="lab"><i style="background:var(--good)"></i>节点完成</div><div class="num">62<small>/135</small></div><div class="foot">完成率 46%</div></div>
+      </div>
+      <div class="sechead"><h4>已逾期</h4><span class="cnt crit">5</span><span class="hint">行点开卷宗 · 悬停出操作</span></div>
+      <div class="row">
+        <span class="ring crit"></span>
+        <span class="body"><span class="t">主变洞二层边墙开裂和顶拱渗水</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span>手机端</span></span></span>
+        <span class="chip warn">缺下一步</span>
+        <span class="duecol"><b class="crit">逾期 12 天</b><span>截止 8-2</span></span>
+      </div>
+      <div class="row demo-hover">
+        <span class="ring crit"></span>
+        <span class="body"><span class="t">主变二层用水污染一层清水混凝土,同时造成地面大量积水</span>
+          <span class="m"><span class="kind"><i class="acc"></i>工作任务</span><span>·</span><span>手机端</span></span></span>
+        <span class="acts"><span class="qbtn">推迟</span><span class="qbtn go">打开</span></span>
+        <span class="duecol"><b class="crit">逾期 9 天</b><span>截止 8-5</span></span>
+      </div>
+      <div class="row">
+        <span class="ring crit"></span>
+        <span class="body"><span class="t">3号主变第二层电缆辅设不规范</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span>手机端</span></span></span>
+        <span class="duecol"><b class="crit">逾期 6 天</b><span>截止 8-8</span></span>
+      </div>
+      <div class="sechead"><h4>今天</h4><span class="cnt">2</span></div>
+      <div class="row">
+        <span class="ring warn"></span>
+        <span class="body"><span class="t">2号主变第二层扫地杆缺失</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span>手机端</span></span></span>
+        <span class="duecol"><b class="warn">今天 18:00</b></span>
+      </div>
+      <div class="row dim">
+        <span class="ring done"></span>
+        <span class="body"><span class="t">尾水隧洞排水泵月度点检</span>
+          <span class="m"><span class="kind"><i class="acc"></i>工作任务</span><span>·</span><span>电脑端</span></span></span>
+        <span class="duecol"><b class="good">已完成</b><span>今天 08:00</span></span>
+      </div>
+      <div class="sechead"><h4>待补全</h4><span class="cnt">3</span><span class="hint">缺字段,补完才好推进</span></div>
+      <div class="row">
+        <span class="body"><span class="t">1号尾水洞对撑无方案</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span>手机端</span></span></span>
+        <span class="chip warn">缺:下一步</span>
+        <span class="btn soft" style="height:34px">确认入账</span>
+      </div>
+      <div class="row">
+        <span class="body"><span class="t">通道附近支墩凿毛,把空洞凿掉</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span class="nx">AI 建议</span><span class="nxt">与土建对班组交底后闭环</span></span></span>
+        <span class="chip warn">缺:下一步</span>
+        <span class="btn soft" style="height:34px">确认入账</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ④ 记录 ════════ -->
+<h2 class="sec" id="s4">④ 记录<small>月历/列表分段切换 · 筛选前缀内置一行放平 · 记录卡承载原文/下一步/照片</small></h2>
+<div class="shell h-tall">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>记录</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8.5 7.5 10.5 11.5 6"/></svg>待办管理<span class="cnt crit">4</span></a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13.5H2Z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>问题库<span class="cnt">18</span></a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar">
+      <div class="tt"><h3>记录</h3><p>共 34 条 · 现场时间</p></div>
+      <span class="seg"><span>月历</span><span class="on">列表</span></span>
+      <span class="btn primary"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>新建事项</span>
+    </div>
+    <div class="content">
+      <div class="filters">
+        <span class="selectbox"><b>类型</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span>
+        <span class="selectbox"><b>类别</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span>
+        <span class="selectbox"><b>部位</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span>
+        <span class="fsearch"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>搜索原文 / 下一步…</span>
+        <span class="fcount">共 34 条</span>
+      </div>
+      <div class="dayhead"><b>8月14日 · 周五</b><span>2 条</span><span style="margin-left:6px" class="qbtn go">当天日报</span></div>
+      <div class="rcard">
+        <div class="t">主变洞二层边墙开裂和顶拱渗水,渗水点位于排风竖井交叉段,已通知监理见证</div>
+        <div class="nxline"><span class="lab">下一步</span><span class="txt">约地质工程师现场勘察,先做裂缝观测标记,周一前出处理方案</span></div>
+        <div class="photos"><i></i><i></i><i></i></div>
+        <div class="meta">
+          <span class="kind"><i class="crit"></i>现场问题 · 安全</span>
+          <span class="chip acc">跟进中</span>
+          <span class="kind" style="gap:4px"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4M8 11.5V14"/></svg>手机端 09:41</span>
+          <span class="sp"></span>
+          <span class="qbtn">升格</span>
+        </div>
+      </div>
+      <div class="rcard">
+        <div class="t">二季度分包检查重点议题整理</div>
+        <div class="nxline"><span class="lab">下一步</span><span class="txt">先确定工商保险和主要管理人员履职考勤具体要求,然后告知监理提前检查</span></div>
+        <div class="meta">
+          <span class="kind"><i class="acc"></i>工作任务</span>
+          <span class="chip good">已闭环</span>
+          <span class="kind" style="gap:4px"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4M8 11.5V14"/></svg>电脑端 15:10</span>
+        </div>
+      </div>
+      <div class="dayhead"><b>8月13日 · 周四</b><span>3 条</span></div>
+      <div class="rcard">
+        <div class="t">2号G窝壳靠近压力管道一侧这个牌架有部分旋钮出来,作为通道的这个支撑</div>
+        <div class="nxline"><span class="lab">下一步</span><span class="txt" style="color:var(--warn-ink)">缺下一步——点开补全</span></div>
+        <div class="meta">
+          <span class="kind"><i class="crit"></i>现场问题 · 安全</span>
+          <span class="chip warn">缺下一步</span>
+          <span class="kind" style="gap:4px"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4M8 11.5V14"/></svg>手机端 14:22</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ⑤ 待办管理 ════════ -->
+<h2 class="sec" id="s5">⑤ 待办管理<small>四时间组 · 勾选批量 · 状态与优先级悬停可改(交互沿用) · 无操作列</small></h2>
+<div class="shell h-mid">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>记录</a>
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8.5 7.5 10.5 11.5 6"/></svg>待办管理<span class="cnt crit">4</span></a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13.5H2Z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>问题库<span class="cnt">18</span></a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar">
+      <div class="tt"><h3>待办管理</h3><p>按截止时间分组 · 逾期优先</p></div>
+      <span class="btn primary"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>新建事项</span>
+    </div>
+    <div class="content">
+      <div class="batch"><span class="cbx on"></span>已选 2 项<span style="margin-left:8px">批量改优先级</span><span class="selectbox" style="height:34px"><b>设为</b>高 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span><span class="btn soft" style="height:34px">应用</span><span class="qbtn" style="margin-left:auto">清除选择</span></div>
+      <div class="sechead"><h4>已逾期</h4><span class="cnt crit">2</span></div>
+      <div class="row">
+        <span class="cbx on"></span><span class="ring crit"></span>
+        <span class="body"><span class="t">主变洞二层边墙开裂和顶拱渗水</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span class="nx">下一步</span><span class="nxt">约地质工程师现场勘察</span></span></span>
+        <span class="chip acc">跟进中</span>
+        <span class="chip dim">优先级 高</span>
+        <span class="duecol"><b class="crit">逾期 12 天</b><span>截止 8-2</span></span>
+      </div>
+      <div class="row">
+        <span class="cbx on"></span><span class="ring crit"></span>
+        <span class="body"><span class="t">3号主变第二层电缆辅设不规范</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span class="nx">下一步</span><span class="nxt" style="color:var(--warn-ink)">缺下一步</span></span></span>
+        <span class="chip dim">未处理</span>
+        <span class="chip dim">优先级 中</span>
+        <span class="duecol"><b class="crit">逾期 6 天</b><span>截止 8-8</span></span>
+      </div>
+      <div class="sechead"><h4>今天</h4><span class="cnt">1</span></div>
+      <div class="row">
+        <span class="cbx"></span><span class="ring warn"></span>
+        <span class="body"><span class="t">2号主变第二层扫地杆缺失</span>
+          <span class="m"><span class="kind"><i class="crit"></i>现场问题</span><span>·</span><span class="nx">下一步</span><span class="nxt">通知架子班组今日整改并拍照回证</span></span></span>
+        <span class="chip acc">跟进中</span>
+        <span class="chip dim">优先级 高</span>
+        <span class="duecol"><b class="warn">今天 18:00</b></span>
+      </div>
+      <div class="sechead"><h4>已完成</h4><span class="cnt">21</span><span class="hint">点击展开</span></div>
+      <div class="row dim">
+        <span class="cbx"></span><span class="ring done"></span>
+        <span class="body"><span class="t">二季度分包检查重点议题整理</span>
+          <span class="m"><span class="kind"><i class="acc"></i>工作任务</span><span>·</span><span>用时 3 天</span></span></span>
+        <span class="duecol"><b class="good">8-14 闭环</b></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ⑥ 问题库 ════════ -->
+<h2 class="sec" id="s6">⑥ 问题库<small>类别色点 · 敞口天数右栏 · 逾天数越大越红,一眼扫出老大难</small></h2>
+<div class="shell h-mid">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>记录</a>
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8.5 7.5 10.5 11.5 6"/></svg>待办管理<span class="cnt crit">4</span></a>
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13.5H2Z"/><path d="M8 6.5v3M8 11.5v.01"/></svg>问题库<span class="cnt">18</span></a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar">
+      <div class="tt"><h3>问题库</h3><p>未闭环 18 · 本月新增 6</p></div>
+      <span class="seg"><span class="on">未闭环</span><span>全部</span></span>
+    </div>
+    <div class="content">
+      <div class="filters">
+        <span class="selectbox"><b>类别</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span>
+        <span class="selectbox"><b>部位</b>全部 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5 8 10.5 12 6.5"/></svg></span>
+        <span class="fsearch"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>搜索…</span>
+        <span class="fcount">18 条</span>
+      </div>
+      <div style="margin-top:14px"></div>
+      <div class="row">
+        <span class="ring crit"></span>
+        <span class="body"><span class="t">1号尾水洞对撑无方案</span>
+          <span class="m"><span class="kind"><i class="crit"></i>安全 · 尾水洞</span><span>·</span><span>手机端</span></span></span>
+        <span class="chip dim">未处理</span>
+        <span class="duecol"><b class="crit">敞口 23 天</b><span>7-22 发现</span></span>
+      </div>
+      <div class="row">
+        <span class="ring crit"></span>
+        <span class="body"><span class="t">2号潘金花郎道楼梯间架管这个防碰头的一个警示没有</span>
+          <span class="m"><span class="kind"><i class="crit"></i>安全 · 廊道</span><span>·</span><span>手机端</span></span></span>
+        <span class="chip acc">跟进中</span>
+        <span class="duecol"><b class="warn">敞口 9 天</b><span>8-5 发现</span></span>
+      </div>
+      <div class="row">
+        <span class="ring"></span>
+        <span class="body"><span class="t">围挡拉直</span>
+          <span class="m"><span class="kind"><i class="crit"></i>文明施工 · 场区</span><span>·</span><span>手机端</span></span></span>
+        <span class="chip acc">跟进中</span>
+        <span class="duecol"><b>敞口 2 天</b><span>8-12 发现</span></span>
+      </div>
+      <div class="row dim">
+        <span class="ring done"></span>
+        <span class="body"><span class="t">中控楼质量问题</span>
+          <span class="m"><span class="kind"><i class="crit"></i>质量 · 中控楼</span><span>·</span><span>整改 5 天</span></span></span>
+        <span class="chip good">已闭环</span>
+        <span class="duecol"><b class="good">8-13 闭环</b></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ⑦ 工程进度 ════════ -->
+<h2 class="sec" id="s7">⑦ 工程进度<small>计划=灰轨 · 实际=蓝条(滞后转琥珀) · 红线=今天 · 横道另用 4px 角(条不是胶囊,规则沿用)</small></h2>
+<div class="shell h-mid">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 12h12M2 8h8M2 4h5"/></svg>工程进度<span class="cnt">135</span></a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar">
+      <div class="tt"><h3>工程进度</h3><p>62/135 完成 · 滞后 2 项</p></div>
+      <span class="btn second">导入年度计划</span>
+      <span class="seg"><span class="on">横道图</span><span>表格</span></span>
+    </div>
+    <div class="content">
+      <div style="margin-top:14px"></div>
+      <div class="gnt">
+        <span class="todayline" style="left:62%"></span>
+        <div class="gnt-row"><span class="nm">主体结构 · 三期底板浇筑</span><span class="lane"><span class="plan" style="left:4%;width:70%"></span><span class="act" style="left:4%;width:58%"></span></span><span class="pct">83%</span></div>
+        <div class="gnt-row"><span class="nm">机电安装 · 2号机蜗壳焊接</span><span class="lane"><span class="plan" style="left:20%;width:56%"></span><span class="act late" style="left:20%;width:30%"></span></span><span class="pct" style="color:var(--warn)">54% 滞后</span></div>
+        <div class="gnt-row"><span class="nm">压力管道 · 下平洞衬砌</span><span class="lane"><span class="plan" style="left:10%;width:48%"></span><span class="act" style="left:10%;width:48%"></span></span><span class="pct" style="color:var(--good)">100%</span></div>
+        <div class="gnt-row"><span class="nm">尾水系统 · 排水泵站安装</span><span class="lane"><span class="plan" style="left:44%;width:44%"></span><span class="act" style="left:44%;width:16%"></span></span><span class="pct">36%</span></div>
+        <div class="gnt-row"><span class="nm">房建 · 副厂房装修</span><span class="lane"><span class="plan" style="left:52%;width:40%"></span><span class="act late" style="left:52%;width:8%"></span></span><span class="pct" style="color:var(--warn)">20% 滞后</span></div>
+      </div>
+      <p style="margin-top:12px;font-size:12.5px;color:var(--ink4)">▍灰=计划区间　▍蓝=实际完成　▍琥珀=滞后项　│红线=今天。节点行点击开卷宗;每次增删改写入修改历史(规则沿用 CR-010)。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ⑧ 设置 ════════ -->
+<h2 class="sec" id="s8">⑧ 设置与同步<small>卡组 + 开关行;密钥永远只显示"已配置/未配置"(红线沿用)</small></h2>
+<div class="shell h-mid">
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H9"/></svg></span>工程管理</div>
+    <nav class="nav">
+      <a><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 8 3l6 5v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8Z"/></svg>今日工作台</a>
+      <a class="sel"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.3 6a5.5 5.5 0 0 0-10.6 0M2.7 10a5.5 5.5 0 0 0 10.6 0M13.5 2.5V6H10M2.5 13.5V10H6"/></svg>设置与同步</a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span>已同步 · 3 分钟前</div>
+  </aside>
+  <div class="main">
+    <div class="winbtns"><i>—</i><i>▢</i><i>✕</i></div>
+    <div class="topbar"><div class="tt"><h3>设置与同步</h3><p>外观 · 同步 · AI · 系统</p></div></div>
+    <div class="content">
+      <div class="sechead" style="margin-top:14px"><h4>外观</h4></div>
+      <div class="set-card" style="margin-top:0">
+        <div class="set-row"><span class="tx"><b>深色主题</b><span>深色板将在 R7 落地后按同一令牌系统派生,当前为浅色</span></span><span class="toggle"><i></i></span></div>
+        <div class="set-row"><span class="tx"><b>深色侧栏</b><span>世界B 默认浅侧栏;喜欢深侧栏可打开(仅浅色主题下生效)</span></span><span class="toggle"><i></i></span></div>
+      </div>
+      <div class="sechead"><h4>同步</h4></div>
+      <div class="set-card" style="margin-top:0">
+        <div class="set-row"><span class="tx"><b>手机通道</b><span>最近上行 3 分钟前 · 今日进 2 条</span></span><span class="chip good">正常</span></div>
+        <div class="set-row"><span class="tx"><b>云盘备份(123 WebDAV)</b><span>今日已备份 · 链目录 1173d3fa</span></span><span class="chip good">正常</span></div>
+        <div class="set-row"><span class="tx"><b>对端电脑(C2C)</b><span>影子模式,未启用合并</span></span><span class="chip dim">未配置</span></div>
+      </div>
+      <div class="sechead"><h4>AI</h4></div>
+      <div class="set-card" style="margin-top:0">
+        <div class="set-row"><span class="tx"><b>DeepSeek 密钥</b><span>用于日报组稿与待办建议;密钥不回显</span></span><span class="chip good">已配置</span><span class="qbtn">更换</span></div>
+        <div class="set-row"><span class="tx"><b>建议预填</b><span>缺字段时由 AI 给建议值,确认入账才写库</span></span><span class="toggle on"><i></i></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ⑨ 弹窗与抽屉 ════════ -->
+<h2 class="sec" id="s9">⑨ 弹窗与抽屉<small>浮层圆角 16 · 阴影用 pop 档 · 遮罩 rgba(20,30,50,.35)</small></h2>
+<div class="stage">
+  <div class="dialog">
+    <h4>新建事项</h4>
+    <div class="fld"><label>内容(第一行自动成为标题)</label><textarea>主变洞二层边墙开裂和顶拱渗水
+约地质工程师现场勘察,先做裂缝观测标记</textarea></div>
+    <div class="fld"><label>类型</label>
+      <span class="seg"><span class="on">现场问题</span><span>工作任务</span><span>随手记</span></span></div>
+    <div class="fld" style="display:flex;gap:12px">
+      <span style="flex:1"><label>截止</label><span class="input" style="min-width:0;width:100%">8月20日 18:00</span></span>
+      <span style="flex:1"><label>提醒</label><span class="input ph" style="min-width:0;width:100%">不提醒</span></span>
+    </div>
+    <div class="foot"><span class="btn second">取消</span><span class="btn primary">创建</span></div>
+  </div>
+  <div class="drawer">
+    <div class="dh">
+      <h4>主变洞二层边墙开裂和顶拱渗水</h4>
+      <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
+        <span class="kind"><i class="crit"></i>现场问题 · 安全</span><span class="chip acc">跟进中</span>
+        <span class="duecol" style="width:auto;margin-left:auto;text-align:right"><b class="crit">逾期 12 天</b></span>
+      </div>
+    </div>
+    <div class="db">
+      <div class="nxline" style="margin:0 0 6px"><span class="lab" style="padding-top:3px">下一步</span><span class="txt">约地质工程师现场勘察,先做裂缝观测标记,周一前出处理方案</span></div>
+      <div class="photos" style="margin-top:10px"><i style="width:88px;height:64px"></i><i style="width:88px;height:64px"></i></div>
+      <div class="tl" style="margin-top:16px">
+        <div class="ev"><b>手机端创建 · 附照片 2 张</b><span>8-2 09:41</span></div>
+        <div class="ev"><b>改状态:未处理 → 跟进中</b><span>8-5 16:20 · 电脑端</span></div>
+        <div class="ev"><b>提醒已发 · 已逾期追催</b><span>8-14 08:00</span></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <span class="btn soft" style="height:36px">补拍整改照</span>
+        <span class="btn primary" style="height:36px">确认闭环</span>
+        <span class="qbtn" style="margin-left:auto">推迟</span><span class="btn danger" style="height:36px">删除</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="secnote" style="margin-top:30px"><b>落地说明:</b>①本页 <code>:root</code> 令牌与全部选择器即 Blazor 迁移的 app.css 蓝本,实施不得另造数值;②思源黑体 SC(OFL)以 400/500/700 三档随应用内嵌,字体文件进 wwwroot;③交互骨架(行点击/完成圈/悬停浮现/确认入账软强调)全部沿用 CR-065 已验收行为;④横道图 4px 角、密钥不回显、红色纪律等既有红线全部沿用;⑤深色主题与深色侧栏板在验证 GO、首批页面迁完后按同一令牌派生,单独出稿验收。</p>
+
+</body>
+</html>
