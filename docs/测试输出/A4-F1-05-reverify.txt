@@ -1,0 +1,15 @@
+picked=False
+reason=window-elapsed
+ended=2026-08-13T23:33:07.1646883-07:00
+2026-08-13T23:22:06.9249823-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:23:06.9416620-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:24:06.9660711-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:25:06.9933087-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:26:07.0134314-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:27:07.0302446-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:28:07.0530495-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:29:07.0792484-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:30:07.0974559-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:31:07.1136378-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:32:07.1363441-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:33:07.1631089-07:00 alive=True diagLines=5 newCats=[] downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False

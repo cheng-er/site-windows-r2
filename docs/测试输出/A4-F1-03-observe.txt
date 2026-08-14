@@ -1,0 +1,7 @@
+picked=False
+reason=process-exited
+ended=2026-08-13T23:19:44.7931571-07:00
+rounds=3
+2026-08-13T23:15:44.7373719-07:00 alive=True diagMtime=2026-08-13T19:11:48.6360419-07:00 diagLines=4 downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:17:44.7594321-07:00 alive=True diagMtime=2026-08-13T19:11:48.6360419-07:00 diagLines=4 downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=False downNew=False
+2026-08-13T23:19:44.7901506-07:00 alive=False diagMtime=2026-08-13T23:19:26.7870946-07:00 diagLines=5 downMtime=2026-08-13T19:10:46.0000000-07:00 downLen=107 diagNew=True downNew=False

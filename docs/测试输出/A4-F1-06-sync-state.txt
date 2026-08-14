@@ -1,0 +1,9 @@
+pid21968=True
+key=42AA382135E1ADBA
+  LastSyncAttempt=2026-08-14T14:32:47.0040444+08:00
+  LastSyncInbound=0
+  LastSyncOutbound=0
+  LastSyncFailure=items / record-9f206cba-ebf9-4ca7-9be1-3fa494d6d45b：上行事项格式、写入或生命周期冲突：旧终态快照与已有终态冲突，已延后。
+  LastSyncFailureSince=2026-08-14T14:20:47.0684955+08:00
+  LastSyncOutcome=Partial
+Z_gongdi=True
