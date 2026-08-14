@@ -50,7 +50,7 @@
     @if (Vm.CompletionQueue.Count > 0)
     {
       <div class="sechead"><h4>待补全</h4><span class="cnt">@Vm.CompletionQueue.Count</span>
-        <span class="hint">缺字段,补完才好推进</span></div>
+        <span class="hint">缺字段，补完才好推进</span></div>
       @foreach (var item in Vm.CompletionQueue)
       {
         <div class="row" @onclick="() => Vm.OpenCommand.Execute(item)">

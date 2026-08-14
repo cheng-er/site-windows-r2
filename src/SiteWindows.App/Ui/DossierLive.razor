@@ -37,7 +37,7 @@ else
     {
       <div class="err">@Vm.ErrorText</div>
     }
-    <div class="dtext">@Vm.Item.Text</div>
+    <div class="dtext">@BodyText(Vm.Item.Text, Vm.TitleText)</div>
 
     @if (Vm.HasPhotos)
     {
@@ -186,6 +186,18 @@ else
     }
 
     private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    /// <summary>P7：第一行 trim 后与标题完全相等则跳过该行；只做字符串相等。</summary>
+    private static string BodyText(string? text, string title)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var raw = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var nl = raw.IndexOf('\n');
+        var first = (nl < 0 ? raw : raw[..nl]).Trim();
+        if (first == title.Trim())
+            return nl < 0 ? "" : raw[(nl + 1)..];
+        return text;
+    }
 
     private static string BrushCss(Brush? brush) =>
         brush is SolidColorBrush s ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : "var(--ink3)";

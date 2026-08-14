@@ -3,7 +3,7 @@
     <!-- B5 块3/4：深色板与浅色同键；值对齐 app.css .dark。 -->
     <Color x:Key="CanvasColor">#15181D</Color>
     <Color x:Key="PanelColor">#1D2127</Color>
-    <Color x:Key="SideColor">#20252C</Color>
+    <Color x:Key="SideColor">#101317</Color>
     <Color x:Key="InkColor">#E9EDF3</Color>
     <Color x:Key="Ink2Color">#BCC5D2</Color>
     <Color x:Key="Ink3Color">#8A94A3</Color>
@@ -27,7 +27,7 @@
 
     <SolidColorBrush x:Key="CanvasBrush" Color="#15181D"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#1D2127"/>
-    <SolidColorBrush x:Key="SideBrush" Color="#20252C"/>
+    <SolidColorBrush x:Key="SideBrush" Color="#101317"/>
     <SolidColorBrush x:Key="InkBrush" Color="#E9EDF3"/>
     <SolidColorBrush x:Key="Ink2Brush" Color="#BCC5D2"/>
     <SolidColorBrush x:Key="Ink3Brush" Color="#8A94A3"/>
@@ -56,7 +56,7 @@
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#3D77DC"/>
     <SolidColorBrush x:Key="ControlFillBrush" Color="#232830"/>
     <SolidColorBrush x:Key="ControlHoverBrush" Color="#232830"/>
-    <SolidColorBrush x:Key="DrawerScrimBrush" Color="#70000000"/>
+    <SolidColorBrush x:Key="DrawerScrimBrush" Color="#61000000"/>
     <SolidColorBrush x:Key="FocusRingBrush" Color="#404E8AF0"/>
     <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#804E8AF0"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#72B7FF"/>

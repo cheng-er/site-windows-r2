@@ -56,7 +56,7 @@
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D55B4"/>
     <SolidColorBrush x:Key="ControlFillBrush" Color="#F3F6FB"/>
     <SolidColorBrush x:Key="ControlHoverBrush" Color="#E8EAEE"/>
-    <SolidColorBrush x:Key="DrawerScrimBrush" Color="#38000000"/>
+    <SolidColorBrush x:Key="DrawerScrimBrush" Color="#29142036"/>
     <SolidColorBrush x:Key="FocusRingBrush" Color="#402564CF"/>
     <SolidColorBrush x:Key="SelectionOutlineBrush" Color="#662564CF"/>
     <SolidColorBrush x:Key="InfoBrush" Color="#2E9BF0"/>

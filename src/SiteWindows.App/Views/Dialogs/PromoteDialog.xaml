@@ -7,8 +7,14 @@
                   TextOptions.TextFormattingMode="Display"
                   TextOptions.TextRenderingMode="ClearType"
                   UseLayoutRounding="True">
-    <Border Style="{StaticResource CardPanel}" CornerRadius="16" Width="520">
-        <StackPanel Margin="24,20">
+    <Border x:Name="CardRoot" Style="{StaticResource CardPanel}" CornerRadius="16" Width="520" MaxHeight="880">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,20,24,8">
             <!-- 标题 + 关闭 -->
             <Grid>
                 <TextBlock Text="升格为任务" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"
@@ -80,27 +86,33 @@
                 <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"
                            FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource CritBrush}"/>
             </Border>
-
-            <!-- 常态：下一步（进确认态） -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"
-                        Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibilityInvert}}">
-                <Button Content="下一步" Style="{StaticResource BtnPrimary}"
-                        Command="{Binding NextStepCommand}" IsEnabled="{Binding IsIdle}"/>
             </StackPanel>
-
-            <!-- 确认态：升格不可逆 -->
-            <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8" Padding="12,10" Margin="0,16,0,0"
-                    Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}">
+            </ScrollViewer>
+            <Border Grid.Row="1" BorderBrush="{DynamicResource Hair2Brush}" BorderThickness="0,1,0,0"
+                    Padding="24,14,24,20">
                 <StackPanel>
-                    <TextBlock Text="源工作记录或现场事实将归档并关联新任务，此操作不可逆" FontSize="{StaticResource FontSmall}"
-                               Foreground="{DynamicResource CritBrush}"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                        <Button Content="返回" Style="{StaticResource Btn}" Command="{Binding BackCommand}"/>
-                        <Button Content="确认升格" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
-                                Command="{Binding ConfirmCommand}" IsEnabled="{Binding IsIdle}"/>
+                    <!-- 常态：下一步（进确认态） -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibilityInvert}}">
+                        <Button Content="下一步" Style="{StaticResource BtnPrimary}"
+                                Command="{Binding NextStepCommand}" IsEnabled="{Binding IsIdle}"/>
                     </StackPanel>
+
+                    <!-- 确认态：升格不可逆 -->
+                    <Border Background="{DynamicResource CritBgBrush}" CornerRadius="8" Padding="12,10"
+                            Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="源工作记录或现场事实将归档并关联新任务，此操作不可逆" FontSize="{StaticResource FontSmall}"
+                                       Foreground="{DynamicResource CritBrush}"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                <Button Content="返回" Style="{StaticResource Btn}" Command="{Binding BackCommand}"/>
+                                <Button Content="确认升格" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                                        Command="{Binding ConfirmCommand}" IsEnabled="{Binding IsIdle}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
-        </StackPanel>
+        </Grid>
     </Border>
 </dlg:DialogWindow>

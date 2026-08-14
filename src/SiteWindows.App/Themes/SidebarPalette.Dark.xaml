@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- R6 sidebar tokens. Nav* keys are consumed only by MainWindow chrome + NavItem styles.
          底/灰字保持深色侧栏；仅选中高亮跟内容区强调色（滴答蓝）。 -->
-    <SolidColorBrush x:Key="NavBrush" Color="#1E2126"/>
+    <SolidColorBrush x:Key="NavBrush" Color="#101317"/>
     <SolidColorBrush x:Key="NavInkBrush" Color="#C6CAD2"/>
     <SolidColorBrush x:Key="NavInkDimBrush" Color="#7C818B"/>
     <SolidColorBrush x:Key="NavGroupBrush" Color="#6C717B"/>

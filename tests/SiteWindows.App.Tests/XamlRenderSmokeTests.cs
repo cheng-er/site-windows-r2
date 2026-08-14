@@ -113,10 +113,10 @@ public sealed class XamlRenderSmokeTests
 
     private static IEnumerable<(string Theme, bool SidebarDark, Color ExpectedNav)> SidebarCombos()
     {
-        yield return (ThemeService.Light, true, Color.FromRgb(0x1E, 0x21, 0x26));
+        yield return (ThemeService.Light, true, Color.FromRgb(0x10, 0x13, 0x17));
         yield return (ThemeService.Light, false, Color.FromRgb(0xF5, 0xF5, 0xF4));
-        yield return (ThemeService.Dark, true, Color.FromRgb(0x1E, 0x21, 0x26));
-        yield return (ThemeService.Dark, false, Color.FromRgb(0x1E, 0x21, 0x26));
+        yield return (ThemeService.Dark, true, Color.FromRgb(0x10, 0x13, 0x17));
+        yield return (ThemeService.Dark, false, Color.FromRgb(0x10, 0x13, 0x17));
     }
 
     private static void RenderAllSurfaces(BindingErrorScope bindingErrors, string theme)

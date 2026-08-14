@@ -16,7 +16,7 @@
   --sh-row:0 1px 3px rgba(30,60,110,.08);
   --sh-card:0 1px 4px rgba(30,60,110,.08);
   --sh-pop:0 12px 40px rgba(30,60,110,.20);
-  --scrim:rgba(30,60,110,.28);
+  --scrim:rgba(20,32,54,.16);
   --cnt-bg:rgba(30,60,110,.08); --cnt-ink:#5B6472;
   --line:#B9C4D6; --soft-hover:#F5F8FC; --input-bg:#FFFFFF;
   --seg-bg:rgba(30,60,110,.07);
@@ -27,19 +27,19 @@
   --ph-a:#DDE5F0; --ph-b:#C9D5E6;
 }
 .dark{
-  --canvas:#15181D; --panel:#1D2127; --panel-hover:#232830; --side:#20252C;
+  --canvas:#15181D; --panel:#1D2127; --panel-hover:#232830; --side:#101317;
   --ink:#E9EDF3; --ink2:#BCC5D2; --ink3:#8A94A3; --ink4:#6E7887;
   --hair:rgba(255,255,255,.10); --hair2:rgba(255,255,255,.07); --hair3:rgba(255,255,255,.14);
   --accent:#4E8AF0; --accent-hover:#3D77DC; --accent-soft:rgba(78,138,240,.18);
   --accent-soft-hover:rgba(78,138,240,.26); --on-accent:#FFFFFF;
   --crit:#F0737C; --crit-bg:rgba(240,115,124,.16);
-  --warn:#E0A445; --warn-ink:#E0A445; --warn-bg:rgba(224,164,69,.16);
+  --warn:#E0A445; --warn-ink:#E5A33A; --warn-bg:rgba(229,163,58,.18);
   --good:#43BE7C; --good-bg:rgba(67,190,124,.16);
   --neutral:#4A525E; --track:#333A44;
   --sh-row:0 1px 3px rgba(0,0,0,.16);
   --sh-card:0 1px 4px rgba(0,0,0,.20);
   --sh-pop:0 12px 40px rgba(0,0,0,.40);
-  --scrim:rgba(0,0,0,.45);
+  --scrim:rgba(0,0,0,.38);
   --cnt-bg:rgba(255,255,255,.08); --cnt-ink:#8A94A3;
   --line:#4A525E; --soft-hover:#232830; --input-bg:#1D2127;
   --seg-bg:rgba(255,255,255,.07);
@@ -73,6 +73,11 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .sechead .hint{margin-left:auto;font-size:12.5px;color:var(--ink4)}
 .row{display:flex;align-items:center;gap:14px;padding:0 20px;min-height:54px;background:var(--panel);
   border-radius:var(--r-row);box-shadow:var(--sh-row)}
+.row.expanded{align-items:flex-start}
+.row.expanded > .cbx,
+.row.expanded > .ringbtn,
+.row.expanded > .selectbox,
+.row.expanded > .duecol{margin-top:13px}
 .row + .row{margin-top:10px}
 .row:hover{background:var(--panel-hover)}
 .ring{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none}
@@ -85,6 +90,7 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .kind i.crit{background:var(--crit)} .kind i.acc{background:var(--accent)}
 .chip{height:24px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:500;
   border-radius:var(--r-pill);padding:0 12px;flex:none;background:var(--warn-bg);color:var(--warn-ink)}
+.chip.warn-chip{background:var(--warn-bg);color:var(--warn-ink);font-size:12px;height:22px}
 .soft{height:34px;padding:0 16px;border-radius:9px;display:inline-flex;align-items:center;
   font-size:13.5px;font-weight:500;flex:none;background:var(--accent-soft);color:var(--accent)}
 .duecol{width:110px;flex:none;text-align:right;line-height:1.4}
@@ -99,6 +105,7 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .row:hover .acts,.row:focus-within .acts{display:inline-flex}
 .qbtn{height:32px;padding:0 13px;border-radius:9px;background:var(--panel);color:var(--ink2);
   border:1px solid var(--hair3);font-size:13px;display:inline-flex;align-items:center;cursor:pointer}
+.row .m .qbtn{margin-left:2px;height:22px;padding:0 9px;font-size:12px}
 .qbtn:hover{background:var(--soft-hover)}
 .ringbtn{width:40px;height:40px;display:grid;place-items:center;background:none;border:0;cursor:pointer;flex:none;padding:0;margin-left:-9px}
 .ring.done{background:var(--good);border-color:var(--good);position:relative}
@@ -201,9 +208,12 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--hair2);font-size:13.5px;color:var(--ink2)}
 .kv:last-child{border-bottom:0}
 .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
-.wallband + .wallband{margin-top:26px}
+.wallband + .wallband{margin-top:30px}
 .wallband .sechead{margin:0 0 8px}
-.wallcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start}
+.wallcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:stretch}
+.wallcards .rcard{display:flex;flex-direction:column;align-items:stretch}
+.wallcards .rcard .rbody{flex:1;display:flex;flex-direction:column}
+.wallcards .rcard .meta{margin-top:auto}
 .wallcards .rcard + .rcard{margin-top:0}
 .coldot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:middle}
 .statgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:4px}
@@ -237,9 +247,11 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .switch:has(input:checked){background:var(--accent)}
 .switch input:checked + i{left:23px}
 .set-card{background:var(--panel);border-radius:var(--r-card);box-shadow:var(--sh-card);padding:6px 24px;margin-top:14px}
-.set-row{display:flex;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid var(--set-line)}
+.set-row{display:flex;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid var(--set-line);flex-wrap:wrap;row-gap:10px}
 .set-row:last-child{border-bottom:0}
 .set-row .tx{flex:1}
+.set-row > .tx,.set-row > span:first-child{flex:1 1 280px;min-width:0}
+.set-row .acts-inline{flex:none}
 .set-row .tx b{display:block;font-size:14.5px;font-weight:600}
 .set-row .tx span{display:block;font-size:12.5px;color:var(--ink4);margin-top:1px}
 .set-grid{display:grid;grid-template-columns:200px 240px 1fr;gap:16px;margin-top:16px}
@@ -321,6 +333,7 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .dphotos{margin-top:14px}
 .dphotos img,.dphotos i{display:block;width:100%;height:220px;object-fit:cover;border-radius:8px;margin:0 0 10px;cursor:pointer;background:var(--track)}
 .dphotos i{display:grid;place-items:center;font-style:normal;color:var(--ink4);font-size:13px;cursor:default}
+.dphotos i.ph-miss{height:56px;font-size:12.5px;border-radius:8px}
 .dcard{background:var(--side);border-radius:12px;padding:14px 10px;margin-top:14px}
 .dcard .step{display:flex;align-items:center;gap:8px;min-height:36px}
 .dcard .step .t{font-size:13.5px;font-weight:400;white-space:normal}

@@ -38,13 +38,19 @@
         <div>
           <div class="lab">最后成功</div>
           <div class="val">@Vm.LastSyncText</div>
-          <div class="hint">@Vm.SyncAgeText</div>
+          @if (Has(Vm.SyncAgeText))
+          {
+            <div class="hint">@Vm.SyncAgeText</div>
+          }
         </div>
         <div><div class="lab">本轮计数</div><div class="val">@Vm.SyncCountText</div></div>
       </div>
       <div class="rel" style="cursor:default;margin:18px 0 12px">
         <div class="lab">失败明细</div>
-        <div style="margin-top:6px">@Vm.SyncFailureText</div>
+        @if (Has(Vm.SyncFailureText))
+        {
+          <div style="margin-top:6px">@Vm.SyncFailureText</div>
+        }
         <div class="lab" style="margin-top:14px">最近同步日志</div>
         <pre class="mono" style="margin-top:6px;white-space:pre-wrap;font-size:12.5px">@Vm.SyncHistoryText</pre>
       </div>
@@ -54,7 +60,7 @@
       <div class="set-row">
         <span class="tx"><b>AI 建议</b><span>AI 只提供建议；未采纳前不会写入事项库。密钥保存后不再回显。</span></span>
       </div>
-      <div class="set-grid" style="grid-template-columns:1fr 230px">
+      <div class="set-grid" style="grid-template-columns:minmax(300px,520px) 230px;justify-content:start">
         <div>
           <div class="lab">Base URL</div>
           <input class="input" @bind="Vm.AiBaseUrl" @bind:event="oninput" />
@@ -155,7 +161,7 @@
         <button type="button" class="btn primary" disabled="@(!Vm.ExchangePeerCommand.CanExecute(null))"
                 @onclick="() => Exec(Vm.ExchangePeerCommand)">立即交换</button>
       </div>
-      @if (!string.IsNullOrEmpty(Vm.PeerStatusText))
+      @if (Has(Vm.PeerStatusText))
       {
         <div style="margin:0 0 14px;color:var(--ink2)">@Vm.PeerStatusText</div>
       }
@@ -180,9 +186,18 @@
       </div>
       <div class="set-kv"><span class="k">schema 版本</span><span class="v mono">@Vm.SchemaVersionText</span></div>
       <div class="set-kv"><span class="k">数据库路径</span><span class="v mono">@Vm.DatabasePathText</span></div>
-      <div class="set-kv"><span class="k">最近备份</span><span class="v">@Vm.LastBackupText</span></div>
-      <div class="set-kv"><span class="k">最近结算日</span><span class="v">@Vm.LastSettlementText</span></div>
-      <div class="set-kv"><span class="k">提醒诊断摘要</span><span class="v">@Vm.ReminderDiagnosticsText</span></div>
+      @if (Has(Vm.LastBackupText))
+      {
+        <div class="set-kv"><span class="k">最近备份</span><span class="v">@Vm.LastBackupText</span></div>
+      }
+      @if (Has(Vm.LastSettlementText))
+      {
+        <div class="set-kv"><span class="k">最近结算日</span><span class="v">@Vm.LastSettlementText</span></div>
+      }
+      @if (Has(Vm.ReminderDiagnosticsText))
+      {
+        <div class="set-kv"><span class="k">提醒诊断摘要</span><span class="v">@Vm.ReminderDiagnosticsText</span></div>
+      }
       <div class="set-kv"><span class="k">诊断日志路径</span><span class="v mono">@Vm.DiagnosticLogPath</span></div>
       <div class="hint" style="padding:12px 0">@Vm.TimeSemanticsText</div>
     </div>
@@ -266,6 +281,9 @@
     }
 
     private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static bool Has(string? s) =>
+        !string.IsNullOrWhiteSpace(s) && s.Trim() != "—";
 
     private async Task SaveAi()
     {

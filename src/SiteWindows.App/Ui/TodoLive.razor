@@ -62,7 +62,7 @@
       <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.CountText</span></div>
       @foreach (var row in group.Rows)
       {
-        <div class="row" @onclick="() => Exec(row.OpenCommand, row)">
+        <div class="row @(row.IsChecklistExpanded ? "expanded" : null)" @onclick="() => Exec(row.OpenCommand, row)">
           <input type="checkbox" class="cbx" checked="@row.IsChecked"
                  @onchange="e => row.IsChecked = e.Value is true"
                  @onclick:stopPropagation="true" />
@@ -77,13 +77,17 @@
               @if (!string.IsNullOrEmpty(row.NextLineText))
               {
                 <span>·</span>
-                <span class="@(row.NextActionIsWarning ? "nxt warn" : "nxt")">@row.NextLineText</span>
+                <span class="@(row.NextActionIsWarning ? "chip warn-chip" : "nxt")">@row.NextLineText</span>
+              }
+              @if (row.HasChecklist)
+              {
+                <button type="button" class="qbtn" @onclick="() => Exec(row.ToggleChecklistCommand, row)"
+                        @onclick:stopPropagation="true">@row.NextStepProgressText</button>
               }
             </span>
             @if (row.HasChecklist)
             {
               <div class="checks" @onclick:stopPropagation="true">
-                <button type="button" class="qbtn" @onclick="() => Exec(row.ToggleChecklistCommand, row)">@row.NextStepProgressText</button>
                 @if (row.IsChecklistExpanded)
                 {
                   @if (!string.IsNullOrEmpty(row.ChecklistErrorText))
@@ -107,6 +111,10 @@
           <select class="selectbox rowsel" value="@row.SelectedStatus" title="状态（选择即保存）"
                   @onchange="e => row.SelectedStatus = e.Value as string ?? row.SelectedStatus"
                   @onclick:stopPropagation="true">
+            @if (!IsListed(TodoRowViewModel.StatusChoices, row.SelectedStatus))
+            {
+              <option value="@row.SelectedStatus" selected disabled>@row.SelectedStatus</option>
+            }
             @foreach (var opt in TodoRowViewModel.StatusChoices)
             {
               <option value="@opt" selected="@(opt == row.SelectedStatus)">@opt</option>
@@ -115,6 +123,10 @@
           <select class="selectbox rowsel" value="@row.SelectedPriority" title="优先级（督办/跟进/记录，选择即保存）"
                   @onchange="e => row.SelectedPriority = e.Value as string ?? row.SelectedPriority"
                   @onclick:stopPropagation="true">
+            @if (!IsListed(TodoRowViewModel.PriorityChoices, row.SelectedPriority))
+            {
+              <option value="@row.SelectedPriority" selected disabled>@row.SelectedPriority</option>
+            }
             @foreach (var opt in TodoRowViewModel.PriorityChoices)
             {
               <option value="@opt" selected="@(opt == row.SelectedPriority)">@opt</option>
@@ -231,6 +243,16 @@
     }
 
     private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+
+    private static bool IsListed(IReadOnlyList<string> choices, string? value)
+    {
+        if (value is null) return false;
+        foreach (var choice in choices)
+        {
+            if (choice == value) return true;
+        }
+        return false;
+    }
 
     public void Dispose() => ClearHooks();
 }

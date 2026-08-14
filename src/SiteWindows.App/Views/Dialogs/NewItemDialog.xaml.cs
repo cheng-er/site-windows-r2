@@ -7,6 +7,7 @@ public partial class NewItemDialog
     public NewItemDialog()
     {
         InitializeComponent();
+        CardRoot.MaxHeight = Math.Max(480, SystemParameters.WorkArea.Height - 120);
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Dismiss(false);
