@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.18362.0</TargetFramework>
@@ -30,6 +30,7 @@
   <ItemGroup>
     <!-- W3-F：未打包 WPF 的原生 Windows Toast 构建与激活；版本按交付锁定。 -->
     <PackageReference Include="CommunityToolkit.WinUI.Notifications" Version="7.1.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.90" />
   </ItemGroup>
   <Target Name="ExcludeDebugSymbolsFromPublish" BeforeTargets="GenerateSingleFileBundle"
           Condition="'$(Configuration)' == 'Release'">

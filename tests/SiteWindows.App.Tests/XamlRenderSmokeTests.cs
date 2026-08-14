@@ -81,6 +81,37 @@ public sealed class XamlRenderSmokeTests
         });
     }
 
+    [TestMethod]
+    public void BlazorPreviewPage_ConstructsAndAppliesTemplate_WithoutBindingErrors()
+    {
+        // B0：只断言控件构造与模板应用。无桌面环境不保证 WebView2 能载入网页内容。
+        // 指向不存在的临时库，避免任何工具/运行时打开生产 console.db。
+        Environment.SetEnvironmentVariable(
+            "SITE_WINDOWS_DB",
+            Path.Combine(Path.GetTempPath(), "cr-b0-blazor-preview-missing.db"));
+        WpfTestHost.Run(() =>
+        {
+            var application = CreateOrConfigureApplication();
+            using var bindingErrors = new BindingErrorScope();
+            try
+            {
+                Assert.AreNotEqual(
+                    DatabasePathPolicy.DefaultDatabasePath,
+                    AppEnvironment.DatabasePath,
+                    "B0 预览冒烟禁止解析到生产库路径。");
+                var page = new BlazorPreviewPage();
+                page.ApplyTemplate();
+                page.Measure(new Size(1280, 720));
+                page.Arrange(new Rect(0, 0, 1280, 720));
+                bindingErrors.AssertNone("BlazorPreviewPage/construct-template");
+            }
+            finally
+            {
+                ClearThemeResources(application);
+            }
+        });
+    }
+
     private static IEnumerable<(string Theme, bool SidebarDark, Color ExpectedNav)> SidebarCombos()
     {
         yield return (ThemeService.Light, true, Color.FromRgb(0x1E, 0x21, 0x26));

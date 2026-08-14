@@ -1,0 +1,59 @@
+/* R7 世界B tokens — 唯一取值来源：site-windows\设计\R7-定稿-世界B.html */
+:root{
+  --canvas:#F3F6FB; --side:#E9EEF7; --panel:#FFFFFF; --panel-hover:#FAFCFF;
+  --hair:rgba(30,60,110,.07); --hair2:rgba(30,60,110,.10); --hair3:rgba(30,60,110,.14);
+  --ink:#1B1E24; --ink2:#434852; --ink3:#7C8798; --ink4:#93A0B4;
+  --accent:#2564CF; --accent-hover:#1D55B4; --accent-soft:rgba(37,100,207,.10);
+  --accent-soft-hover:rgba(37,100,207,.16); --on-accent:#FFFFFF;
+  --crit:#D64550; --crit-bg:rgba(214,69,80,.11);
+  --warn:#C07C10; --warn-ink:#B0730F; --warn-bg:rgba(192,124,16,.12);
+  --good:#1E9E54; --good-bg:rgba(30,158,84,.12);
+  --neutral:#8A97AB; --track:#E4EAF3;
+  --r-ctl:10px; --r-row:12px; --r-card:14px; --r-pill:999px;
+  --sh-row:0 1px 3px rgba(30,60,110,.08);
+  --sh-card:0 1px 4px rgba(30,60,110,.08);
+  --sh-pop:0 12px 40px rgba(30,60,110,.20);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body,#app{height:100%}
+body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
+  font-size:15.5px;line-height:1.6;color:var(--ink);background:var(--canvas);font-feature-settings:"tnum"}
+.page{height:100%;overflow-y:auto;padding:10px 32px 40px}
+.page::-webkit-scrollbar{width:10px}
+.page::-webkit-scrollbar-thumb{background:rgba(30,60,110,.22);border-radius:5px;border:2px solid var(--canvas)}
+.page::-webkit-scrollbar-thumb:hover{background:rgba(30,60,110,.38)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:14px}
+.tile{background:var(--panel);border-radius:var(--r-card);padding:18px 20px 16px;box-shadow:var(--sh-card)}
+.tile .lab{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink3)}
+.tile .lab i{width:7px;height:7px;border-radius:4px;flex:none}
+.tile .num{font-size:30px;font-weight:700;line-height:1.25;margin-top:8px}
+.tile .num.crit{color:var(--crit)}
+.tile .num small{font-size:16px;font-weight:500;color:var(--ink3)}
+.tile .foot{font-size:12.5px;margin-top:2px;color:var(--ink4)}
+.sechead{display:flex;align-items:baseline;gap:10px;margin:32px 2px 12px}
+.sechead h4{font-size:16px;font-weight:700}
+.sechead .cnt{font-size:12px;border-radius:var(--r-pill);padding:2px 9px;background:rgba(30,60,110,.08);color:#5B6472}
+.sechead .cnt.crit{background:var(--crit);color:#fff}
+.sechead .hint{margin-left:auto;font-size:12.5px;color:var(--ink4)}
+.row{display:flex;align-items:center;gap:14px;padding:0 20px;min-height:54px;background:var(--panel);
+  border-radius:var(--r-row);box-shadow:var(--sh-row)}
+.row + .row{margin-top:10px}
+.row:hover{background:var(--panel-hover)}
+.ring{width:22px;height:22px;border-radius:50%;border:2px solid #B9C4D6;flex:none}
+.ring.crit{border-color:var(--crit)} .ring.warn{border-color:var(--warn)}
+.row .body{min-width:0;flex:1;padding:9px 0}
+.row .t{font-size:15.5px;font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .m{font-size:12.5px;margin-top:1px;display:flex;gap:8px;align-items:center;color:var(--ink4)}
+.kind{display:inline-flex;align-items:center;gap:6px}
+.kind i{width:6px;height:6px;border-radius:3px}
+.kind i.crit{background:var(--crit)} .kind i.acc{background:var(--accent)}
+.chip{height:24px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:500;
+  border-radius:var(--r-pill);padding:0 12px;flex:none;background:var(--warn-bg);color:var(--warn-ink)}
+.soft{height:34px;padding:0 16px;border-radius:9px;display:inline-flex;align-items:center;
+  font-size:13.5px;font-weight:500;flex:none;background:var(--accent-soft);color:var(--accent)}
+.duecol{width:110px;flex:none;text-align:right;line-height:1.4}
+.duecol b{display:block;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.duecol b.crit{color:var(--crit)} .duecol b.warn{color:var(--warn)}
+.duecol span{display:block;font-size:12px;color:var(--ink4)}
+.loading{padding:60px;text-align:center;color:var(--ink4);font-size:14px}
+.preview-note{margin-top:10px;font-size:12.5px;color:var(--ink4)}

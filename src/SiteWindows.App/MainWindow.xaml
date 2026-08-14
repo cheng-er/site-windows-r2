@@ -40,6 +40,9 @@
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BlazorPreviewViewModel}">
+            <views:BlazorPreviewPage/>
+        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <!-- U10：全局新建快捷键 Ctrl+M -->

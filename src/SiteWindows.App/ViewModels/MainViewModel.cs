@@ -61,6 +61,11 @@ public sealed class PlaceholderPageViewModel
     public required string MilestoneNote { get; init; }
 }
 
+/// <summary>B0：Blazor 只读预览页占位 VM（视图自管数据,VM 仅作导航路由标记）。</summary>
+public sealed class BlazorPreviewViewModel
+{
+}
+
 /// <summary>
 /// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
 /// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
@@ -102,6 +107,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
             ("conflicts", "同步冲突", "IconIssue"),
+            ("blazorpreview", "工作台·预览", "IconHome"),
             ("settings", "设置与同步", "IconSettings"));
 
         Dossier = new DossierViewModel();
@@ -110,6 +116,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             ["progress"] = new PlaceholderPageViewModel { Title = "工程进度", MilestoneNote = "后续里程碑交付（节点表 / 关联事项 / 滞后红标）" },
             ["settings"] = new PlaceholderPageViewModel { Title = "设置与同步", MilestoneNote = "正在初始化系统状态" },
+            ["blazorpreview"] = new BlazorPreviewViewModel(),
         };
 
         TodayText = TimeText.DayTitle(DateOnly.FromDateTime(TimeText.SiteNow().DateTime));
@@ -462,6 +469,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
+            BlazorPreviewViewModel => "工作台·预览",
             _ => "",
         };
         if (page is SettingsViewModel settings) settings.RefreshRegistryState();
