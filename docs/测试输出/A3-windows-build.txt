@@ -1,0 +1,14 @@
+  姝ｅ湪纭畾瑕佽繕鍘熺殑椤圭洰鈥?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\tests\SiteWindows.App.Tests\SiteWindows.App.Tests.csproj (鐢ㄦ椂 15 绉?銆?
+  宸茶繕鍘?D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\SiteWindows.App.csproj (鐢ㄦ椂 19.2 绉?銆?
+  2 涓」鐩?鍏?4 涓?鏄渶鏂扮殑锛屾棤娉曡繕鍘熴€?
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\A3-gate\bin\SiteWindows.Core\debug\SiteWindows.Core.dll
+  SiteWindows.Core.Tests -> D:\CCSwitch\claude\site-windows-r2\work\A3-gate\bin\SiteWindows.Core.Tests\debug\SiteWindows.Core.Tests.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\A3-gate\bin\SiteWindows.App\debug_win-x64\SiteWindows.App.dll
+  SiteWindows.App.Tests -> D:\CCSwitch\claude\site-windows-r2\work\A3-gate\bin\SiteWindows.App.Tests\debug\SiteWindows.App.Tests.dll
+
+宸叉垚鍔熺敓鎴愩€?
+    0 涓鍛?
+    0 涓敊璇?
+
+宸茬敤鏃堕棿 00:00:25.09
