@@ -1,8 +1,11 @@
-﻿<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.ProgressImportConfirmDialog"
+<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.ProgressImportConfirmDialog"
                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:dlg="clr-namespace:SiteWindows.App.Views"
-                  FontFamily="Segoe UI, Microsoft YaHei UI">
+                  FontFamily="Segoe UI, Microsoft YaHei UI"
+                  TextOptions.TextFormattingMode="Display"
+                  TextOptions.TextRenderingMode="ClearType"
+                  UseLayoutRounding="True">
     <Border Style="{StaticResource CardPanel}" CornerRadius="16" Width="520">
         <StackPanel Margin="24,20">
             <Grid>

@@ -30,7 +30,7 @@ public sealed class ThemeResourceContractTests
         "InfoSoftBrush", "ChoiceBorderBrush", "AccentShade2Brush", "AccentShade3Brush", "AccentShade4Brush",
         "SelectionOutlineBrush", "ShadowColor", "BrandStartColor", "BrandEndColor",
         "BrandMarkBrush", "BrandMarkAccentBrush", "SwitchThumbBrush", "CoordinationBrush",
-        "AccentPrimaryBrush", "AccentPrimaryHoverBrush", "AccentEdgeBrush", "AccentTopGlossBrush",
+        "AccentPrimaryBrush", "AccentPrimaryHoverBrush", "AccentPrimaryPressedBrush", "AccentEdgeBrush", "AccentTopGlossBrush",
         "AccentSoftHoverBrush", "ScrollThumbBrush", "ScrollThumbHoverBrush",
     ];
 
@@ -347,9 +347,9 @@ public sealed class ThemeResourceContractTests
                 ?? throw new AssertFailedException("TimeStreamPage 未找到段选 RadioButton。");
             segmented.IsChecked = true;
             page.UpdateLayout();
-            var templateBorder = segmented.Template.FindName("Bd", segmented) as Border
-                ?? throw new AssertFailedException("SegRadio 模板缺少 Bd 边框。");
-            var effect = templateBorder.Effect as DropShadowEffect
+            var shadowLayer = segmented.Template.FindName("ShadowLayerSegRadio", segmented) as Border
+                ?? throw new AssertFailedException("SegRadio 模板缺少 ShadowLayerSegRadio。");
+            var effect = shadowLayer.Effect as DropShadowEffect
                 ?? throw new AssertFailedException("SegRadio 选中态未挂投影。");
             return effect.Color;
         }
@@ -357,6 +357,54 @@ public sealed class ThemeResourceContractTests
         {
             host.Close();
         }
+    }
+
+    [TestMethod]
+    public void WindowXamlRoots_DeclareDisplayClearTypeAndLayoutRounding()
+    {
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var violations = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(path);
+            var trimmed = Regex.Replace(text, @"^\s*<!--.*?-->\s*", string.Empty, RegexOptions.Singleline);
+            if (!Regex.IsMatch(trimmed, @"^<(?:Window|dlg:DialogWindow)\b"))
+                continue;
+
+            var relative = Path.GetRelativePath(appDirectory, path);
+            if (!text.Contains("TextOptions.TextFormattingMode=\"Display\"", StringComparison.Ordinal))
+                violations.Add($"{relative}: missing TextFormattingMode=Display");
+            if (!text.Contains("TextOptions.TextRenderingMode=\"ClearType\"", StringComparison.Ordinal))
+                violations.Add($"{relative}: missing TextRenderingMode=ClearType");
+            if (!text.Contains("UseLayoutRounding=\"True\"", StringComparison.Ordinal))
+                violations.Add($"{relative}: missing UseLayoutRounding=True");
+        }
+
+        Assert.IsTrue(violations.Count == 0,
+            "Every Window-class XAML root must declare Display / ClearType / UseLayoutRounding:\n" +
+            string.Join("\n", violations));
+    }
+
+    [TestMethod]
+    public void EffectAttributes_OnlyOnShadowLayerElements()
+    {
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var tagWithEffect = new Regex(@"<[^>]*\bEffect\s*=[^>]*>", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        var violations = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(path);
+            var relative = Path.GetRelativePath(appDirectory, path);
+            foreach (Match match in tagWithEffect.Matches(text))
+            {
+                if (!Regex.IsMatch(match.Value, @"x:Name\s*=\s*""ShadowLayer"))
+                    violations.Add($"{relative}: {CollapseWhitespace(match.Value)}");
+            }
+        }
+
+        Assert.IsTrue(violations.Count == 0,
+            "Effect= may only appear on elements named ShadowLayer*:\n" +
+            string.Join("\n", violations));
     }
 
     [TestMethod]
@@ -437,6 +485,11 @@ public sealed class ThemeResourceContractTests
                 ClearThemeResources(application);
             }
         });
+    }
+
+    private static string CollapseWhitespace(string value)
+    {
+        return Regex.Replace(value, @"\s+", " ").Trim();
     }
 
     private static string RepositoryRoot()

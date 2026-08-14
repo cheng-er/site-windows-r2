@@ -68,16 +68,11 @@
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="BrandMarkBrush" Color="#121315"/>
     <SolidColorBrush x:Key="BrandMarkAccentBrush" Color="#2E9BF0"/>
-    <LinearGradientBrush x:Key="AccentPrimaryBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#5B82FB" Offset="0"/>
-        <GradientStop Color="#3F6AF0" Offset="1"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="AccentPrimaryHoverBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#6B8FFC" Offset="0"/>
-        <GradientStop Color="#4772FA" Offset="1"/>
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#3560E8"/>
-    <SolidColorBrush x:Key="AccentTopGlossBrush" Color="#29FFFFFF"/>
+    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#3F6AF0"/>
+    <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#3557D6"/>
+    <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#2C49B8"/>
+    <SolidColorBrush x:Key="AccentEdgeBrush" Color="#3B63E2"/>
+    <SolidColorBrush x:Key="AccentTopGlossBrush" Color="Transparent"/>
     <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#294772FA"/>
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#59787D87"/>
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8C787D87"/>

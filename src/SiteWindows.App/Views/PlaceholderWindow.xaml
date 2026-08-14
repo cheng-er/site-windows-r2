@@ -4,7 +4,10 @@
         Width="400" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource CanvasBrush}"
-        FontFamily="Segoe UI, Microsoft YaHei UI">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True">
     <Border Margin="14" Style="{StaticResource CardPanel}">
         <StackPanel Margin="22,20">
             <TextBlock x:Name="TitleText" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold"/>

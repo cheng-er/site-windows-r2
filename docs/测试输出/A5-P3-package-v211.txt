@@ -1,0 +1,8 @@
+A5 package resealed as v2.11  2026-08-14 +08
+exe=D:\CCSwitch\claude\site-windows-r2\work\a5-package\工程管理-移交包\app\工程管理-v2.11-2026-08-14.exe
+exeLength=202035374
+exeSHA256=62AA8F0BA7EFD0268C467760D39DBC65203B4E1CDCC015ACB31D5026F6A229B4
+configLength=613
+configSHA256=F6D561C6D9B96201CBB2ED751C68FF6C10A82B799BDA5E3BC78736AE03B52860
+dataHasDb=False
+install.ps1 exeName=工程管理-v2.11-2026-08-14.exe

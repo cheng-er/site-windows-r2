@@ -1,0 +1,6 @@
+  正在确定要还原的项目…
+  已还原 D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.App\SiteWindows.App.csproj (用时 189 毫秒)。
+  已还原 D:\CCSwitch\claude\site-windows-r2\src\SiteWindows.Core\SiteWindows.Core.csproj (用时 189 毫秒)。
+  SiteWindows.Core -> D:\CCSwitch\claude\site-windows-r2\work\A6-publish\bin\SiteWindows.Core\release\SiteWindows.Core.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\A6-publish\bin\SiteWindows.App\release_win-x64\SiteWindows.App.dll
+  SiteWindows.App -> D:\CCSwitch\claude\site-windows-r2\work\A6-publish\publish\SiteWindows.App\release_win-x64\

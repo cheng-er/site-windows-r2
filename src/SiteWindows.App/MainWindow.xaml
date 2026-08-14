@@ -5,7 +5,10 @@
         xmlns:views="clr-namespace:SiteWindows.App.Views"
         Title="工程管理" Width="1440" Height="900" MinWidth="1200" MinHeight="720"
         Background="{DynamicResource PageBgBrush}"
-        FontFamily="Segoe UI, Microsoft YaHei UI">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="64" ResizeBorderThickness="6"
                       GlassFrameThickness="-1" CornerRadius="0"
@@ -265,29 +268,38 @@
                 <!-- 抽屉遮罩 + 面板 -->
                 <Grid Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVisibility}}">
                     <Border Background="{DynamicResource DrawerScrimBrush}" MouseLeftButtonDown="OnDrawerMaskClick"/>
-                    <Border HorizontalAlignment="Right" Width="480" Background="{DynamicResource PanelBrush}"
-                            BorderBrush="{DynamicResource HairBrush}" BorderThickness="1,0,0,0"
-                            CornerRadius="16,0,0,16"
-                            Effect="{StaticResource CardShadow}">
-                        <views:DossierDrawer DataContext="{Binding Dossier}"/>
-                    </Border>
+                    <Grid HorizontalAlignment="Right" Width="480">
+                        <Border x:Name="ShadowLayerDrawer"
+                                Background="{DynamicResource PanelBrush}"
+                                CornerRadius="16,0,0,16"
+                                Effect="{StaticResource CardShadow}"/>
+                        <Border Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource HairBrush}" BorderThickness="1,0,0,0"
+                                CornerRadius="16,0,0,16">
+                            <views:DossierDrawer DataContext="{Binding Dossier}"/>
+                        </Border>
+                    </Grid>
                 </Grid>
 
                 <!-- 写成功轻提示回执（01 U10；右下角，2.8s 自动消隐） -->
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20"
-                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HairBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="14,9"
-                        Effect="{StaticResource CardShadow}"
-                        Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="{StaticResource IconCheck}" Width="12" Height="12" Stretch="Uniform"
-                              Stroke="{DynamicResource GoodBrush}" StrokeThickness="1.8"
-                              VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding ToastText}" Margin="8,0,0,0"
-                                   FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink2Brush}"
-                                   VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
+                <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20"
+                      Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
+                    <Border x:Name="ShadowLayerToast"
+                            Background="{DynamicResource PanelBrush}"
+                            CornerRadius="8"
+                            Effect="{StaticResource CardShadow}"/>
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HairBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="14,9">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconCheck}" Width="12" Height="12" Stretch="Uniform"
+                                  Stroke="{DynamicResource GoodBrush}" StrokeThickness="1.8"
+                                  VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ToastText}" Margin="8,0,0,0"
+                                       FontSize="{StaticResource FontSmall}" Foreground="{DynamicResource Ink2Brush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

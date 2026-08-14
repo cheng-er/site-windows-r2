@@ -4,7 +4,10 @@
         Title="今日提醒" Width="372" SizeToContent="Height" MaxHeight="460"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ResizeMode="NoResize" Topmost="True"
-        FontFamily="Segoe UI, Microsoft YaHei UI">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True">
     <Border Style="{StaticResource CardPanel}" CornerRadius="16" Padding="0">
         <Grid>
             <Grid.RowDefinitions>

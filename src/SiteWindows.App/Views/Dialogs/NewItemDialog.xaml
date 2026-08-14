@@ -4,7 +4,10 @@
                   xmlns:dlg="clr-namespace:SiteWindows.App.Views"
                   xmlns:dialogs="clr-namespace:SiteWindows.App.Views.Dialogs"
                   xmlns:svc="clr-namespace:SiteWindows.App.Services"
-                  FontFamily="Segoe UI, Microsoft YaHei UI">
+                  FontFamily="Segoe UI, Microsoft YaHei UI"
+                  TextOptions.TextFormattingMode="Display"
+                  TextOptions.TextRenderingMode="ClearType"
+                  UseLayoutRounding="True">
     <dlg:DialogWindow.Resources>
         <!-- 类型三选一切换钮：选中态用强调色软底（C2 nav.on 口径） -->
         <Style x:Key="TypeToggle" TargetType="RadioButton">

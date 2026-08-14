@@ -1,9 +1,12 @@
-﻿<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.CompleteItemDialog"
+<dlg:DialogWindow x:Class="SiteWindows.App.Views.Dialogs.CompleteItemDialog"
                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:dlg="clr-namespace:SiteWindows.App.Views"
                   xmlns:dialogs="clr-namespace:SiteWindows.App.Views.Dialogs"
-                  FontFamily="Segoe UI, Microsoft YaHei UI">
+                  FontFamily="Segoe UI, Microsoft YaHei UI"
+                  TextOptions.TextFormattingMode="Display"
+                  TextOptions.TextRenderingMode="ClearType"
+                  UseLayoutRounding="True">
     <Border Style="{StaticResource CardPanel}" CornerRadius="16" Width="520">
         <StackPanel Margin="24,20">
             <!-- 标题 + 关闭 -->

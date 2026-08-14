@@ -21,6 +21,9 @@ public class DialogWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         WindowState = WindowState.Maximized; // 遮罩铺满主窗
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
+        UseLayoutRounding = true;
     }
 
     protected override void OnContentChanged(object oldContent, object newContent)
