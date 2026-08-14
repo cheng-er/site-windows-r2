@@ -160,7 +160,7 @@ public sealed class CanonicalItemUiTests
         var row = todo.Groups.Single().Rows.Single();
 
         CollectionAssert.AreEqual(
-            new[] { "未处理", "进行中", "等待中", "仍需跟踪" },
+            new[] { "未处理", "进行中", "等待中", "跟进中" },
             TodoRowViewModel.StatusChoices.ToArray());
         CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已闭环");
         CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已取消");

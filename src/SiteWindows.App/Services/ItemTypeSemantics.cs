@@ -42,7 +42,7 @@ public static class ItemTypeSemantics
         new(Open, "未处理"),
         new(InProgress, "进行中"),
         new(Waiting, "等待中"),
-        new(FollowUp, "仍需跟踪"),
+        new(FollowUp, "跟进中"),
     ];
 
     public static string EffectiveCanonicalType(SiteItem item)

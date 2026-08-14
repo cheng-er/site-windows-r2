@@ -114,7 +114,8 @@ public sealed class TodoRowViewModel : ViewModelBase
     public string NextLineText => NextActionIsWarning
         ? "缺下一步"
         : HasChecklist && ChecklistSteps.Count > 0
-            ? $"{ChecklistSteps[0].Text}　{NextStepProgressText}"
+            // B5-F 收尾：进度由 meta 行末的徽标按钮单独显示，这里不再重复一遍。
+            ? ChecklistSteps[0].Text
             : NextActionText;
 
     public static IReadOnlyList<string> StatusChoices { get; } = ItemTypeSemantics.NonTerminalLifecycleChoices
