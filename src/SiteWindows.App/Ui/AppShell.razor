@@ -1,10 +1,11 @@
 @using System.ComponentModel
 @using System.Windows.Input
+@using SiteWindows.App.Services
 @using SiteWindows.App.ViewModels
 @implements IDisposable
 @inject BlazorAppContext Context
 
-<div class="shell">
+<div class="shell @(IsDark ? "dark" : null)">
   @if (Context.App.CurrentPage is WorkbenchViewModel)
   {
     <WorkbenchLive @key="Context.App.CurrentPage" />
@@ -40,15 +41,29 @@
 </div>
 
 @code {
+    private bool IsDark;
+
     protected override void OnInitialized()
     {
         Context.App.PropertyChanged += OnAppChanged;
+        ThemeService.Changed += OnThemeChanged;
+        IsDark = ThemeService.IsDark(ThemeService.CurrentMode);
     }
 
     private void OnAppChanged(object? sender, PropertyChangedEventArgs e) =>
         _ = InvokeAsync(StateHasChanged);
 
+    private void OnThemeChanged() => _ = InvokeAsync(() =>
+    {
+        IsDark = ThemeService.IsDark(ThemeService.CurrentMode);
+        StateHasChanged();
+    });
+
     private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
 
-    public void Dispose() => Context.App.PropertyChanged -= OnAppChanged;
+    public void Dispose()
+    {
+        Context.App.PropertyChanged -= OnAppChanged;
+        ThemeService.Changed -= OnThemeChanged;
+    }
 }

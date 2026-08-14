@@ -90,10 +90,10 @@
 
     private static string TileCap(string label) => label switch
     {
-        "已逾期" => "#D64550",
-        "今天到期" => "#C07C10",
-        "在办事项" => "#2564CF",
-        _ => "#1E9E54",
+        "已逾期" => "var(--crit)",
+        "今天到期" => "var(--warn)",
+        "在办事项" => "var(--accent)",
+        _ => "var(--good)",
     };
 
     public void Dispose()

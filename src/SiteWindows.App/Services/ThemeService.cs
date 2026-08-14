@@ -22,6 +22,11 @@ public static class ThemeService
 
     public static string Normalize(string? mode) => IsDark(mode) ? Dark : Light;
 
+    /// <summary>B5：内容区 WebView 订阅此事件，设置页切换主题后立即换令牌，不必重启。</summary>
+    public static event Action? Changed;
+
+    public static string CurrentMode { get; private set; } = Light;
+
     /// <summary>
     /// Resolves a semantic brush from the currently active palette. View models
     /// call this when creating new visual rows so a theme change cannot leave
@@ -35,8 +40,13 @@ public static class ThemeService
 
     public static void Apply(string? mode)
     {
+        CurrentMode = Normalize(mode);
         var application = Application.Current;
-        if (application is null) return;
+        if (application is null)
+        {
+            Changed?.Invoke();
+            return;
+        }
 
         if (!application.Dispatcher.CheckAccess())
         {
@@ -69,6 +79,8 @@ public static class ThemeService
         {
             dictionaries.Insert(0, replacement);
         }
+
+        Changed?.Invoke();
     }
 
     /// <summary>Dark app theme always keeps the dark sidebar; the setting only bites in light theme.</summary>
