@@ -10,7 +10,7 @@
         TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="64" ResizeBorderThickness="6"
+        <WindowChrome CaptionHeight="76" ResizeBorderThickness="6"
                       GlassFrameThickness="-1" CornerRadius="0"
                       UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
@@ -35,7 +35,7 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- ══ 左侧导航（C2 aside，236px） ══ -->
+        <!-- ══ 左侧导航（R7 aside，248px） ══ -->
         <Border Grid.Column="0" Background="{DynamicResource NavBrush}"
                 BorderBrush="{DynamicResource NavHairBrush}" BorderThickness="0,0,1,0">
             <Grid>
@@ -45,23 +45,18 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 品牌（R5：30px 圆角渐变方块 + 三杠线性图标） -->
+                <!-- 品牌（R7：32×32、圆角 10、强调色实底 + 静态方角勾图形） -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,18,16,18">
-                    <Border Width="30" Height="30" CornerRadius="9">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="{DynamicResource BrandStartColor}" Offset="0"/>
-                                <GradientStop Color="{DynamicResource BrandEndColor}" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <Path Data="M2.5,4.5 H13.5 M2.5,8 H13.5 M2.5,11.5 H9"
+                    <Border Width="32" Height="32" CornerRadius="10"
+                            Background="{DynamicResource AccentPrimaryBrush}">
+                        <Path Data="{StaticResource IconTodo}"
                               Width="16" Height="16" Stretch="Uniform"
-                              Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.9"
+                              Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Text="工程管理" Margin="11,0,0,0" FontSize="{StaticResource FontTitle}"
-                               FontWeight="SemiBold" VerticalAlignment="Center"
+                               FontWeight="Bold" VerticalAlignment="Center"
                                Foreground="{DynamicResource NavInkBrush}"/>
                 </StackPanel>
 
@@ -125,14 +120,14 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 顶栏（R5：固定 68 高，主标题压日期双行） -->
+            <!-- 顶栏（R7：固定 76 高，主标题压日期双行） -->
             <Border Grid.Row="0" Background="{DynamicResource TopbarBrush}"
                     BorderThickness="0"
-                    Padding="28,0" Height="68">
+                    Padding="28,0" Height="76">
                 <Grid>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding PageTitle}" FontSize="{StaticResource FontPageTitle}"
-                                   FontWeight="SemiBold" LineHeight="{StaticResource LineTitle}"/>
+                                   FontWeight="Bold" LineHeight="{StaticResource LineTitle}"/>
                         <TextBlock Text="{Binding TodayText}" Margin="0,4,0,0"
                                    FontSize="{StaticResource FontCaption}"
                                    Foreground="{DynamicResource Ink3Brush}"

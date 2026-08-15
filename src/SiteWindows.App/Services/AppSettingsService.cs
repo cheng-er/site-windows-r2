@@ -57,7 +57,8 @@ public sealed class AppSettingsService
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
-            return !string.Equals(key?.GetValue("SidebarDark") as string, "off", StringComparison.OrdinalIgnoreCase);
+            var stored = key?.GetValue("SidebarDark") as string;
+            return stored is not null && !string.Equals(stored, "off", StringComparison.OrdinalIgnoreCase);
         }
         set
         {

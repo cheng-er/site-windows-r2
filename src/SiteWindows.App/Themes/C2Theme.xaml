@@ -14,19 +14,19 @@
 
     <!-- ══ 字号 / 间距 token ══ -->
     <!-- 2026-08-13：按滴答清单 + To Do 的中文可读性重定档。雅黑小于 12px 发虚；辅文与正文必须拉开。 -->
-    <sys:Double x:Key="FontBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">14</sys:Double>
+    <sys:Double x:Key="FontBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">15.5</sys:Double>
     <sys:Double x:Key="FontTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
     <sys:Double x:Key="FontTopbar" xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
     <sys:Double x:Key="FontSmall" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
     <sys:Double x:Key="FontCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
     <sys:Double x:Key="FontLabel" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
     <sys:Double x:Key="FontTiny" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
-    <sys:Double x:Key="FontPageTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">20</sys:Double>
+    <sys:Double x:Key="FontPageTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">22</sys:Double>
     <sys:Double x:Key="LineTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">28</sys:Double>
     <sys:Double x:Key="LineHeading" xmlns:sys="clr-namespace:System;assembly=mscorlib">24</sys:Double>
     <sys:Double x:Key="LineBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">22</sys:Double>
     <FontFamily x:Key="AppFont">Segoe UI, Microsoft YaHei UI</FontFamily>
-    <GridLength x:Key="SideWidth">240</GridLength>
+    <GridLength x:Key="SideWidth">248</GridLength>
 
     <!-- ══ 转换器 ══ -->
     <app:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -255,28 +255,28 @@
         </Setter>
     </Style>
 
-    <!-- ══ 左侧导航项（R5：高 44 / 圆角 10；R6：颜色全部走 Nav* 侧栏令牌，选中态 = 浅色块 + 强调色图标(1.95) + 强调色文字 + 半粗） ══ -->
+    <!-- ══ 左侧导航项（R7：高 46 / 圆角 10 / 左右 14 / 图标文字间距 12；选中态用描边模拟浮起） ══ -->
     <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="MinHeight" Value="44"/>
-        <Setter Property="Margin" Value="0,1"/>
+        <Setter Property="MinHeight" Value="46"/>
+        <Setter Property="Margin" Value="0"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="10" MinHeight="44" Padding="12,0"
-                            Background="Transparent">
+                    <Border x:Name="Bg" CornerRadius="10" MinHeight="46" Padding="14,0"
+                            Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Path x:Name="Icon" Data="{Binding Icon}" Width="17" Height="17"
+                            <Path x:Name="Icon" Data="{Binding Icon}" Width="20" Height="20"
                                   Stretch="Uniform"
                                   Stroke="{DynamicResource NavInkDimBrush}" StrokeThickness="1.7"
                                   VerticalAlignment="Center"/>
                             <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Title}"
-                                       Margin="11,0,0,0" VerticalAlignment="Center"
+                                       Margin="12,0,0,0" VerticalAlignment="Center"
                                        FontSize="{StaticResource FontBody}"
                                        Foreground="{DynamicResource NavInkBrush}"/>
                             <Border Grid.Column="2" CornerRadius="9"
@@ -316,6 +316,8 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NavSelBrush}"/>
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource NavCountBgBrush}"/>
+                            <Setter TargetName="Bg" Property="BorderThickness" Value="1"/>
                             <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource NavSelInkBrush}"/>
                             <Setter TargetName="Icon" Property="StrokeThickness" Value="1.95"/>
                             <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource NavSelInkBrush}"/>
