@@ -580,7 +580,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 _query,
                 factory.OpenProgressNodeWriter(AppEnvironment.DatabasePath),
                 factory.OpenProgressImportService(AppEnvironment.DatabasePath),
-                new ProgressPageInteraction(),
+                new BlazorProgressPageInteraction(new ProgressPageInteraction()),
                 OpenDossier,
                 () => _appSettings.MultiEndpointEnabled,
                 () => _appSettings.PeerRole);

@@ -1,5 +1,7 @@
 @using Microsoft.AspNetCore.Components.Web
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Views.Dialogs
+@using SiteWindows.Core.Models
 @implements IDisposable
 @inject BlazorDialogHost Host
 
@@ -19,6 +21,18 @@
     else if (Host.ActiveDialog is CompletionPanelViewModel complete)
     {
       <CompleteLive Vm="complete" />
+    }
+    else if (Host.ActiveDialog is ProgressNodeEditDialogViewModel nodeEdit)
+    {
+      <ProgressNodeEditLive Vm="nodeEdit" />
+    }
+    else if (Host.ActiveDialog is ProgressImportConfirmViewModel importConfirm)
+    {
+      <ProgressImportConfirmLive Vm="importConfirm" />
+    }
+    else if (Host.ActiveDialog is ProgressImportResult importResult)
+    {
+      <ProgressImportResultLive Result="importResult" />
     }
   </div>
 }

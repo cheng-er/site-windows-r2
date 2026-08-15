@@ -1,0 +1,37 @@
+@using SiteWindows.App.Ui
+@using SiteWindows.App.Views.Dialogs
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>确认清空并导入年度计划</h2>
+    <button class="dlg-close" type="button" aria-label="关闭"
+            @onclick="() => BlazorDialogHost.Current!.Complete(false)">×</button>
+  </div>
+
+  <div class="dlg-confirm" style="margin-top:18px">
+    <div class="dlg-confirm-text">将清空现有全部 @Vm.ExistingNodeCount 个节点，仅载入新年度计划。</div>
+    <div style="margin-top:10px;font-size:13.5px;line-height:1.5;color:var(--ink2)">
+      此操作删除往年/历史节点与手动添加的本地节点，不可撤销。
+    </div>
+  </div>
+
+  <div style="background:var(--side);border:1px solid var(--hair);border-radius:8px;padding:12px 14px;margin-top:12px">
+    <div style="font-size:14px;font-weight:600">导入影响预览</div>
+    <div class="dlg-hint" style="margin-top:6px">新计划节点：@Vm.IncomingNodeCount</div>
+    <div class="dlg-hint" style="margin-top:6px;white-space:pre-wrap">@Vm.RemovedLinksText</div>
+  </div>
+
+  <div class="dlg-hint" style="margin-top:14px">如需恢复原计划，可从每日数据库备份回滚。</div>
+  <div style="margin-top:10px;font-size:13.5px;font-weight:600">确认导入？</div>
+
+  <div class="dlg-actions">
+    <button class="btn second" type="button"
+            @onclick="() => BlazorDialogHost.Current!.Complete(false)">取消</button>
+    <button class="btn primary" type="button"
+            @onclick="() => BlazorDialogHost.Current!.Complete(true)">清空并导入</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public ProgressImportConfirmViewModel Vm { get; set; } = default!;
+}

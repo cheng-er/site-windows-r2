@@ -1,0 +1,37 @@
+@using SiteWindows.App.Ui
+@using SiteWindows.Core.Models
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>年度计划导入结果</h2>
+    <button class="dlg-close" type="button" aria-label="关闭"
+            @onclick="() => BlazorDialogHost.Current!.Complete(true)">×</button>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;background:var(--good-bg);border-radius:8px;padding:10px 12px;margin-top:16px;color:var(--good);font-size:13.5px;font-weight:600">
+    <span aria-hidden="true">✓</span>
+    工程进度.json 已清空重建完成
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px">
+    <div style="background:var(--side);border-radius:8px;padding:12px 14px">
+      <div style="font-size:20px;font-weight:600">@Result.Cleared</div>
+      <div class="dlg-hint" style="margin-top:4px">清空旧节点</div>
+    </div>
+    <div style="background:var(--side);border-radius:8px;padding:12px 14px">
+      <div style="font-size:20px;font-weight:600">@Result.Loaded</div>
+      <div class="dlg-hint" style="margin-top:4px">载入新节点</div>
+    </div>
+  </div>
+
+  <div class="dlg-hint" style="margin-top:14px">节点已整体替换，历史事项的节点关联可能失效或改挂，请抽查。</div>
+  <div class="dlg-hint" style="margin-top:6px">如需恢复历史计划，可使用每日数据库备份回滚。</div>
+  <div class="dlg-actions" style="margin-top:18px">
+    <button class="btn primary" type="button"
+            @onclick="() => BlazorDialogHost.Current!.Complete(true)">知道了</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public ProgressImportResult Result { get; set; } = default!;
+}

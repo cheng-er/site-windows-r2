@@ -1,0 +1,116 @@
+@using System.ComponentModel
+@using SiteWindows.App.ViewModels.Dialogs
+@inject BlazorDialogHost Host
+@implements IDisposable
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>@Vm.TitleText</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+
+  @if (Vm.IsAdd)
+  {
+    <div class="dlg-label">节点名称</div>
+    <input id="progress-node-title" class="input" @bind="Vm.Title" @bind:event="oninput" />
+
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">编号</span>
+      <input class="input" @bind="Vm.Sequence" @bind:event="oninput" />
+    </div>
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">分组</span>
+      <input class="input" @bind="Vm.Level1" @bind:event="oninput" />
+    </div>
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">单元</span>
+      <input class="input" @bind="Vm.Unit" @bind:event="oninput" />
+    </div>
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">工作面</span>
+      <input class="input" @bind="Vm.Workface" @bind:event="oninput" />
+    </div>
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">层级</span>
+      <input class="input" @bind="Vm.Hierarchy" @bind:event="oninput" />
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--ink2)">
+      <input type="checkbox" @bind="Vm.IsLeaf" />
+      叶子节点
+    </label>
+  }
+  else
+  {
+    <div style="margin-top:14px;font-size:20px;font-weight:600">@Vm.Title</div>
+    <div class="dlg-subtitle">@Vm.Sequence</div>
+  }
+
+  <div style="margin-top:18px;font-size:14px;font-weight:600;color:var(--ink2)">计划排期</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px">
+    <label>
+      <span class="lab">计划开始</span>
+      <input class="input" style="margin-top:4px" @bind="Vm.PlannedStart" @bind:event="oninput" />
+    </label>
+    <label>
+      <span class="lab">目标完成</span>
+      <input class="input" style="margin-top:4px" @bind="Vm.TargetFinish" @bind:event="oninput" />
+    </label>
+  </div>
+
+  <div style="margin-top:18px;font-size:14px;font-weight:600;color:var(--ink2)">执行状态</div>
+  <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">状态</span>
+    <select class="selectbox" style="width:100%;height:40px" @bind="Vm.Status">
+      @foreach (var status in Vm.StatusOptions)
+      {
+        <option value="@status">@status</option>
+      }
+    </select>
+  </div>
+  <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">实际完成</span>
+    <input class="input" @bind="Vm.ActualFinishDate" @bind:event="oninput" />
+  </div>
+  <div class="dlg-label">进度 %</div>
+  <input class="input" @bind="Vm.LatestProgress" @bind:event="oninput" />
+  <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--ink2)">
+    <input type="checkbox" @bind="Vm.NeedsReport" />
+    需要上报
+  </label>
+
+  <div style="margin-top:18px;font-size:14px;font-weight:600;color:var(--ink2)">滞后处置</div>
+  <label class="dlg-label" style="margin-top:4px" for="progress-delay-reason">原因</label>
+  <textarea id="progress-delay-reason" class="input dlg-textarea" @bind="Vm.DelayReason" @bind:event="oninput"></textarea>
+  <label class="dlg-label" style="margin-top:10px" for="progress-impact">影响</label>
+  <textarea id="progress-impact" class="input dlg-textarea" @bind="Vm.ImpactAssessment" @bind:event="oninput"></textarea>
+  <label class="dlg-label" style="margin-top:10px" for="progress-recovery">追回措施</label>
+  <textarea id="progress-recovery" class="input dlg-textarea" @bind="Vm.RecoveryAction" @bind:event="oninput"></textarea>
+  <label class="dlg-label" style="margin-top:10px" for="progress-delay-note">备注</label>
+  <textarea id="progress-delay-note" class="input dlg-textarea" @bind="Vm.DelayNote" @bind:event="oninput"></textarea>
+  <div class="dlg-hint" style="margin-top:4px">示例 2026-08-09</div>
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  <div class="dlg-actions">
+    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="Cancel">取消</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)" @onclick="Submit">保存</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public ProgressNodeEditDialogViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void Submit() => Vm.SubmitCommand.Execute(null);
+
+    private void Cancel() => Vm.CancelCommand.Execute(null);
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}
