@@ -1,0 +1,55 @@
+@using SiteWindows.App.ViewModels.Dialogs
+@inject BlazorDialogHost Host
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>@Vm.DialogTitle</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+  <div class="dlg-subtitle">@Vm.Subtitle</div>
+  <label class="dlg-label" for="close-result">结果如何？</label>
+  <textarea id="close-result" class="input dlg-textarea" @bind="Vm.ResultText" @bind:event="oninput"
+            autofocus placeholder="@Vm.ResultHint"></textarea>
+  <div class="dlg-hint">@Vm.ResultHint</div>
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  @if (!Vm.IsConfirming)
+  {
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)"
+              @onclick="Submit">提交</button>
+    </div>
+  }
+  else
+  {
+    <div class="dlg-confirm">
+      <div class="dlg-confirm-text">@Vm.ConfirmationText</div>
+      <div class="dlg-actions">
+        <button class="btn second" type="button" @onclick="Back">返回</button>
+        <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)"
+                @onclick="Confirm">@Vm.ConfirmButtonText</button>
+      </div>
+    </div>
+  }
+</div>
+
+@code {
+    [Parameter] public CloseItemDialogViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void Submit() => Vm.RequestCloseCommand.Execute(null);
+
+    private void Back() => Vm.BackCommand.Execute(null);
+
+    private void Confirm() => Vm.ConfirmCommand.Execute(null);
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}

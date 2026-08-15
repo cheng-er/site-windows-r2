@@ -1,0 +1,102 @@
+using System.Windows.Threading;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SiteWindows.App.Services;
+using SiteWindows.App.Ui;
+using SiteWindows.App.ViewModels;
+using SiteWindows.Core.Contracts;
+using SiteWindows.Core.Models;
+
+namespace SiteWindows.App.Tests;
+
+[TestClass]
+public sealed class BlazorDialogFrameworkTests
+{
+    [TestMethod]
+    public void BlazorDialogHost_PushFrame_CompletesSynchronously()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+            var changed = 0;
+            host.Changed += () =>
+            {
+                changed++;
+                if (host.ActiveDialog is not null) host.Complete(true);
+            };
+
+            var result = host.ShowModal(new object());
+
+            Assert.IsTrue(result);
+            Assert.IsNull(host.ActiveDialog);
+            Assert.AreEqual(2, changed);
+        });
+    }
+
+    [TestMethod]
+    public void BlazorAppInteraction_CloseItem_RoutesToBlazorHost()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+            var previous = BlazorDialogHost.Current;
+            try
+            {
+                BlazorDialogHost.Current = host;
+                host.Changed += () =>
+                {
+                    if (host.ActiveDialog is not null) host.Complete(false);
+                };
+
+                var fallback = new RecordingInteraction();
+                var interaction = new BlazorAppInteraction(fallback);
+                var card = new ItemCardViewModel(new SiteItem
+                {
+                    Id = "test-close-item",
+                    Text = "探针闭环事项",
+                    ItemType = "task",
+                    CanonicalType = "WORK_TASK",
+                    Status = "未处理",
+                    CanonicalStatus = "OPEN",
+                });
+
+                var result = interaction.ShowCloseItem(null!, card);
+
+                Assert.IsFalse(result);
+                Assert.IsFalse(fallback.CloseCalled);
+            }
+            finally
+            {
+                BlazorDialogHost.Current = previous;
+            }
+        });
+    }
+
+    private sealed class RecordingInteraction : IAppInteraction
+    {
+        public bool CloseCalled { get; private set; }
+
+        public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null) => false;
+
+        public bool ShowCloseItem(IWriteHost host, ItemCardViewModel card, CloseMode mode = CloseMode.Normal)
+        {
+            CloseCalled = true;
+            return true;
+        }
+
+        public bool ShowCompleteItem(IWriteHost host, ItemCardViewModel card, AiPrefillSuggestion? suggestion = null) => false;
+
+        public bool ShowCompleteItemEdit(IWriteHost host, ItemCardViewModel card) => false;
+
+        public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card) => false;
+
+        public bool ShowPostponeItem(IWriteHost host, ItemCardViewModel card) => false;
+
+        public bool ShowAuditLog(IAuditLogStore store, IWriteHost host) => false;
+
+        public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host) => false;
+
+        public bool Confirm(string message, string caption = "确认") => false;
+
+        public void Alert(string title, string message) { }
+    }
+}

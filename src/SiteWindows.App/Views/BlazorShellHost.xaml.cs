@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.WebView;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.Core;
+using SiteWindows.App.Services;
 using SiteWindows.App.Ui;
 using SiteWindows.App.ViewModels;
 using SiteWindows.App.Views.Dialogs;
@@ -31,7 +32,11 @@ public partial class BlazorShellHost : UserControl
         var services = new ServiceCollection();
         services.AddWpfBlazorWebView();
         _photos = RecordPhotoServing.Create();
+        var dialogHost = new BlazorDialogHost(Dispatcher);
+        services.AddSingleton(dialogHost);
         services.AddSingleton(new BlazorAppContext { App = vm, Photos = _photos });
+        BlazorDialogHost.Current = dialogHost;
+        AppInteraction.Current = new BlazorAppInteraction(new AppInteraction());
         WebView.BlazorWebViewInitialized += OnBlazorWebViewInitialized;
         WebView.Services = services.BuildServiceProvider();
         WebView.RootComponents.Add(new RootComponent
