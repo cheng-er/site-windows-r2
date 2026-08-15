@@ -17,6 +17,10 @@
 
 > 2026-08-13 裁决：电脑间复制（C2C v1 / Replication V2）冻结不启用，系统按「一手机 + 一电脑」运行；依据与重启条件见 设计\44。
 
+### 当前技术路线一句话
+
+UI = Blazor Hybrid（WPF 壳 + 单 BlazorWebView + 世界 B 令牌）；数据 = SQLite schema 2.3，单写者；互通 = **权威端常驻 + 远程访问**，手机走 123 云盘 WebDAV，C2C/V2 冻结。
+
 ---
 
 ## 二、安装包在哪
@@ -62,7 +66,7 @@ README-工程管理系统.md   ← 本文件
 src\
   SiteWindows.Core\      数据层、写路径、同步、提醒、备份、AI —— 所有业务逻辑
   SiteWindows.App\       界面层（WPF），只消费 Core 接口，不直连数据库
-tests\                   单测（当前 644 项：Core 554 + App 90）
+tests\                   单测（Core 623 / App 115）
 docs\                    发布说明、验收记录、测试输出（见 docs\README.md）
 work\                    CR 中间产物（gitignore，不入库）
 双轨注意.md
@@ -134,19 +138,15 @@ cd D:\CCSwitch\claude\site-record-app   ; .\gradlew clean
 
 | 文档 | 内容 |
 | --- | --- |
-| `site-console\设计\02-数据字典.md` | 数据结构权威（当前 schema 1.9） |
-| `site-console\设计\03-同步协议.md` | 两端同步契约 |
-| `site-console\设计\09-设计变更记录.md` | CR-001~009 全部裁决与理由 |
-| `site-windows\设计\01-功能界面定稿.md` | 需求权威（功能 10 项 + 界面 10 项） |
-| `site-windows\设计\03-R1界面精简与美化.md` | 导航六项（记录页合并、周期并入设置） |
-| `site-windows-r2\设计\README.md` | 设计文档现行/已完成索引 |
-| `site-windows-r2\设计\43-R2视觉定稿.md` | R2 视觉理念与逐页规则（已落入本仓 XAML，尚未进主仓） |
-| `site-windows-r2\设计\R2视觉定稿渲染.html` | R2 视觉唯一渲染稿，八页可点 |
-| `site-windows\设计\00-立项与路线.md` | 里程碑 W0~W5 |
-| `site-windows\设计\02-W5双轨对拍与退役方案.md` | 当前阶段操作手册 |
+| `site-windows-r2\设计\README.md` | 现行文档索引与已归档说明 |
+| `site-windows-r2\设计\契约\02-数据字典（现行）.md` | 数据结构权威（schema 2.3） |
+| `site-windows-r2\设计\契约\03-同步协议（现行）.md` | 两端同步契约；C2C/V2 冻结 |
+| `site-windows-r2\设计\44-架构收敛实施任务单.md` | 架构收敛与冻结裁决 |
+| `site-windows-r2\设计\45-CR-A5-权威端迁移常驻笔记本.md` | 权威端常驻 |
+| `site-windows-r2\设计\R7-定稿-世界B.html` | 现行视觉令牌（世界 B） |
+| `site-windows-r2\设计\47-CR-B0-blazor-ui-migration-master-plan.md` | Blazor 迁移总控 |
 
-冲突优先级：**数据/同步契约（02、03）> 需求定稿（01）> 其他**。
-（这三份共用契约现在物理上在 site-console\设计，W5 退役合并后迁到 site-windows\设计。）
+冲突优先级：**数据/同步契约（`设计\契约\02`、`03`）> 架构冻结（44）> 权威端（45）> 其它现行任务单。**
 
 ---
 
