@@ -1,0 +1,80 @@
+@using System.ComponentModel
+@using SiteWindows.App.ViewModels.Dialogs
+@implements IDisposable
+@inject BlazorDialogHost Host
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>升格为任务</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+
+  <div style="background:var(--side);border-radius:12px;padding:12px 10px;margin-top:12px">
+    <div style="max-height:160px;overflow-y:auto;white-space:pre-wrap;font-size:15.5px">@Vm.SourceText</div>
+    @if (Vm.HasPhotos)
+    {
+      <div class="dlg-hint" style="margin-top:6px">照片 @Vm.PhotoCount 张将一并承接</div>
+    }
+  </div>
+
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:12px">
+    <span class="lab">截止</span>
+    <input class="input" @bind="Vm.DueAtText" @bind:event="oninput" placeholder="例如 2026-08-13 18:00" />
+  </div>
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">提醒</span>
+    <input class="input" @bind="Vm.RemindAtText" @bind:event="oninput" placeholder="例如 2026-08-13 08:00" />
+  </div>
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">优先级</span>
+    <select class="selectbox" @bind="Vm.SelectedPriority">
+      @foreach (var priority in Vm.Priorities)
+      {
+        <option value="@priority">@priority</option>
+      }
+    </select>
+  </div>
+
+  <div style="margin-top:16px;font-size:14px;font-weight:600;color:var(--ink2)">下一步</div>
+  <input class="input" style="margin-top:8px" @bind="Vm.NextAction" @bind:event="oninput"
+         placeholder="由谁、在何时、完成什么" />
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  @if (!Vm.IsConfirming)
+  {
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="NextStep">下一步</button>
+    </div>
+  }
+  else
+  {
+    <div class="dlg-confirm">
+      <div class="dlg-confirm-text">源工作记录或现场事实将归档并关联新任务，此操作不可逆</div>
+      <div class="dlg-actions">
+        <button class="btn second" type="button" @onclick="Back">返回</button>
+        <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="Confirm">确认升格</button>
+      </div>
+    </div>
+  }
+</div>
+
+@code {
+    [Parameter] public PromoteDialogViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void NextStep() => Vm.NextStepCommand.Execute(null);
+
+    private void Back() => Vm.BackCommand.Execute(null);
+
+    private void Confirm() => Vm.ConfirmCommand.Execute(null);
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}

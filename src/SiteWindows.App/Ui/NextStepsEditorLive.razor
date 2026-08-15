@@ -1,0 +1,33 @@
+@using System.Windows.Input
+@using SiteWindows.App.ViewModels.Dialogs
+
+<div style="display:grid;gap:0">
+  @foreach (var step in Steps)
+  {
+    <div @key="step" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:40px;border-bottom:1px solid var(--hair2)">
+      <span aria-label="@(step.Done ? "已完成" : "未完成")"
+            style="width:18px;height:18px;border:1.5px solid var(--line);border-radius:50%;@(step.Done ? "background:var(--accent);" : "")"></span>
+      <input class="input" style="min-width:0;height:36px;border:0;background:transparent;padding:0"
+             @bind="step.Text" @bind:event="oninput" placeholder="添加下一步" />
+      <span style="display:flex;gap:2px">
+        <button class="dlg-close" style="width:28px;height:28px;font-size:16px" type="button" title="上移"
+                @onclick="() => Execute(step.MoveUpCommand)">↑</button>
+        <button class="dlg-close" style="width:28px;height:28px;font-size:16px" type="button" title="下移"
+                @onclick="() => Execute(step.MoveDownCommand)">↓</button>
+        <button class="dlg-close" style="width:28px;height:28px;font-size:18px" type="button" title="删除"
+                @onclick="() => Execute(step.RemoveCommand)">×</button>
+      </span>
+    </div>
+  }
+  <button class="btn second" style="height:36px;padding:0 10px;margin-top:4px;width:max-content" type="button"
+          @onclick="AddStep">＋&nbsp;添加下一步</button>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<NextStepInputViewModel> Steps { get; set; } = Array.Empty<NextStepInputViewModel>();
+    [Parameter] public ICommand AddStepCommand { get; set; } = default!;
+
+    private void AddStep() => AddStepCommand.Execute(null);
+
+    private static void Execute(ICommand command) => command.Execute(null);
+}

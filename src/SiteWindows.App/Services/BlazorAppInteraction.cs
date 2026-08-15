@@ -16,8 +16,16 @@ public sealed class BlazorAppInteraction : IAppInteraction
         _fallback = fallback;
     }
 
-    public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null) =>
-        _fallback.ShowNewItem(host, presetType, prefill);
+    public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null)
+    {
+        var dialogHost = BlazorDialogHost.Current;
+        if (dialogHost is null) return _fallback.ShowNewItem(host, presetType, prefill);
+
+        var viewModel = new NewItemDialogViewModel(
+            host, result => dialogHost.Complete(result), prefill);
+        if (presetType is not null) viewModel.SelectedType = presetType;
+        return dialogHost.ShowModal(viewModel);
+    }
 
     public bool ShowCloseItem(IWriteHost host, ItemCardViewModel card, CloseMode mode = CloseMode.Normal)
     {
@@ -45,8 +53,15 @@ public sealed class BlazorAppInteraction : IAppInteraction
         return dialogHost.ShowModal(viewModel);
     }
 
-    public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card) =>
-        _fallback.ShowPromoteItem(host, card);
+    public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card)
+    {
+        var dialogHost = BlazorDialogHost.Current;
+        if (dialogHost is null) return _fallback.ShowPromoteItem(host, card);
+
+        var viewModel = new PromoteDialogViewModel(
+            host, card, result => dialogHost.Complete(result));
+        return dialogHost.ShowModal(viewModel);
+    }
 
     public bool ShowPostponeItem(IWriteHost host, ItemCardViewModel card)
     {

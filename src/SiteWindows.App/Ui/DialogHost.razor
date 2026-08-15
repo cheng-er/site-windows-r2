@@ -18,6 +18,14 @@
     {
       <PostponeLive Vm="postpone" />
     }
+    else if (Host.ActiveDialog is NewItemDialogViewModel newItem)
+    {
+      <NewItemLive Vm="newItem" />
+    }
+    else if (Host.ActiveDialog is PromoteDialogViewModel promote)
+    {
+      <PromoteLive Vm="promote" />
+    }
     else if (Host.ActiveDialog is CompletionPanelViewModel complete)
     {
       <CompleteLive Vm="complete" />

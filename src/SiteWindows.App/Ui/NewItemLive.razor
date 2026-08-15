@@ -1,0 +1,145 @@
+@using System.ComponentModel
+@using SiteWindows.App.Services
+@using SiteWindows.App.ViewModels.Dialogs
+@implements IDisposable
+@inject BlazorDialogHost Host
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>新建事项</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:12px">
+    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsDailyReminder ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
+            aria-pressed="@Vm.IsDailyReminder" @onclick="() => SelectType(ItemTypeSemantics.DailyReminder)">日常提醒</button>
+    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsSiteFact ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
+            aria-pressed="@Vm.IsSiteFact" @onclick="() => SelectType(ItemTypeSemantics.SiteFact)">现场事实</button>
+    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsSiteIssue ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
+            aria-pressed="@Vm.IsSiteIssue" @onclick="() => SelectType(ItemTypeSemantics.SiteIssue)">现场问题</button>
+    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsWorkTask ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
+            aria-pressed="@Vm.IsWorkTask" @onclick="() => SelectType(ItemTypeSemantics.WorkTask)">工作任务</button>
+    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsWorkNote ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
+            aria-pressed="@Vm.IsWorkNote" @onclick="() => SelectType(ItemTypeSemantics.WorkNote)">工作记录</button>
+  </div>
+
+  <label class="dlg-label" for="new-item-text">内容</label>
+  <textarea id="new-item-text" class="input dlg-textarea" @bind="Vm.Text" @bind:event="oninput"></textarea>
+
+  @if (Vm.IsSiteIssue)
+  {
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">分类</span>
+      <select class="selectbox" @bind="Vm.SelectedCategory">
+        @foreach (var category in Vm.Categories)
+        {
+          <option value="@category">@category</option>
+        }
+      </select>
+    </div>
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">严重度</span>
+      <select class="selectbox" @bind="Vm.SelectedSeverity">
+        @foreach (var severity in Vm.Severities)
+        {
+          <option value="@severity">@severity</option>
+        }
+      </select>
+    </div>
+  }
+
+  @if (Vm.CanSchedule)
+  {
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+      <span class="lab">优先级</span>
+      <select class="selectbox" @bind="Vm.SelectedPriority">
+        @foreach (var priority in Vm.Priorities)
+        {
+          <option value="@priority">@priority</option>
+        }
+      </select>
+    </div>
+  }
+
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">部位</span>
+    <input class="input" @bind="Vm.SiteArea" @bind:event="oninput" placeholder="部位或位置" />
+  </div>
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">关联节点</span>
+    <input class="input" @bind="Vm.LinkedNode" @bind:event="oninput" placeholder="进度节点编号" />
+  </div>
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
+    <span class="lab">标签</span>
+    <input class="input" @bind="Vm.TagsText" @bind:event="oninput" placeholder="逗号分隔" />
+  </div>
+
+  @if (Vm.CanSchedule)
+  {
+    <div style="margin-top:16px;font-size:14px;font-weight:600;color:var(--ink2)">下一步</div>
+    <div style="background:var(--side);border-radius:8px;padding:2px 4px 8px 12px;margin-top:8px">
+      <NextStepsEditorLive Steps="Vm.Steps" AddStepCommand="Vm.AddStepCommand" />
+    </div>
+
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+      <span class="lab">截止</span>
+      <input class="input" @bind="Vm.DueAtText" @bind:event="oninput" placeholder="例如 2026-08-13 18:00" />
+    </div>
+
+    @if (Vm.ShowDueHint)
+    {
+      <div style="background:var(--warn-bg);border-radius:8px;padding:10px 12px;margin-top:8px;color:var(--warn-ink);font-size:12.5px;line-height:1.5">
+        截止留空：将进入待补全队列，可在工作台补全
+      </div>
+    }
+
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+      <span class="lab">提醒</span>
+      <input class="input" @bind="Vm.RemindAtText" @bind:event="oninput" placeholder="例如 2026-08-13 08:00" />
+    </div>
+  }
+
+  @if (Vm.HasSniffSuggestion)
+  {
+    <div style="background:var(--side);border:1px solid var(--hair);border-radius:8px;padding:10px;margin-top:12px;display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <div>
+        <div style="color:var(--ink2);font-weight:600">@Vm.SniffSourceLabel</div>
+        <div style="margin-top:3px;color:var(--ink2);white-space:pre-wrap">@Vm.SniffText</div>
+      </div>
+      <button class="btn second" type="button" style="min-height:40px" @onclick="ApplySniff">采纳</button>
+    </div>
+  }
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  <div class="dlg-actions">
+    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="Cancel">取消</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)" @onclick="Submit">创建</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public NewItemDialogViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void SelectType(string type) => Vm.SelectTypeCommand.Execute(type);
+
+    private void ApplySniff() => Vm.ApplySniffCommand.Execute(null);
+
+    private void Cancel() => Vm.CancelCommand.Execute(null);
+
+    private void Submit() => Vm.SubmitCommand.Execute(null);
+
+    public void Dispose()
+    {
+        Vm.PropertyChanged -= OnVmChanged;
+        Vm.Dispose();
+    }
+}

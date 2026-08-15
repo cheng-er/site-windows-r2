@@ -177,10 +177,118 @@ public sealed class BlazorDialogFrameworkTests
         });
     }
 
-    private static ItemCardViewModel NewCard(string id) => new(new SiteItem
+    [TestMethod]
+    public void BlazorAppInteraction_NewItem_RoutesAndPreservesPresetAndPrefill()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+            var previous = BlazorDialogHost.Current;
+            try
+            {
+                BlazorDialogHost.Current = host;
+                string? selectedType = null;
+                string? text = null;
+                host.Changed += () =>
+                {
+                    if (host.ActiveDialog is NewItemDialogViewModel vm)
+                    {
+                        selectedType = vm.SelectedType;
+                        text = vm.Text;
+                        host.Complete(false);
+                    }
+                };
+
+                var fallback = new RecordingInteraction();
+                var interaction = new BlazorAppInteraction(fallback);
+                var prefill = new NewItemPrefill(
+                    "预填内容",
+                    ItemTypeSemantics.WorkNote,
+                    SiteArea: "A-01",
+                    CanonicalType: ItemTypeSemantics.WorkNote);
+
+                var result = interaction.ShowNewItem(
+                    null!, ItemTypeSemantics.WorkTask, prefill);
+
+                Assert.IsFalse(result);
+                Assert.AreEqual(ItemTypeSemantics.WorkTask, selectedType);
+                Assert.AreEqual("预填内容", text);
+                Assert.IsFalse(fallback.NewItemCalled);
+            }
+            finally
+            {
+                BlazorDialogHost.Current = previous;
+            }
+        });
+    }
+
+    [TestMethod]
+    public void BlazorAppInteraction_PromoteItem_RoutesToBlazorHost()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+            var previous = BlazorDialogHost.Current;
+            try
+            {
+                BlazorDialogHost.Current = host;
+                string? activeType = null;
+                string? sourceText = null;
+                host.Changed += () =>
+                {
+                    if (host.ActiveDialog is PromoteDialogViewModel vm)
+                    {
+                        activeType = vm.GetType().Name;
+                        sourceText = vm.SourceText;
+                        host.Complete(false);
+                    }
+                };
+
+                var fallback = new RecordingInteraction();
+                var interaction = new BlazorAppInteraction(fallback);
+                var result = interaction.ShowPromoteItem(
+                    null!, NewCard("test-promote-item", "可升格源记录"));
+
+                Assert.IsFalse(result);
+                Assert.AreEqual(nameof(PromoteDialogViewModel), activeType);
+                Assert.AreEqual("可升格源记录", sourceText);
+                Assert.IsFalse(fallback.PromoteCalled);
+            }
+            finally
+            {
+                BlazorDialogHost.Current = previous;
+            }
+        });
+    }
+
+    [TestMethod]
+    public void BlazorAppInteraction_NewAndPromote_WhenHostMissing_DelegateToFallback()
+    {
+        var fallback = new RecordingInteraction();
+        var interaction = new BlazorAppInteraction(fallback);
+        var previous = BlazorDialogHost.Current;
+        try
+        {
+            BlazorDialogHost.Current = null;
+
+            Assert.IsFalse(interaction.ShowNewItem(
+                null!, ItemTypeSemantics.WorkTask, new NewItemPrefill("fallback")));
+            Assert.IsFalse(interaction.ShowPromoteItem(
+                null!, NewCard("fallback-promote-item")));
+
+            Assert.IsTrue(fallback.NewItemCalled);
+            Assert.IsTrue(fallback.PromoteCalled);
+        }
+        finally
+        {
+            BlazorDialogHost.Current = previous;
+        }
+    }
+
+    private static ItemCardViewModel NewCard(string id, string text = "探针事项") => new(new SiteItem
     {
         Id = id,
-        Text = "探针事项",
+        Text = text,
         ItemType = "task",
         CanonicalType = "WORK_TASK",
         Status = "未处理",
@@ -189,12 +297,18 @@ public sealed class BlazorDialogFrameworkTests
 
     private sealed class RecordingInteraction : IAppInteraction
     {
+        public bool NewItemCalled { get; private set; }
         public bool CloseCalled { get; private set; }
         public bool CompleteCalled { get; private set; }
         public bool CompleteEditCalled { get; private set; }
+        public bool PromoteCalled { get; private set; }
         public bool PostponeCalled { get; private set; }
 
-        public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null) => false;
+        public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null)
+        {
+            NewItemCalled = true;
+            return false;
+        }
 
         public bool ShowCloseItem(IWriteHost host, ItemCardViewModel card, CloseMode mode = CloseMode.Normal)
         {
@@ -214,7 +328,11 @@ public sealed class BlazorDialogFrameworkTests
             return true;
         }
 
-        public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card) => false;
+        public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card)
+        {
+            PromoteCalled = true;
+            return false;
+        }
 
         public bool ShowPostponeItem(IWriteHost host, ItemCardViewModel card)
         {
