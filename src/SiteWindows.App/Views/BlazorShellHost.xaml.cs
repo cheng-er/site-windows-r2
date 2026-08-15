@@ -68,7 +68,8 @@ public partial class BlazorShellHost : UserControl
     {
         if (e.PropertyName != nameof(RecurrenceViewModel.IsFormVisible)) return;
         if (_settings is null || !_settings.Recurrence.IsFormVisible) return;
-        Dispatcher.BeginInvoke(() => RecurrenceDialog.Show(_settings.Recurrence));
+        Dispatcher.BeginInvoke(() => BlazorDialogHost.Current?.ShowModal(_settings.Recurrence)
+            ?? RecurrenceDialog.Show(_settings.Recurrence));
     }
 
     private void OnBlazorWebViewInitialized(object? sender, BlazorWebViewInitializedEventArgs args)

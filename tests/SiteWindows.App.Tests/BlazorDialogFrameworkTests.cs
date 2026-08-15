@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.Services;
@@ -262,6 +263,86 @@ public sealed class BlazorDialogFrameworkTests
     }
 
     [TestMethod]
+    public void BlazorAppInteraction_AuditLog_RoutesToBlazorHostAndCompletesTrue()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+            var previous = BlazorDialogHost.Current;
+            try
+            {
+                BlazorDialogHost.Current = host;
+                string? activeType = null;
+                host.Changed += () =>
+                {
+                    if (host.ActiveDialog is AuditLogViewModel)
+                    {
+                        activeType = nameof(AuditLogViewModel);
+                        host.Complete(true);
+                    }
+                };
+
+                var fallback = new RecordingInteraction();
+                var interaction = new BlazorAppInteraction(fallback);
+                var result = interaction.ShowAuditLog(new EmptyAuditLogStore(), null!);
+
+                Assert.IsTrue(result);
+                Assert.AreEqual(nameof(AuditLogViewModel), activeType);
+                Assert.IsFalse(fallback.AuditCalled);
+            }
+            finally
+            {
+                BlazorDialogHost.Current = previous;
+            }
+        });
+    }
+
+    [TestMethod]
+    public void BlazorAppInteraction_WebDav_RoutesToBlazorHost()
+    {
+        var configPath = Path.Combine(Path.GetTempPath(), $"b75-route-{Guid.NewGuid():N}.json");
+        try
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new BlazorDialogHost(Dispatcher.CurrentDispatcher);
+                var previous = BlazorDialogHost.Current;
+                try
+                {
+                    BlazorDialogHost.Current = host;
+                    string? activeType = null;
+                    host.Changed += () =>
+                    {
+                        if (host.ActiveDialog is WebDavConfigViewModel vm)
+                        {
+                            activeType = vm.GetType().Name;
+                            Assert.AreEqual("", vm.NewPassword);
+                            host.Complete(false);
+                        }
+                    };
+
+                    var fallback = new RecordingInteraction();
+                    var interaction = new BlazorAppInteraction(fallback);
+                    var result = interaction.ShowWebDavConfig(
+                        new SyncConfigService(configPath), null!);
+
+                    Assert.IsFalse(result);
+                    Assert.AreEqual(nameof(WebDavConfigViewModel), activeType);
+                    Assert.IsFalse(fallback.WebDavCalled);
+                }
+                finally
+                {
+                    BlazorDialogHost.Current = previous;
+                }
+            });
+        }
+        finally
+        {
+            if (File.Exists(configPath)) File.Delete(configPath);
+        }
+    }
+
+    [TestMethod]
     public void BlazorAppInteraction_NewAndPromote_WhenHostMissing_DelegateToFallback()
     {
         var fallback = new RecordingInteraction();
@@ -285,6 +366,44 @@ public sealed class BlazorDialogFrameworkTests
         }
     }
 
+    [TestMethod]
+    public void BlazorAppInteraction_AuditAndWebDav_WhenHostMissing_DelegateToFallback()
+    {
+        var fallback = new RecordingInteraction();
+        var interaction = new BlazorAppInteraction(fallback);
+        var previous = BlazorDialogHost.Current;
+        try
+        {
+            BlazorDialogHost.Current = null;
+
+            Assert.IsFalse(interaction.ShowAuditLog(new EmptyAuditLogStore(), null!));
+            Assert.IsFalse(interaction.ShowWebDavConfig(
+                new SyncConfigService(Path.Combine(Path.GetTempPath(), "b75-fallback-config.json")), null!));
+
+            Assert.IsTrue(fallback.AuditCalled);
+            Assert.IsTrue(fallback.WebDavCalled);
+        }
+        finally
+        {
+            BlazorDialogHost.Current = previous;
+        }
+    }
+
+    private sealed class EmptyAuditLogStore : IAuditLogStore
+    {
+        public Task<IReadOnlyList<AuditLogEntry>> QueryAsync(
+            AuditLogFilter filter, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AuditLogEntry>>(Array.Empty<AuditLogEntry>());
+
+        public Task<IReadOnlyList<AuditChangeSet>> QueryChangeSetsAsync(
+            AuditLogFilter filter, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AuditChangeSet>>(Array.Empty<AuditChangeSet>());
+
+        public Task<string> ExportJsonlAsync(
+            AuditLogFilter filter, CancellationToken cancellationToken = default) =>
+            Task.FromResult("");
+    }
+
     private static ItemCardViewModel NewCard(string id, string text = "探针事项") => new(new SiteItem
     {
         Id = id,
@@ -301,8 +420,10 @@ public sealed class BlazorDialogFrameworkTests
         public bool CloseCalled { get; private set; }
         public bool CompleteCalled { get; private set; }
         public bool CompleteEditCalled { get; private set; }
+        public bool AuditCalled { get; private set; }
         public bool PromoteCalled { get; private set; }
         public bool PostponeCalled { get; private set; }
+        public bool WebDavCalled { get; private set; }
 
         public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null)
         {
@@ -340,9 +461,17 @@ public sealed class BlazorDialogFrameworkTests
             return true;
         }
 
-        public bool ShowAuditLog(IAuditLogStore store, IWriteHost host) => false;
+        public bool ShowAuditLog(IAuditLogStore store, IWriteHost host)
+        {
+            AuditCalled = true;
+            return false;
+        }
 
-        public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host) => false;
+        public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host)
+        {
+            WebDavCalled = true;
+            return false;
+        }
 
         public bool Confirm(string message, string caption = "确认") => false;
 

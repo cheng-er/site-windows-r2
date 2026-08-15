@@ -1,0 +1,68 @@
+@using System.ComponentModel
+@using SiteWindows.App.ViewModels
+@using SiteWindows.App.Services
+@implements IDisposable
+@inject BlazorDialogHost Host
+
+<div class="dlg-content" style="width:520px;max-width:calc(100vw - 32px)">
+  <div class="dlg-head">
+    <h2>@Vm.FormTitle</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Cancel">×</button>
+  </div>
+
+  <label class="dlg-label" style="margin-top:16px">内容</label>
+  <textarea class="input dlg-textarea" @bind="Vm.Content" @bind:event="oninput"></textarea>
+
+  <label class="dlg-label" style="margin-top:13px">节奏</label>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 10px 150px;align-items:center">
+    <select class="selectbox" @bind="Vm.RhythmKind">
+      @foreach (var kind in Vm.RhythmKinds)
+      {
+        <option value="@kind">@kind</option>
+      }
+    </select>
+    <span></span>
+    <select class="selectbox" @bind="Vm.RhythmParameter">
+      @foreach (var parameter in Vm.RhythmParameters)
+      {
+        <option value="@parameter">@parameter</option>
+      }
+    </select>
+  </div>
+
+  <label class="dlg-label" style="margin-top:13px">下一次到期时刻</label>
+  <input class="input" @bind="Vm.DueAtText" @bind:event="oninput" />
+  <div style="margin-top:4px;color:var(--ink2);font-size:13px">示例 2026-08-14 17:00</div>
+
+  <label class="dlg-label" style="margin-top:13px">提前几天提醒</label>
+  <input class="input" style="width:100px" @bind="Vm.LeadDaysText" @bind:event="oninput" />
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  <div class="dlg-actions" style="margin-top:18px">
+    <button class="btn second" type="button" @onclick="Cancel">取消</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="Save">保存规则</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public RecurrenceViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(RecurrenceViewModel.IsFormVisible) && !Vm.IsFormVisible)
+            Host.Complete(true);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Save() => Vm.SaveCommand.Execute(null);
+
+    private void Cancel() => Host.Complete(false);
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}

@@ -72,11 +72,23 @@ public sealed class BlazorAppInteraction : IAppInteraction
         return dialogHost.ShowModal(viewModel);
     }
 
-    public bool ShowAuditLog(IAuditLogStore store, IWriteHost host) =>
-        _fallback.ShowAuditLog(store, host);
+    public bool ShowAuditLog(IAuditLogStore store, IWriteHost host)
+    {
+        var dialogHost = BlazorDialogHost.Current;
+        if (dialogHost is null) return _fallback.ShowAuditLog(store, host);
 
-    public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host) =>
-        _fallback.ShowWebDavConfig(service, host);
+        var viewModel = new AuditLogViewModel(store, host);
+        return dialogHost.ShowModal(viewModel);
+    }
+
+    public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host)
+    {
+        var dialogHost = BlazorDialogHost.Current;
+        if (dialogHost is null) return _fallback.ShowWebDavConfig(service, host);
+
+        var viewModel = new WebDavConfigViewModel(service, host);
+        return dialogHost.ShowModal(viewModel);
+    }
 
     public bool Confirm(string message, string caption = "确认") => _fallback.Confirm(message, caption);
 
