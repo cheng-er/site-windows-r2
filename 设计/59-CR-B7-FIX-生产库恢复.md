@@ -97,9 +97,18 @@ Copy-Item "D:\CCSwitch\claude\site-windows-r2\work\b7-fix\baseline.db" `
 
 ## GATE 2 · 落线上（等设计方第二次 GO）
 
-### Step 5 现场再核对
+> **2026-08-15 修订（基于 GATE 1-B/1-C 取证，覆盖下方旧文）**：
+> 1. 线上库在冻结后又被写过一次（11:53 一次启动备份 + 一次失败 ingest），现值 SHA=`EE435C86...`，**数据无变化**（差分证实仅 +2 条 edit_log 审计行，items/timeline/sync_outbox 全不变）。因此 Step 5 的"必须仍 7B2AC288"作废，改为下方**再差分**判据。
+> 2. **on-disk 备份 `备份\0bc83c3b398eb54b\win-console-2026-08-15.db` 已被 11:53 备份覆盖污染（现 983040 B，含误闭环），严禁作恢复源。** 恢复源**只能**是预留副本 `work\b7-fix\baseline.db`（978944 B，SHA `3A5802456621C6C8AFA7B167F036D704A79EECD9F104852323126A368EC7C319`）。
+> 3. 当前 HKCU Run\SiteWindows 指向不存在的 v2.10，属僵尸值；GATE 2 末尾**删除该键、留空**，不回填 v3.1（等用户目验后再由用户/设计方装回）。
 
-- 进程再查一次（空）；`console.db` SHA 再算一次（必须仍 `7B2AC288...`，变了=期间有写入，停机）
+### Step 5 现场再核对 + 再差分（修订版）
+
+1. 进程稳健再查一次（`Get-CimInstance Win32_Process` 按 CommandLine/ExecutablePath + `Get-Process` 按 Path，两法皆空）。非空=停机。
+2. 复制现库到 `work\b7-fix\live-final.db`，只读打开，与 `work\b7-fix\baseline.db` 做 **items 表差分**（比对每行 `id + status + canonical_status`）：
+   - **对称差必须恰为 `task-1781923403764-4oiks` 一条**（方向 DONE→OPEN）；
+   - 若有**第二条** item 不一致 → 说明期间又有数据损坏，**立即停机报告，不许落库**。
+3. 记录现库当前 SHA（预期 `EE435C86...`，但不作硬门；真正的门是第 2 步差分）。
 
 ### Step 6 落库（原地改名，非删除）
 
@@ -123,6 +132,17 @@ if ($new -ne $base) { throw "SHA 不匹配，停机" }
 ```
 
 再跑一次 PRAGMA integrity_check（ok），再查 `task-1781923403764-4oiks` = `未处理`，再查 `sync_outbox` = 0。原文进报告。
+
+### Step 7.5 删除僵尸自启（留空）
+
+```powershell
+$run="HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+(Get-ItemProperty -LiteralPath $run -Name SiteWindows -EA SilentlyContinue).SiteWindows  # 删前留档(v2.10 僵尸值)
+Remove-ItemProperty -LiteralPath $run -Name SiteWindows -EA SilentlyContinue
+(Get-ItemProperty -LiteralPath $run -Name SiteWindows -EA SilentlyContinue).SiteWindows  # 删后应为空
+```
+
+**不回填 v3.1**；保持留空，等用户目验后再装回。
 
 ### Step 8 撤 B7 未提交代码
 
