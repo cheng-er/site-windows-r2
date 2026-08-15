@@ -1,0 +1,43 @@
+@using SiteWindows.App.ViewModels.Dialogs
+@implements IDisposable
+@inject BlazorDialogHost Host
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>推迟提醒</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+
+  <div class="dlg-subtitle">@Vm.Subtitle</div>
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  <div style="display:grid;gap:8px;margin-top:14px">
+    <button class="btn second" style="width:100%;justify-content:flex-start" type="button"
+            disabled="@(!Vm.IsIdle)" @onclick="SubmitHour">1 小时后</button>
+    <button class="btn second" style="width:100%;justify-content:flex-start" type="button"
+            disabled="@(!Vm.IsIdle)" @onclick="SubmitTonight">今晚 20:00</button>
+    <button class="btn second" style="width:100%;justify-content:flex-start" type="button"
+            disabled="@(!Vm.IsIdle)" @onclick="SubmitTomorrow">明早 08:00</button>
+  </div>
+</div>
+
+@code {
+    [Parameter] public PostponeDialogViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private Task SubmitHour() => Vm.SubmitAsync("hour");
+
+    private Task SubmitTonight() => Vm.SubmitAsync("tonight");
+
+    private Task SubmitTomorrow() => Vm.SubmitAsync("tomorrow");
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}

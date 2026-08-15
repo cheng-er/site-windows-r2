@@ -27,17 +27,35 @@ public sealed class BlazorAppInteraction : IAppInteraction
         return dialogHost.ShowModal(viewModel);
     }
 
-    public bool ShowCompleteItem(IWriteHost host, ItemCardViewModel card, AiPrefillSuggestion? suggestion = null) =>
-        _fallback.ShowCompleteItem(host, card, suggestion);
+    public bool ShowCompleteItem(IWriteHost host, ItemCardViewModel card, AiPrefillSuggestion? suggestion = null)
+    {
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
+        var viewModel = new CompletionPanelViewModel(
+            host, card, result => dialogHost.Complete(result), suggestion);
+        return dialogHost.ShowModal(viewModel);
+    }
 
-    public bool ShowCompleteItemEdit(IWriteHost host, ItemCardViewModel card) =>
-        _fallback.ShowCompleteItemEdit(host, card);
+    public bool ShowCompleteItemEdit(IWriteHost host, ItemCardViewModel card)
+    {
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
+        var viewModel = new CompletionPanelViewModel(
+            host, card, result => dialogHost.Complete(result), null, "编辑事项");
+        return dialogHost.ShowModal(viewModel);
+    }
 
     public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card) =>
         _fallback.ShowPromoteItem(host, card);
 
-    public bool ShowPostponeItem(IWriteHost host, ItemCardViewModel card) =>
-        _fallback.ShowPostponeItem(host, card);
+    public bool ShowPostponeItem(IWriteHost host, ItemCardViewModel card)
+    {
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
+        var viewModel = new PostponeDialogViewModel(
+            host, card, result => dialogHost.Complete(result));
+        return dialogHost.ShowModal(viewModel);
+    }
 
     public bool ShowAuditLog(IAuditLogStore store, IWriteHost host) =>
         _fallback.ShowAuditLog(store, host);

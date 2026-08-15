@@ -1,0 +1,121 @@
+@using System.Windows.Input
+@using SiteWindows.App.ViewModels.Dialogs
+@implements IDisposable
+@inject BlazorDialogHost Host
+
+<div class="dlg-content">
+  <div class="dlg-head">
+    <h2>@Vm.Title</h2>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+  </div>
+
+  <div class="dlg-subtitle">@Vm.Subtitle</div>
+
+  @if (Vm.HasSuggestion)
+  {
+    <div style="background:var(--side);border:1px solid var(--hair);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--ink3);font-weight:600">
+      @Vm.SuggestionSourceLabel
+    </div>
+  }
+
+  @if (Vm.IsSiteIssue)
+  {
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:14px">
+      <span class="lab">分类</span>
+      <select class="selectbox" style="width:100%;height:40px" @bind="Vm.SelectedCategory">
+        @foreach (var category in Vm.Categories)
+        {
+          <option value="@category">@category</option>
+        }
+      </select>
+    </div>
+  }
+
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+    <span class="lab">部位</span>
+    <input class="input" @bind="Vm.SiteArea" @bind:event="oninput" placeholder="部位或位置" />
+  </div>
+
+  @if (Vm.CanSchedule)
+  {
+    <div style="margin-top:16px;font-size:14px;font-weight:600;color:var(--ink2)">下一步</div>
+    <div style="background:var(--side);border-radius:8px;padding:2px 4px 8px 12px;margin-top:8px">
+      @foreach (var step in Vm.Steps)
+      {
+        <div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:40px;border-bottom:1px solid var(--hair2)">
+          <span aria-hidden="true" style="width:18px;height:18px;border:1.5px solid var(--line);border-radius:50%"></span>
+          <input class="input" style="min-width:0;height:36px;border:0;background:transparent;padding:0" @bind="step.Text"
+                 @bind:event="oninput" placeholder="添加下一步" />
+          <span style="display:flex;gap:2px">
+            <button class="dlg-close" style="width:28px;height:28px;font-size:16px" type="button" title="上移"
+                    @onclick="() => Execute(step.MoveUpCommand)">↑</button>
+            <button class="dlg-close" style="width:28px;height:28px;font-size:16px" type="button" title="下移"
+                    @onclick="() => Execute(step.MoveDownCommand)">↓</button>
+            <button class="dlg-close" style="width:28px;height:28px;font-size:18px" type="button" title="删除"
+                    @onclick="() => Execute(step.RemoveCommand)">×</button>
+          </span>
+        </div>
+      }
+      <button class="btn second" style="height:36px;padding:0 10px;margin-top:4px" type="button"
+              @onclick="AddStep">＋&nbsp;添加下一步</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+      <span class="lab">截止</span>
+      <input class="input" @bind="Vm.DueAtText" @bind:event="oninput" placeholder="例如 2026-08-13 18:00" />
+    </div>
+
+    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+      <span class="lab">提醒</span>
+      <input class="input" @bind="Vm.RemindAtText" @bind:event="oninput" placeholder="例如 2026-08-13 08:00" />
+    </div>
+  }
+
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+    <span class="lab">关联节点</span>
+    <input class="input" @bind="Vm.LinkedNode" @bind:event="oninput" placeholder="进度节点编号" />
+  </div>
+
+  @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
+  {
+    <div class="err dlg-error">@Vm.ErrorText</div>
+  }
+
+  @if (Vm.IsSoftWarning)
+  {
+    <div style="background:var(--warn-bg);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--warn-ink);font-size:12.5px;line-height:1.5">
+      还没写下一步——写清由谁、在何时、完成什么
+    </div>
+    <div class="dlg-actions">
+      <button class="btn second" type="button" @onclick="BackToEdit">返回补写</button>
+      <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="ConfirmSoft">仍要入账</button>
+    </div>
+  }
+  else
+  {
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="Save">确认入账</button>
+    </div>
+  }
+</div>
+
+@code {
+    [Parameter] public CompletionPanelViewModel Vm { get; set; } = default!;
+
+    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void Save() => Vm.SaveCommand.Execute(null);
+
+    private void ConfirmSoft() => Vm.SoftConfirmCommand.Execute(null);
+
+    private void BackToEdit() => Vm.SoftBackCommand.Execute(null);
+
+    private void AddStep() => Vm.AddStepCommand.Execute(null);
+
+    private static void Execute(ICommand command) => command.Execute(null);
+
+    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+}

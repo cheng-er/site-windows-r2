@@ -12,6 +12,14 @@
     {
       <CloseItemLive Vm="closeItem" />
     }
+    else if (Host.ActiveDialog is PostponeDialogViewModel postpone)
+    {
+      <PostponeLive Vm="postpone" />
+    }
+    else if (Host.ActiveDialog is CompletionPanelViewModel complete)
+    {
+      <CompleteLive Vm="complete" />
+    }
   </div>
 }
 
