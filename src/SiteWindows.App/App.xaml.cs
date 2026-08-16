@@ -155,7 +155,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (RemoteHost.Instance is { } r) await r.DisposeAsync();
+        try
+        {
+            await RemoteHost.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Default.Write("exit", $"远程宿主停止失败：{ex.Message}");
+        }
         _shell?.Close();
         Shutdown();
     }
@@ -191,7 +198,20 @@ public partial class App : System.Windows.Application
         foreach (var action in _pendingToastActions.ToArray())
             _ = DispatchToastActionAsync(action);
         _pendingToastActions.Clear();
-        _ = RemoteHost.StartIfConfiguredAsync(_shell.ViewModel);
+        _ = StartRemoteHostObservedAsync();
+    }
+
+    private async Task StartRemoteHostObservedAsync()
+    {
+        try
+        {
+            if (_shell is null) return;
+            await RemoteHost.StartIfConfiguredAsync(_shell.ViewModel);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Default.Write("remote", $"远程宿主启动失败：{ex.Message}");
+        }
     }
 
     private void OnToastActivated(ToastAction action) => _ = DispatchToastActionAsync(action);

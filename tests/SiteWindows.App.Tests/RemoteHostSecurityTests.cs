@@ -105,4 +105,61 @@ public sealed class RemoteHostSecurityTests
         Assert.IsTrue(RemoteHost.IsAllowedOrigin("http://127.0.0.1:5090", allowed));
         Assert.IsFalse(RemoteHost.IsAllowedOrigin("http://evil.com", allowed));
     }
+
+    [TestMethod]
+    public void TryResolveListenPort_NullInstance_EnvIgnoredWhenSettingsDisabled()
+    {
+        Assert.IsFalse(RemoteHost.TryResolveListenPort(null, "5090", false, 0, out _));
+    }
+
+    [TestMethod]
+    public void TryResolveListenPort_NullInstance_UsesSettingsPortNotEnv()
+    {
+        Assert.IsTrue(RemoteHost.TryResolveListenPort(null, "5090", true, 5092, out var port));
+        Assert.AreEqual(5092, port);
+    }
+
+    [TestMethod]
+    public void TryResolveListenPort_InstanceSet_UsesEnvPort()
+    {
+        Assert.IsTrue(RemoteHost.TryResolveListenPort("wa", "5090", false, 0, out var port));
+        Assert.AreEqual(5090, port);
+    }
+
+    [TestMethod]
+    public void TryResolveListenPort_InstanceSet_InvalidEnv_ReturnsFalse()
+    {
+        Assert.IsFalse(RemoteHost.TryResolveListenPort("wa", "abc", false, 0, out _));
+        Assert.IsFalse(RemoteHost.TryResolveListenPort("wa", "80", false, 0, out _));
+    }
+
+    [TestMethod]
+    public void HostWhitelist_AllowsTailscaleIpv4_RejectsEvil()
+    {
+        var ts = IPAddress.Parse("100.64.1.8");
+        var allowed = RemoteHost.BuildAllowedHosts([IPAddress.Loopback, ts], extraHost: "");
+        Assert.IsTrue(RemoteHost.IsAllowedHost("100.64.1.8", allowed));
+        Assert.IsTrue(RemoteHost.IsAllowedHost("100.64.1.8:5090", allowed));
+        Assert.IsFalse(RemoteHost.IsAllowedHost("evil.com", allowed));
+        Assert.IsFalse(RemoteHost.IsAllowedHost("evil.com:5090", allowed));
+    }
+
+    [TestMethod]
+    public void HostWhitelist_AllowsTailscaleIpv6()
+    {
+        var ts = IPAddress.Parse("fd7a:115c:a1e0::1");
+        var allowed = RemoteHost.BuildAllowedHosts([IPAddress.Loopback, ts], extraHost: "");
+        Assert.IsTrue(RemoteHost.IsAllowedHost("[fd7a:115c:a1e0::1]", allowed));
+        Assert.IsTrue(RemoteHost.IsAllowedHost("fd7a:115c:a1e0::1", allowed));
+        Assert.IsFalse(RemoteHost.IsAllowedHost("evil.com", allowed));
+    }
+
+    [TestMethod]
+    public void HostWhitelist_AllowsExtraMagicDnsHost_RejectsEvil()
+    {
+        var allowed = RemoteHost.BuildAllowedHosts([IPAddress.Loopback], extraHost: "wa.tailxxxxx.ts.net");
+        Assert.IsTrue(RemoteHost.IsAllowedHost("wa.tailxxxxx.ts.net", allowed));
+        Assert.IsTrue(RemoteHost.IsAllowedHost("wa.tailxxxxx.ts.net:5090", allowed));
+        Assert.IsFalse(RemoteHost.IsAllowedHost("evil.com", allowed));
+    }
 }

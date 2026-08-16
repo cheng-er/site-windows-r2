@@ -18,7 +18,8 @@ namespace SiteWindows.App.Services;
 
 public sealed class RemoteHost : IAsyncDisposable
 {
-    public static RemoteHost? Instance { get; private set; }
+    private static readonly SerializedHostSlot<RemoteHost> Slot = new();
+    public static RemoteHost? Instance => Slot.Current;
     private WebApplication? _app;
     public int Port { get; private set; }
     public string BoundAddressesText { get; private set; } = "";
@@ -36,7 +37,16 @@ public sealed class RemoteHost : IAsyncDisposable
         public DateTimeOffset? LockedUntil;
     }
 
-    public static async Task<RemoteHost?> StartIfConfiguredAsync(MainViewModel vm)
+    public static Task<RemoteHost?> StartIfConfiguredAsync(MainViewModel vm) =>
+        Slot.EnsureStartedAsync(() => StartConfiguredCoreAsync(vm));
+
+    public static Task<RemoteHost?> RestartIfRunningAsync(MainViewModel vm) =>
+        Slot.RestartAsync(static host => host.DisposeCoreAsync(), () => StartConfiguredCoreAsync(vm));
+
+    public static Task StopAsync() =>
+        Slot.StopAsync(static host => host.DisposeCoreAsync());
+
+    private static async Task<RemoteHost?> StartConfiguredCoreAsync(MainViewModel vm)
     {
         if (!TryResolveListenPort(out var port)) return null;
         if (!RemoteAccessCredential.HasPin)
@@ -44,23 +54,22 @@ public sealed class RemoteHost : IAsyncDisposable
             DiagnosticLog.Default.Write("remote", "\u672a\u8bbe\u7f6e\u8fdc\u7a0b\u53e3\u4ee4\uff0c\u8fdc\u7a0b\u5bbf\u4e3b\u672a\u542f\u52a8");
             return null;
         }
-        if (Instance is not null) return Instance;
         if (BlazorDialogHost.Current is null)
         {
             DiagnosticLog.Default.Write("remote", "BlazorDialogHost.Current \u4e3a\u7a7a\uff0c\u8fdc\u7a0b\u5bbf\u4e3b\u672a\u542f\u52a8");
             return null;
         }
         var host = new RemoteHost();
-        await host.StartAsync(vm, port);
-        Instance = host;
-        return host;
-    }
-
-    public static async Task RestartIfRunningAsync(MainViewModel vm)
-    {
-        if (Instance is { } running)
-            await running.DisposeAsync();
-        await StartIfConfiguredAsync(vm);
+        try
+        {
+            await host.StartAsync(vm, port);
+            return host;
+        }
+        catch
+        {
+            await host.DisposeCoreAsync();
+            throw;
+        }
     }
 
     internal static bool TryResolveEnvironmentPort(out int port)
@@ -79,14 +88,34 @@ public sealed class RemoteHost : IAsyncDisposable
 
     internal static bool TryResolveListenPort(out int port)
     {
-        if (TryResolveEnvironmentPort(out port)) return true;
+        var instance = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+        var raw = Environment.GetEnvironmentVariable("SITE_WINDOWS_REMOTE_PORT");
+        if (string.IsNullOrEmpty(instance) && !string.IsNullOrEmpty(raw))
+            DiagnosticLog.Default.Write("remote", "SITE_WINDOWS_REMOTE_PORT \u5df2\u5ffd\u7565\uff08\u672a\u8bbe SITE_WINDOWS_INSTANCE\uff09");
         var settings = new AppSettingsService();
-        if (settings.RemoteEnabled)
-        {
-            port = settings.RemotePort;
-            return port is >= 1024 and <= 65535;
-        }
+        return TryResolveListenPort(instance, raw, settings.RemoteEnabled, settings.RemotePort, out port);
+    }
+
+    internal static bool TryResolveListenPort(
+        string? instance,
+        string? environmentPort,
+        bool settingsEnabled,
+        int settingsPort,
+        out int port)
+    {
         port = 0;
+        if (!string.IsNullOrEmpty(instance) &&
+            int.TryParse(environmentPort, out var envPort) &&
+            envPort is >= 1024 and <= 65535)
+        {
+            port = envPort;
+            return true;
+        }
+        if (settingsEnabled && settingsPort is >= 1024 and <= 65535)
+        {
+            port = settingsPort;
+            return true;
+        }
         return false;
     }
 
@@ -245,7 +274,6 @@ public sealed class RemoteHost : IAsyncDisposable
         builder.Services.AddSingleton(BlazorDialogHost.Current!);
         builder.Services.AddSingleton(new BlazorAppContext { App = vm, Photos = new RecordPhotoServing() });
         _app = builder.Build();
-        _app.UseStaticFiles();
         _app.Use(async (HttpContext ctx, RequestDelegate next) =>
         {
             if (!IsAllowedHost(ctx.Request.Host.Value, allowed))
@@ -265,6 +293,7 @@ public sealed class RemoteHost : IAsyncDisposable
             }
             await next(ctx);
         });
+        _app.UseStaticFiles();
         _app.UseAuthentication();
         _app.UseAuthorization();
         _app.UseAntiforgery();
@@ -384,13 +413,15 @@ public sealed class RemoteHost : IAsyncDisposable
         return sb.ToString();
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() =>
+        new(Slot.StopIfCurrentAsync(this, static host => host.DisposeCoreAsync()));
+
+    private async Task DisposeCoreAsync()
     {
         if (_app is null) return;
         try { await _app.StopAsync(TimeSpan.FromSeconds(3)); }
         catch (Exception ex) { DiagnosticLog.Default.Write("remote", $"\u505c\u673a\u5f02\u5e38\uff1a{ex.Message}"); }
         await _app.DisposeAsync();
         _app = null;
-        Instance = null;
     }
 }

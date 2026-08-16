@@ -586,13 +586,9 @@ public sealed class SettingsViewModel : ViewModelBase
             Raise();
             RefreshRemoteStatus();
             if (value)
-            {
-                _ = RemoteHost.StartIfConfiguredAsync(_host);
-            }
-            else if (RemoteHost.Instance is { } running)
-            {
-                _ = running.DisposeAsync().AsTask();
-            }
+                _ = ApplyRemoteTransitionAsync(() => RemoteHost.StartIfConfiguredAsync(_host));
+            else
+                _ = ApplyRemoteTransitionAsync(RemoteHost.StopAsync);
         }
     }
 
@@ -611,7 +607,7 @@ public sealed class SettingsViewModel : ViewModelBase
             _settings.RemotePort = value;
             _remotePort = value;
             Raise();
-            _ = RestartRemoteThenRefreshAsync();
+            _ = ApplyRemoteTransitionAsync(() => RemoteHost.RestartIfRunningAsync(_host));
         }
     }
 
@@ -627,7 +623,7 @@ public sealed class SettingsViewModel : ViewModelBase
             Raise();
             Raise(nameof(IsRemoteBindLoopback));
             Raise(nameof(IsRemoteBindTailscale));
-            _ = RestartRemoteThenRefreshAsync();
+            _ = ApplyRemoteTransitionAsync(() => RemoteHost.RestartIfRunningAsync(_host));
         }
     }
 
@@ -648,7 +644,7 @@ public sealed class SettingsViewModel : ViewModelBase
             _settings.RemoteExtraHost = trimmed;
             _remoteExtraHost = trimmed;
             Raise();
-            _ = RestartRemoteThenRefreshAsync();
+            _ = ApplyRemoteTransitionAsync(() => RemoteHost.RestartIfRunningAsync(_host));
         }
     }
 
@@ -693,13 +689,22 @@ public sealed class SettingsViewModel : ViewModelBase
         }
         Raise(nameof(RemoteHasPin));
         RefreshRemoteStatus();
-        if (RemoteHost.Instance is { } running)
-            _ = running.DisposeAsync().AsTask();
+        _ = ApplyRemoteTransitionAsync(RemoteHost.StopAsync);
     }
 
-    private async Task RestartRemoteThenRefreshAsync()
+    private async Task ApplyRemoteTransitionAsync(Func<Task> action)
     {
-        await RemoteHost.RestartIfRunningAsync(_host);
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Default.Write("remote", "\u8fdc\u7a0b\u5bbf\u4e3b\u542f\u52a8\u5931\u8d25\uff1a" + ex.Message);
+            RemoteStatusText = "\u8fdc\u7a0b\u5bbf\u4e3b\u542f\u52a8\u5931\u8d25\uff1a" + ex.Message;
+            RemoteBoundAddressesText = "\u672a\u76d1\u542c";
+            return;
+        }
         RefreshRemoteStatus();
     }
 
