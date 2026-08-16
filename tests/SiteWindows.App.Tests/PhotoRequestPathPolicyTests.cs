@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.Services;
@@ -39,6 +40,55 @@ public sealed class PhotoRequestPathPolicyTests
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, Payload);
         return path;
+    }
+
+    private static string WriteFileAt(string directory, string relative)
+    {
+        var path = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, Payload);
+        return path;
+    }
+
+    private static void CreateDirectoryJunction(string junctionPath, string targetPath)
+    {
+        var comSpec = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+        using var process = Process.Start(new ProcessStartInfo
+        {
+            FileName = comSpec,
+            Arguments = $"/d /c mklink /J \"{junctionPath}\" \"{targetPath}\"",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+        Assert.IsNotNull(process, "mklink 进程启动失败");
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.AreEqual(0, process.ExitCode,
+            $"mklink /J 失败 exit={process.ExitCode} stdout={stdout} stderr={stderr}");
+    }
+
+    private static void AssertJunctionDirectory(string junctionPath)
+    {
+        Assert.IsTrue(Directory.Exists(junctionPath), $"junction 不存在: {junctionPath}");
+        var attributes = new DirectoryInfo(junctionPath).Attributes;
+        Assert.IsTrue(attributes.HasFlag(FileAttributes.Directory), $"非目录: {junctionPath}");
+        Assert.IsTrue(attributes.HasFlag(FileAttributes.ReparsePoint),
+            $"junction 缺少 ReparsePoint: {junctionPath} attributes={attributes}");
+    }
+
+    private static void DeleteJunction(string junctionPath)
+    {
+        if (Directory.Exists(junctionPath))
+            Directory.Delete(junctionPath, recursive: false);
+    }
+
+    private static void DeleteTree(string path)
+    {
+        if (Directory.Exists(path))
+            Directory.Delete(path, recursive: true);
     }
 
     /// <summary>拒绝类用例的阳性对照：先证明根内普通图片能解析，避免环境问题伪装成安全拒绝。</summary>
@@ -212,6 +262,56 @@ public sealed class PhotoRequestPathPolicyTests
         {
             try { if (File.Exists(link)) File.Delete(link); } catch (IOException) { }
             try { File.Delete(outside); } catch (IOException) { }
+        }
+    }
+
+    [TestMethod]
+    public void PhotoRootJunction_IsRejected()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), "cr095a1-root-junction-" + Guid.NewGuid().ToString("N"));
+        var photos = Path.Combine(baseDir, "photos");
+        var junctionRoot = Path.Combine(baseDir, "root_junction");
+        try
+        {
+            Directory.CreateDirectory(photos);
+            WriteFileAt(photos, "inside.jpg");
+            CreateDirectoryJunction(junctionRoot, photos);
+            AssertJunctionDirectory(junctionRoot);
+
+            Assert.IsFalse(
+                PhotoRequestPathPolicy.TryResolveExistingImage(junctionRoot, "inside.jpg", out _, out _),
+                "PhotoRoot 为 junction 时必须拒绝");
+        }
+        finally
+        {
+            DeleteJunction(junctionRoot);
+            DeleteTree(baseDir);
+        }
+    }
+
+    [TestMethod]
+    public void AncestorDirectoryJunctionOutsideRoot_IsRejected()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), "cr095a1-ancestor-junction-" + Guid.NewGuid().ToString("N"));
+        var photos = Path.Combine(baseDir, "photos");
+        var outside = Path.Combine(baseDir, "outside");
+        var linked = Path.Combine(photos, "linked");
+        try
+        {
+            Directory.CreateDirectory(photos);
+            Directory.CreateDirectory(outside);
+            WriteFileAt(outside, "outside.jpg");
+            CreateDirectoryJunction(linked, outside);
+            AssertJunctionDirectory(linked);
+
+            Assert.IsFalse(
+                PhotoRequestPathPolicy.TryResolveExistingImage(photos, "linked/outside.jpg", out _, out _),
+                "根内祖先 junction 指向根外时必须拒绝");
+        }
+        finally
+        {
+            DeleteJunction(linked);
+            DeleteTree(baseDir);
         }
     }
 }
