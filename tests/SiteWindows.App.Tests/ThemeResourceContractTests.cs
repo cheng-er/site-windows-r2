@@ -264,10 +264,6 @@ public sealed class ThemeResourceContractTests
             Assert.IsFalse(frozenHex.IsMatch(source), $"{relative} freezes a light-palette hex brush in code.");
         }
 
-        var dialogWindow = File.ReadAllText(Path.Combine(appDirectory, "Views", "DialogWindow.cs"));
-        StringAssert.Contains(dialogWindow, "DrawerScrimBrush");
-        Assert.IsFalse(dialogWindow.Contains("Color.FromArgb(0x38", StringComparison.Ordinal));
-
         foreach (var relative in new[]
                  {
                      Path.Combine("ViewModels", "MainViewModel.cs"),
@@ -337,7 +333,7 @@ public sealed class ThemeResourceContractTests
         {
             var text = File.ReadAllText(path);
             var trimmed = Regex.Replace(text, @"^\s*<!--.*?-->\s*", string.Empty, RegexOptions.Singleline);
-            if (!Regex.IsMatch(trimmed, @"^<(?:Window|dlg:DialogWindow)\b"))
+            if (!Regex.IsMatch(trimmed, @"^<Window\b"))
                 continue;
 
             var relative = Path.GetRelativePath(appDirectory, path);
@@ -352,6 +348,34 @@ public sealed class ThemeResourceContractTests
         Assert.IsTrue(violations.Count == 0,
             "Every Window-class XAML root must declare Display / ClearType / UseLayoutRounding:\n" +
             string.Join("\n", violations));
+    }
+
+    [TestMethod]
+    public void LegacyWpfDialogs_AreFullyRemoved()
+    {
+        // CR-097：旧 WPF 弹窗已拆除，弹窗一律经 Blazor 承载。防回潮契约——
+        // Views\Dialogs 目录不得存在；src\SiteWindows.App 下 *.cs/*.xaml 全文不得出现该标识符。
+        // 查找串用拼接构造，避免测试自身源码命中 V1 引用清零 grep。
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var dialogsDirectory = Path.Combine(appDirectory, "Views", "Dialogs");
+        var needle = "Dialog" + "Window";
+        Assert.IsFalse(
+            Directory.Exists(dialogsDirectory),
+            $"CR-097 已拆除旧 WPF 弹窗，不得回潮：{Path.GetRelativePath(appDirectory, dialogsDirectory)} 目录不得存在。");
+
+        var offenders = new List<string>();
+        foreach (var pattern in new[] { "*.cs", "*.xaml" })
+        {
+            foreach (var path in Directory.EnumerateFiles(appDirectory, pattern, SearchOption.AllDirectories))
+            {
+                if (File.ReadAllText(path).Contains(needle, StringComparison.Ordinal))
+                    offenders.Add(Path.GetRelativePath(appDirectory, path));
+            }
+        }
+        Assert.IsTrue(
+            offenders.Count == 0,
+            "CR-097 已拆除旧 WPF 弹窗，不得回潮：以下文件仍含 \"" + needle + "\" 标识符：\n" +
+            string.Join("\n", offenders));
     }
 
     [TestMethod]

@@ -1,30 +1,8 @@
-using System.Windows;
 using SiteWindows.Core.Models;
 
-namespace SiteWindows.App.Views.Dialogs;
+namespace SiteWindows.App.ViewModels.Dialogs;
 
-public partial class ProgressImportConfirmDialog
-{
-    public ProgressImportConfirmDialog(ProgressImportImpact impact)
-    {
-        ArgumentNullException.ThrowIfNull(impact);
-        InitializeComponent();
-        DataContext = new ProgressImportConfirmViewModel(impact);
-    }
-
-    public static bool Show(ProgressImportImpact impact)
-    {
-        var window = new ProgressImportConfirmDialog(impact);
-        if (Application.Current?.MainWindow is { IsVisible: true } owner)
-            window.Owner = owner;
-        return window.ShowDialog() == true;
-    }
-
-    private void OnCancel(object sender, RoutedEventArgs e) => Dismiss(false);
-
-    private void OnConfirm(object sender, RoutedEventArgs e) => Dismiss(true);
-}
-
+/// <summary>CR-097A：原随旧 WPF 确认弹窗的代码隐藏文件声明，该文件已拆除，本类迁至 VM 层，类体未改。</summary>
 public sealed class ProgressImportConfirmViewModel
 {
     public ProgressImportConfirmViewModel(ProgressImportImpact impact)

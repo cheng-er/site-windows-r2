@@ -6,7 +6,7 @@ using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Services;
 
-/// <summary>CR-B7：仅将闭环弹窗切到 Blazor，其余交互继续使用 WPF fallback。</summary>
+/// <summary>CR-B7：弹窗一律经 Blazor 承载；宿主未初始化即明确抛错（CR-097 起旧 WPF 弹窗已拆除），Confirm/Alert 仍走 WPF。</summary>
 public sealed class BlazorAppInteraction : IAppInteraction
 {
     private readonly IAppInteraction _fallback;
@@ -18,9 +18,8 @@ public sealed class BlazorAppInteraction : IAppInteraction
 
     public bool ShowNewItem(IWriteHost host, string? presetType = null, NewItemPrefill? prefill = null)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ShowNewItem(host, presetType, prefill);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new NewItemDialogViewModel(
             host, result => dialogHost.Complete(result), prefill);
         if (presetType is not null) viewModel.SelectedType = presetType;
@@ -55,9 +54,8 @@ public sealed class BlazorAppInteraction : IAppInteraction
 
     public bool ShowPromoteItem(IWriteHost host, ItemCardViewModel card)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ShowPromoteItem(host, card);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new PromoteDialogViewModel(
             host, card, result => dialogHost.Complete(result));
         return dialogHost.ShowModal(viewModel);
@@ -74,18 +72,16 @@ public sealed class BlazorAppInteraction : IAppInteraction
 
     public bool ShowAuditLog(IAuditLogStore store, IWriteHost host)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ShowAuditLog(store, host);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new AuditLogViewModel(store, host);
         return dialogHost.ShowModal(viewModel);
     }
 
     public bool ShowWebDavConfig(SyncConfigService service, IWriteHost host)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ShowWebDavConfig(service, host);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new WebDavConfigViewModel(service, host);
         return dialogHost.ShowModal(viewModel);
     }

@@ -343,7 +343,7 @@ public sealed class BlazorDialogFrameworkTests
     }
 
     [TestMethod]
-    public void BlazorAppInteraction_NewAndPromote_WhenHostMissing_DelegateToFallback()
+    public void BlazorAppInteraction_NewAndPromote_WhenHostMissing_Throws()
     {
         var fallback = new RecordingInteraction();
         var interaction = new BlazorAppInteraction(fallback);
@@ -352,13 +352,14 @@ public sealed class BlazorDialogFrameworkTests
         {
             BlazorDialogHost.Current = null;
 
-            Assert.IsFalse(interaction.ShowNewItem(
+            Assert.ThrowsException<InvalidOperationException>(() => interaction.ShowNewItem(
                 null!, ItemTypeSemantics.WorkTask, new NewItemPrefill("fallback")));
-            Assert.IsFalse(interaction.ShowPromoteItem(
+            Assert.ThrowsException<InvalidOperationException>(() => interaction.ShowPromoteItem(
                 null!, NewCard("fallback-promote-item")));
 
-            Assert.IsTrue(fallback.NewItemCalled);
-            Assert.IsTrue(fallback.PromoteCalled);
+            // CR-097：旧 WPF 弹窗已拆除，宿主缺失一律抛错，不再回落。
+            Assert.IsFalse(fallback.NewItemCalled);
+            Assert.IsFalse(fallback.PromoteCalled);
         }
         finally
         {
@@ -367,7 +368,7 @@ public sealed class BlazorDialogFrameworkTests
     }
 
     [TestMethod]
-    public void BlazorAppInteraction_AuditAndWebDav_WhenHostMissing_DelegateToFallback()
+    public void BlazorAppInteraction_AuditAndWebDav_WhenHostMissing_Throws()
     {
         var fallback = new RecordingInteraction();
         var interaction = new BlazorAppInteraction(fallback);
@@ -376,12 +377,13 @@ public sealed class BlazorDialogFrameworkTests
         {
             BlazorDialogHost.Current = null;
 
-            Assert.IsFalse(interaction.ShowAuditLog(new EmptyAuditLogStore(), null!));
-            Assert.IsFalse(interaction.ShowWebDavConfig(
+            Assert.ThrowsException<InvalidOperationException>(() =>
+                interaction.ShowAuditLog(new EmptyAuditLogStore(), null!));
+            Assert.ThrowsException<InvalidOperationException>(() => interaction.ShowWebDavConfig(
                 new SyncConfigService(Path.Combine(Path.GetTempPath(), "b75-fallback-config.json")), null!));
 
-            Assert.IsTrue(fallback.AuditCalled);
-            Assert.IsTrue(fallback.WebDavCalled);
+            Assert.IsFalse(fallback.AuditCalled);
+            Assert.IsFalse(fallback.WebDavCalled);
         }
         finally
         {

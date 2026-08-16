@@ -89,7 +89,7 @@ public sealed class ProgressPageInteractionTests
     }
 
     [TestMethod]
-    public void BlazorProgressPageInteraction_WhenHostMissing_DelegatesMigratedMembers()
+    public void BlazorProgressPageInteraction_WhenHostMissing_ThrowsForMigratedMembers()
     {
         var fallback = new RecordingInteraction
         {
@@ -103,14 +103,16 @@ public sealed class ProgressPageInteractionTests
         {
             BlazorDialogHost.Current = null;
 
-            Assert.IsTrue(interaction.ShowNodeEditor(null!, null));
-            Assert.IsTrue(interaction.ConfirmYearlyPlanReplace(
+            Assert.ThrowsException<InvalidOperationException>(() => interaction.ShowNodeEditor(null!, null));
+            Assert.ThrowsException<InvalidOperationException>(() => interaction.ConfirmYearlyPlanReplace(
                 new ProgressImportImpact(1, 1, Array.Empty<ProgressImportLinkImpact>())));
-            interaction.ShowImportResult(new ProgressImportResult { Cleared = 1, Loaded = 1 });
+            Assert.ThrowsException<InvalidOperationException>(() =>
+                interaction.ShowImportResult(new ProgressImportResult { Cleared = 1, Loaded = 1 }));
 
-            Assert.AreEqual(1, fallback.NodeEditorCalls);
-            Assert.AreEqual(1, fallback.ReplaceCalls);
-            Assert.AreEqual(1, fallback.ResultCalls);
+            // CR-097：三个已迁移成员宿主缺失一律抛错；ConfirmDelete / PickYearlyPlanJson 仍走 fallback，另有用例覆盖。
+            Assert.AreEqual(0, fallback.NodeEditorCalls);
+            Assert.AreEqual(0, fallback.ReplaceCalls);
+            Assert.AreEqual(0, fallback.ResultCalls);
         }
         finally
         {

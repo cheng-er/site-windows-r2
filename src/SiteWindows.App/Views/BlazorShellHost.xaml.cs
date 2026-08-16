@@ -8,7 +8,6 @@ using Microsoft.Web.WebView2.Core;
 using SiteWindows.App.Services;
 using SiteWindows.App.Ui;
 using SiteWindows.App.ViewModels;
-using SiteWindows.App.Views.Dialogs;
 
 namespace SiteWindows.App.Views;
 
@@ -68,8 +67,7 @@ public partial class BlazorShellHost : UserControl
     {
         if (e.PropertyName != nameof(RecurrenceViewModel.IsFormVisible)) return;
         if (_settings is null || !_settings.Recurrence.IsFormVisible) return;
-        Dispatcher.BeginInvoke(() => BlazorDialogHost.Current?.ShowModal(_settings.Recurrence)
-            ?? RecurrenceDialog.Show(_settings.Recurrence));
+        Dispatcher.BeginInvoke(() => BlazorDialogHost.Current?.ShowModal(_settings.Recurrence));
     }
 
     private void OnBlazorWebViewInitialized(object? sender, BlazorWebViewInitializedEventArgs args)
