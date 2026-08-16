@@ -522,6 +522,66 @@ public sealed class B2SyncTests
     }
 
     [TestMethod]
+    public async Task IngestAsync_RepeatedIdenticalFailureIsCountedEachCycleButLoggedOnce()
+    {
+        await using var database = await CreateMigratedDatabaseAsync();
+        const string phoneId = "sj-cr091-deferred-dup";
+        const string text = "CR091 deferred terminal conflict";
+        var writer = OpenWriter(database);
+        var task = await writer.CreateAsync(new ItemDraft
+        {
+            ItemType = "task",
+            Text = text,
+            OriginRef = phoneId,
+        });
+        var closed = await writer.CloseAsync(task.Id, "pc closed result", CloseMode.Normal);
+        var remote = new FakeRemoteStore();
+        var sync = CreateSync(database, remote);
+        const string conflictItems = """
+            [{"id":"sj-cr091-deferred-dup","item_type":"task","canonical_type":"WORK_TASK","text":"CR091 deferred terminal conflict","canonical_status":"DONE","result":"stale phone result","closed_at":"2026-08-13T10:00:00+08:00","closed_at_ms":1786586400000}]
+            """;
+        const string sixCaps = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+
+        SetUplink(remote, conflictItems);
+        var first = await sync.IngestAsync();
+        var failedAfterFirst = (await database.GetEditLogsAsync())
+            .Count(log => log.Result == "failed" && log.ItemId == phoneId);
+        Assert.AreEqual(1, first.FailedItems);
+        Assert.IsTrue(first.Failures.Any(failure => failure.Reason.Contains("旧终态快照与已有终态冲突", StringComparison.Ordinal)));
+        Assert.AreEqual(1, failedAfterFirst);
+
+        var second = await sync.IngestAsync();
+        var third = await sync.IngestAsync();
+        var failedAfterRepeat = (await database.GetEditLogsAsync())
+            .Count(log => log.Result == "failed" && log.ItemId == phoneId);
+        Assert.AreEqual(1, second.FailedItems);
+        Assert.AreEqual(1, third.FailedItems);
+        Assert.AreEqual(1, failedAfterRepeat);
+
+        SetUplink(remote, conflictItems, capabilities: sixCaps);
+        var reasonChanged = await sync.IngestAsync();
+        var failedAfterReasonChange = (await database.GetEditLogsAsync())
+            .Count(log => log.Result == "failed" && log.ItemId == phoneId);
+        Assert.AreEqual(1, reasonChanged.FailedItems);
+        Assert.IsTrue(reasonChanged.Failures.Any(failure =>
+            failure.Reason.Contains("canonical_six_statuses 快照的终态必须携带 status_updated_at_ms", StringComparison.Ordinal)));
+        Assert.AreEqual(2, failedAfterReasonChange);
+
+        SetUplink(
+            remote,
+            $$"""[{"id":"{{phoneId}}","item_type":"task","canonical_type":"WORK_TASK","text":"{{text}}","canonical_status":"{{closed.CanonicalStatus}}","result":{{JsonSerializer.Serialize(closed.Result)}},"closed_at":{{JsonSerializer.Serialize(closed.ClosedAt)}},"closed_at_ms":{{closed.ClosedAtMillis}}}]""");
+        var matched = await sync.IngestAsync();
+        Assert.AreEqual(0, matched.FailedItems);
+
+        SetUplink(remote, conflictItems);
+        var afterClear = await sync.IngestAsync();
+        var failedAfterClear = (await database.GetEditLogsAsync())
+            .Count(log => log.Result == "failed" && log.ItemId == phoneId);
+        Assert.AreEqual(1, afterClear.FailedItems);
+        Assert.AreEqual(3, failedAfterClear);
+    }
+
+    [TestMethod]
     public async Task IngestAsync_RejectsSameIdCanonicalTypeMutationWithoutChangingTheExistingRecord()
     {
         await using var database = await CreateMigratedDatabaseAsync();

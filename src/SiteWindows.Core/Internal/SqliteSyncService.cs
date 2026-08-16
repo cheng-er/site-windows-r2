@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -28,6 +29,8 @@ internal sealed class SqliteSyncService(
     {
         "安全", "质量", "进度", "协调",
     };
+
+    private readonly ConcurrentDictionary<string, string> _lastRecordedFailureReason = new(StringComparer.Ordinal);
 
     public async Task<IngestResult> IngestAsync(CancellationToken cancellationToken = default)
     {
@@ -253,6 +256,7 @@ internal sealed class SqliteSyncService(
                     snapshot.Capabilities);
                 accumulator.Add(outcome);
                 incoming[item.ItemId] = item;
+                _lastRecordedFailureReason.TryRemove("items|" + parsed.FailureId, out _);
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException)
             {
@@ -4354,6 +4358,14 @@ internal sealed class SqliteSyncService(
         {
             accumulator.FailedItems++;
         }
+
+        var dedupeKey = stream + "|" + itemId;
+        if (_lastRecordedFailureReason.TryGetValue(dedupeKey, out var previous)
+            && string.Equals(previous, reason, StringComparison.Ordinal))
+        {
+            return; // 同一失败重复出现：只计数，不再写 edit_log
+        }
+        _lastRecordedFailureReason[dedupeKey] = reason;
 
         await ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
