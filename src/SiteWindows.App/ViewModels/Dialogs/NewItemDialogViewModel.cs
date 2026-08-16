@@ -198,6 +198,13 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
     /// <summary>工作任务截止留空 → 待补全提示条。</summary>
     public bool ShowDueHint => IsWorkTask && string.IsNullOrWhiteSpace(DueAtText);
 
+    private int _prefillGeneration;
+    public int PrefillGeneration
+    {
+        get => _prefillGeneration;
+        private set => Set(ref _prefillGeneration, value);
+    }
+
     private bool _hasSniffSuggestion;
     public bool HasSniffSuggestion
     {
@@ -309,6 +316,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         if (!string.IsNullOrWhiteSpace(_sniffSuggestion.RemindAt))
             RemindAtText = FormatInput(_sniffSuggestion.RemindAt);
         HasSniffSuggestion = false;
+        PrefillGeneration++;
     }
 
     private static string DescribeSniff(AiSniffSuggestion suggestion)

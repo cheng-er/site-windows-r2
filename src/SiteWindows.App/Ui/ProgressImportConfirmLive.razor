@@ -5,7 +5,7 @@
   <div class="dlg-head">
     <h2>确认清空并导入年度计划</h2>
     <button class="dlg-close" type="button" aria-label="关闭"
-            @onclick="() => BlazorDialogHost.Current!.Complete(false)">×</button>
+            @onclick="() => AppThread.Post(() => BlazorDialogHost.Current!.Complete(false))">×</button>
   </div>
 
   <div class="dlg-confirm" style="margin-top:18px">
@@ -26,9 +26,9 @@
 
   <div class="dlg-actions">
     <button class="btn second" type="button"
-            @onclick="() => BlazorDialogHost.Current!.Complete(false)">取消</button>
+            @onclick="() => AppThread.Post(() => BlazorDialogHost.Current!.Complete(false))">取消</button>
     <button class="btn primary" type="button"
-            @onclick="() => BlazorDialogHost.Current!.Complete(true)">清空并导入</button>
+            @onclick="() => AppThread.Post(() => BlazorDialogHost.Current!.Complete(true))">清空并导入</button>
   </div>
 </div>
 

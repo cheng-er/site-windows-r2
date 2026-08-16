@@ -1,41 +1,44 @@
 @using System.ComponentModel
+@using System.Windows.Input
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Ui
 @inject BlazorDialogHost Host
 @implements IDisposable
 
 <div class="dlg-content">
   <div class="dlg-head">
     <h2>@Vm.TitleText</h2>
-    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="() => AppThread.Post(() => Host.Cancel())">×</button>
   </div>
 
   @if (Vm.IsAdd)
   {
     <div class="dlg-label">节点名称</div>
-    <input id="progress-node-title" class="input" @bind="Vm.Title" @bind:event="oninput" />
+    <SeedInput Id="progress-node-title" Class="input" Value="@Vm.Title" OnCommit="v => Vm.Title = v" />
 
     <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
       <span class="lab">编号</span>
-      <input class="input" @bind="Vm.Sequence" @bind:event="oninput" />
+      <SeedInput Class="input" Value="@Vm.Sequence" OnCommit="v => Vm.Sequence = v" />
     </div>
     <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
       <span class="lab">分组</span>
-      <input class="input" @bind="Vm.Level1" @bind:event="oninput" />
+      <SeedInput Class="input" Value="@Vm.Level1" OnCommit="v => Vm.Level1 = v" />
     </div>
     <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
       <span class="lab">单元</span>
-      <input class="input" @bind="Vm.Unit" @bind:event="oninput" />
+      <SeedInput Class="input" Value="@Vm.Unit" OnCommit="v => Vm.Unit = v" />
     </div>
     <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
       <span class="lab">工作面</span>
-      <input class="input" @bind="Vm.Workface" @bind:event="oninput" />
+      <SeedInput Class="input" Value="@Vm.Workface" OnCommit="v => Vm.Workface = v" />
     </div>
     <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
       <span class="lab">层级</span>
-      <input class="input" @bind="Vm.Hierarchy" @bind:event="oninput" />
+      <SeedInput Class="input" Value="@Vm.Hierarchy" OnCommit="v => Vm.Hierarchy = v" />
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--ink2)">
-      <input type="checkbox" @bind="Vm.IsLeaf" />
+      <input type="checkbox" checked="@Vm.IsLeaf"
+             @onchange="e => AppThread.Post(() => Vm.IsLeaf = e.Value is true)" />
       叶子节点
     </label>
   }
@@ -49,19 +52,20 @@
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px">
     <label>
       <span class="lab">计划开始</span>
-      <input class="input" style="margin-top:4px" @bind="Vm.PlannedStart" @bind:event="oninput" />
+      <SeedInput Class="input" Style="margin-top:4px" Value="@Vm.PlannedStart" OnCommit="v => Vm.PlannedStart = v" />
     </label>
     <label>
       <span class="lab">目标完成</span>
-      <input class="input" style="margin-top:4px" @bind="Vm.TargetFinish" @bind:event="oninput" />
+      <SeedInput Class="input" Style="margin-top:4px" Value="@Vm.TargetFinish" OnCommit="v => Vm.TargetFinish = v" />
     </label>
   </div>
 
   <div style="margin-top:18px;font-size:14px;font-weight:600;color:var(--ink2)">执行状态</div>
   <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
     <span class="lab">状态</span>
-    <select class="selectbox" style="width:100%;height:40px" @bind="Vm.Status">
-      @foreach (var status in Vm.StatusOptions)
+    <select class="selectbox" style="width:100%;height:40px" value="@Vm.Status"
+            @onchange="e => AppThread.Post(() => Vm.Status = e.Value as string ?? Vm.Status)">
+      @foreach (var status in AppThread.Snapshot(Vm.StatusOptions))
       {
         <option value="@status">@status</option>
       }
@@ -69,24 +73,25 @@
   </div>
   <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
     <span class="lab">实际完成</span>
-    <input class="input" @bind="Vm.ActualFinishDate" @bind:event="oninput" />
+    <SeedInput Class="input" Value="@Vm.ActualFinishDate" OnCommit="v => Vm.ActualFinishDate = v" />
   </div>
   <div class="dlg-label">进度 %</div>
-  <input class="input" @bind="Vm.LatestProgress" @bind:event="oninput" />
+  <SeedInput Class="input" Value="@Vm.LatestProgress" OnCommit="v => Vm.LatestProgress = v" />
   <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--ink2)">
-    <input type="checkbox" @bind="Vm.NeedsReport" />
+    <input type="checkbox" checked="@Vm.NeedsReport"
+           @onchange="e => AppThread.Post(() => Vm.NeedsReport = e.Value is true)" />
     需要上报
   </label>
 
   <div style="margin-top:18px;font-size:14px;font-weight:600;color:var(--ink2)">滞后处置</div>
   <label class="dlg-label" style="margin-top:4px" for="progress-delay-reason">原因</label>
-  <textarea id="progress-delay-reason" class="input dlg-textarea" @bind="Vm.DelayReason" @bind:event="oninput"></textarea>
+  <SeedArea Id="progress-delay-reason" Class="input dlg-textarea" Value="@Vm.DelayReason" OnCommit="v => Vm.DelayReason = v" />
   <label class="dlg-label" style="margin-top:10px" for="progress-impact">影响</label>
-  <textarea id="progress-impact" class="input dlg-textarea" @bind="Vm.ImpactAssessment" @bind:event="oninput"></textarea>
+  <SeedArea Id="progress-impact" Class="input dlg-textarea" Value="@Vm.ImpactAssessment" OnCommit="v => Vm.ImpactAssessment = v" />
   <label class="dlg-label" style="margin-top:10px" for="progress-recovery">追回措施</label>
-  <textarea id="progress-recovery" class="input dlg-textarea" @bind="Vm.RecoveryAction" @bind:event="oninput"></textarea>
+  <SeedArea Id="progress-recovery" Class="input dlg-textarea" Value="@Vm.RecoveryAction" OnCommit="v => Vm.RecoveryAction = v" />
   <label class="dlg-label" style="margin-top:10px" for="progress-delay-note">备注</label>
-  <textarea id="progress-delay-note" class="input dlg-textarea" @bind="Vm.DelayNote" @bind:event="oninput"></textarea>
+  <SeedArea Id="progress-delay-note" Class="input dlg-textarea" Value="@Vm.DelayNote" OnCommit="v => Vm.DelayNote = v" />
   <div class="dlg-hint" style="margin-top:4px">示例 2026-08-09</div>
 
   @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
@@ -95,22 +100,21 @@
   }
 
   <div class="dlg-actions">
-    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="Cancel">取消</button>
-    <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)" @onclick="Submit">保存</button>
+    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.CancelCommand)">取消</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)" @onclick="() => Exec(Vm.SubmitCommand)">保存</button>
   </div>
 </div>
 
 @code {
     [Parameter] public ProgressNodeEditDialogViewModel Vm { get; set; } = default!;
 
-    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Vm.PropertyChanged += OnVmChanged);
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs args) =>
         _ = InvokeAsync(StateHasChanged);
 
-    private void Submit() => Vm.SubmitCommand.Execute(null);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
-    private void Cancel() => Vm.CancelCommand.Execute(null);
-
-    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
 }

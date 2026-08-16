@@ -1,6 +1,8 @@
 @using System.ComponentModel
+@using System.Windows.Input
 @using SiteWindows.App.Services
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Ui
 @implements IDisposable
 @inject BlazorDialogHost Host
 
@@ -11,26 +13,26 @@
   </div>
 
   <div style="display:grid;grid-template-columns:150px 10px 150px 10px minmax(0,1fr) 10px auto 10px auto;align-items:center;margin:16px 0 10px">
-    <input class="input" @bind="Vm.FromDate" @bind:event="oninput" placeholder="开始日期 yyyy-MM-dd" />
+    <SeedInput Class="input" Value="@Vm.FromDate" OnCommit="v => Vm.FromDate = v" Placeholder="开始日期 yyyy-MM-dd" />
     <span></span>
-    <input class="input" @bind="Vm.ToDate" @bind:event="oninput" placeholder="结束日期 yyyy-MM-dd" />
+    <SeedInput Class="input" Value="@Vm.ToDate" OnCommit="v => Vm.ToDate = v" Placeholder="结束日期 yyyy-MM-dd" />
     <span></span>
-    <input class="input" @bind="Vm.Keyword" @bind:event="oninput" placeholder="事项 ID 关键字" />
+    <SeedInput Class="input" Value="@Vm.Keyword" OnCommit="v => Vm.Keyword = v" Placeholder="事项 ID 关键字" />
     <span></span>
-    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="Query">查询</button>
+    <button class="btn second" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.QueryCommand)">查询</button>
     <span></span>
-    <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="Export">导出 jsonl</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.ExportCommand)">导出 jsonl</button>
   </div>
 
   <div style="flex:1;min-height:0;border:1px solid var(--hair2);border-radius:8px;background:var(--panel);overflow:auto">
     <div style="display:grid;grid-template-columns:180px 80px 140px 70px minmax(0,1fr) 80px;min-width:700px;background:var(--side);border-bottom:1px solid var(--hair2);padding:10px 12px;color:var(--ink2);font-size:13px">
       <span>时间</span><span>来源</span><span>表.字段</span><span>操作</span><span>旧值 / 新值</span><span>结果</span>
     </div>
-    @foreach (var changeSet in Vm.ChangeSets)
+    @foreach (var changeSet in AppThread.Snapshot(Vm.ChangeSets))
     {
       <div style="min-width:700px">
         <div style="background:var(--canvas);padding:8px 12px;border-bottom:1px solid var(--hair2);color:var(--ink2);font-size:13px">@changeSet.HeaderText</div>
-        @foreach (var entry in changeSet.Entries)
+        @foreach (var entry in AppThread.Snapshot(changeSet.Entries))
         {
           <div style="display:grid;grid-template-columns:180px 80px 140px 70px minmax(0,1fr) 80px;gap:0;margin:0 12px;padding:9px 0;border-bottom:1px solid var(--hair2);font-size:12px;color:var(--ink2)">
             <span style="font-variant-numeric:tabular-nums">@entry.At</span>
@@ -51,16 +53,15 @@
 @code {
     [Parameter] public AuditLogViewModel Vm { get; set; } = default!;
 
-    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Vm.PropertyChanged += OnVmChanged);
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs args) =>
         _ = InvokeAsync(StateHasChanged);
 
-    private void Query() => Vm.QueryCommand.Execute(null);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
-    private void Export() => Vm.ExportCommand.Execute(null);
+    private void Close() => AppThread.Post(() => Host.Complete(true));
 
-    private void Close() => Host.Complete(true);
-
-    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
 }

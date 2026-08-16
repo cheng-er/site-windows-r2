@@ -1,13 +1,14 @@
 @using Microsoft.AspNetCore.Components.Web
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Ui
 @using SiteWindows.Core.Models
 @implements IDisposable
 @inject BlazorDialogHost Host
 
 @if (Host.ActiveDialog is not null)
 {
-  <div class="scrim" @onclick="Host.Cancel"></div>
+  <div class="scrim" @onclick="() => AppThread.Post(() => Host.Cancel())"></div>
   <div class="dlg" role="dialog" aria-modal="true" tabindex="-1"
        @onkeydown="OnKeyDown" @onclick:stopPropagation="true">
     @if (Host.ActiveDialog is CloseItemDialogViewModel closeItem)
@@ -58,14 +59,14 @@
 }
 
 @code {
-    protected override void OnInitialized() => Host.Changed += OnHostChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Host.Changed += OnHostChanged);
 
     private void OnHostChanged() => _ = InvokeAsync(StateHasChanged);
 
     private void OnKeyDown(KeyboardEventArgs args)
     {
-        if (args.Key == "Escape") Host.Cancel();
+        if (args.Key == "Escape") AppThread.Post(() => Host.Cancel());
     }
 
-    public void Dispose() => Host.Changed -= OnHostChanged;
+    public void Dispose() => AppThread.Post(() => Host.Changed -= OnHostChanged);
 }

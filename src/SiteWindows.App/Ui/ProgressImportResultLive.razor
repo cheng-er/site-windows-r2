@@ -5,7 +5,7 @@
   <div class="dlg-head">
     <h2>年度计划导入结果</h2>
     <button class="dlg-close" type="button" aria-label="关闭"
-            @onclick="() => BlazorDialogHost.Current!.Complete(true)">×</button>
+            @onclick="() => AppThread.Post(() => BlazorDialogHost.Current!.Complete(true))">×</button>
   </div>
 
   <div style="display:flex;align-items:center;gap:8px;background:var(--good-bg);border-radius:8px;padding:10px 12px;margin-top:16px;color:var(--good);font-size:13.5px;font-weight:600">
@@ -28,7 +28,7 @@
   <div class="dlg-hint" style="margin-top:6px">如需恢复历史计划，可使用每日数据库备份回滚。</div>
   <div class="dlg-actions" style="margin-top:18px">
     <button class="btn primary" type="button"
-            @onclick="() => BlazorDialogHost.Current!.Complete(true)">知道了</button>
+            @onclick="() => AppThread.Post(() => BlazorDialogHost.Current!.Complete(true))">知道了</button>
   </div>
 </div>
 

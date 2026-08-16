@@ -1,15 +1,18 @@
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Ui
+@using System.Windows.Input
+@implements IDisposable
 @inject BlazorDialogHost Host
 
 <div class="dlg-content">
   <div class="dlg-head">
     <h2>@Vm.DialogTitle</h2>
-    <button class="dlg-close" type="button" aria-label="关闭" @onclick="Host.Cancel">×</button>
+    <button class="dlg-close" type="button" aria-label="关闭" @onclick="() => AppThread.Post(() => Host.Cancel())">×</button>
   </div>
   <div class="dlg-subtitle">@Vm.Subtitle</div>
   <label class="dlg-label" for="close-result">结果如何？</label>
-  <textarea id="close-result" class="input dlg-textarea" @bind="Vm.ResultText" @bind:event="oninput"
-            autofocus placeholder="@Vm.ResultHint"></textarea>
+  <SeedArea Id="close-result" Class="input dlg-textarea" Value="@Vm.ResultText" OnCommit="v => Vm.ResultText = v"
+            Placeholder="@Vm.ResultHint" autofocus="autofocus" />
   <div class="dlg-hint">@Vm.ResultHint</div>
 
   @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
@@ -21,7 +24,7 @@
   {
     <div class="dlg-actions">
       <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)"
-              @onclick="Submit">提交</button>
+              @onclick="() => Exec(Vm.RequestCloseCommand)">提交</button>
     </div>
   }
   else
@@ -29,9 +32,9 @@
     <div class="dlg-confirm">
       <div class="dlg-confirm-text">@Vm.ConfirmationText</div>
       <div class="dlg-actions">
-        <button class="btn second" type="button" @onclick="Back">返回</button>
+        <button class="btn second" type="button" @onclick="() => Exec(Vm.BackCommand)">返回</button>
         <button class="btn primary" type="button" disabled="@(!Vm.CanSubmit)"
-                @onclick="Confirm">@Vm.ConfirmButtonText</button>
+                @onclick="() => Exec(Vm.ConfirmCommand)">@Vm.ConfirmButtonText</button>
       </div>
     </div>
   }
@@ -40,16 +43,13 @@
 @code {
     [Parameter] public CloseItemDialogViewModel Vm { get; set; } = default!;
 
-    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Vm.PropertyChanged += OnVmChanged);
 
     private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
         _ = InvokeAsync(StateHasChanged);
 
-    private void Submit() => Vm.RequestCloseCommand.Execute(null);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
-    private void Back() => Vm.BackCommand.Execute(null);
-
-    private void Confirm() => Vm.ConfirmCommand.Execute(null);
-
-    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
 }

@@ -1,0 +1,22 @@
+@using SiteWindows.App.Ui
+<textarea id="@Id" class="@Class" placeholder="@Placeholder" style="@Style"
+          value="@_seed" @oninput="OnInput" @attributes="AdditionalAttributes"></textarea>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public Action<string>? OnCommit { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string Class { get; set; } = "input";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    // CR-093H A 方案：只在组件创建时取一次，永不再赋值 → 渲染树该属性恒等 → 框架永不回写 DOM。
+    private string _seed = "";
+    protected override void OnInitialized() => _seed = Value ?? "";
+    private void OnInput(ChangeEventArgs e)
+    {
+        var text = e.Value as string ?? "";
+        AppThread.Post(() => OnCommit?.Invoke(text));
+    }
+}

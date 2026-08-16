@@ -1,6 +1,8 @@
 @using System.ComponentModel
+@using System.Windows.Input
 @using SiteWindows.App.Services
 @using SiteWindows.App.ViewModels.Dialogs
+@using SiteWindows.App.Ui
 @implements IDisposable
 @inject BlazorDialogHost Host
 
@@ -11,18 +13,19 @@
   </div>
 
   <label class="dlg-label" style="margin-top:16px">服务器地址</label>
-  <input class="input" @bind="Vm.Url" @bind:event="oninput" />
+  <SeedInput Class="input" Value="@Vm.Url" OnCommit="v => Vm.Url = v" />
 
   <label class="dlg-label" style="margin-top:13px">用户名</label>
-  <input class="input" @bind="Vm.NewUsername" @bind:event="oninput" placeholder="@Vm.UsernamePlaceholder" />
+  <SeedInput Class="input" Value="@Vm.NewUsername" OnCommit="v => Vm.NewUsername = v" Placeholder="@Vm.UsernamePlaceholder" />
 
   <label class="dlg-label" style="margin-top:13px">密码</label>
-  <input class="input" type="password" autocomplete="new-password"
-         @bind="Vm.NewPassword" @bind:event="oninput" placeholder="@Vm.PasswordPlaceholder" />
+  <SeedInput Class="input" Type="password" Value="@Vm.NewPassword" OnCommit="v => Vm.NewPassword = v"
+             Placeholder="@Vm.PasswordPlaceholder" autocomplete="new-password" />
   <div style="margin-top:4px;color:var(--ink2);font-size:13px">密码仅保存在本机 config.json，界面不回显。</div>
 
   <label style="display:flex;align-items:center;gap:8px;margin-top:16px;color:var(--ink2);font-size:13.5px">
-    <input type="checkbox" @bind="Vm.IsSyncEnabled" />
+    <input type="checkbox" checked="@Vm.IsSyncEnabled"
+           @onchange="e => AppThread.Post(() => Vm.IsSyncEnabled = e.Value is true)" />
     启用同步
   </label>
 
@@ -40,24 +43,24 @@
 @code {
     [Parameter] public WebDavConfigViewModel Vm { get; set; } = default!;
 
-    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Vm.PropertyChanged += OnVmChanged);
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(WebDavConfigViewModel.Saved) && Vm.Saved)
-            Host.Complete(true);
+            AppThread.Post(() => Host.Complete(true));
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private void Save()
+    private void Save() => AppThread.Post(() =>
     {
         Vm.SaveCommand.Execute(null);
         // 当前 VM 的 Saved 是只读自动属性，保存成功时未发 Saved 通知；
         // 在命令返回点按同一事实源收口，不改 VM 逻辑，也不影响未来 Saved 通知。
         if (Vm.Saved) Host.Complete(true);
-    }
+    });
 
-    private void Cancel() => Host.Complete(false);
+    private void Cancel() => AppThread.Post(() => Host.Complete(false));
 
-    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
 }

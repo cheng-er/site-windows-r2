@@ -1,6 +1,8 @@
 @using System.ComponentModel
+@using System.Windows.Input
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.Services
+@using SiteWindows.App.Ui
 @implements IDisposable
 @inject BlazorDialogHost Host
 
@@ -11,19 +13,21 @@
   </div>
 
   <label class="dlg-label" style="margin-top:16px">内容</label>
-  <textarea class="input dlg-textarea" @bind="Vm.Content" @bind:event="oninput"></textarea>
+  <SeedArea Class="input dlg-textarea" Value="@Vm.Content" OnCommit="v => Vm.Content = v" />
 
   <label class="dlg-label" style="margin-top:13px">节奏</label>
   <div style="display:grid;grid-template-columns:minmax(0,1fr) 10px 150px;align-items:center">
-    <select class="selectbox" @bind="Vm.RhythmKind">
-      @foreach (var kind in Vm.RhythmKinds)
+    <select class="selectbox" value="@Vm.RhythmKind"
+            @onchange="e => AppThread.Post(() => Vm.RhythmKind = e.Value as string ?? Vm.RhythmKind)">
+      @foreach (var kind in AppThread.Snapshot(Vm.RhythmKinds))
       {
         <option value="@kind">@kind</option>
       }
     </select>
     <span></span>
-    <select class="selectbox" @bind="Vm.RhythmParameter">
-      @foreach (var parameter in Vm.RhythmParameters)
+    <select class="selectbox" value="@Vm.RhythmParameter"
+            @onchange="e => AppThread.Post(() => Vm.RhythmParameter = e.Value as string ?? Vm.RhythmParameter)">
+      @foreach (var parameter in AppThread.Snapshot(Vm.RhythmParameters))
       {
         <option value="@parameter">@parameter</option>
       }
@@ -31,11 +35,11 @@
   </div>
 
   <label class="dlg-label" style="margin-top:13px">下一次到期时刻</label>
-  <input class="input" @bind="Vm.DueAtText" @bind:event="oninput" />
+  <SeedInput Class="input" Value="@Vm.DueAtText" OnCommit="v => Vm.DueAtText = v" />
   <div style="margin-top:4px;color:var(--ink2);font-size:13px">示例 2026-08-14 17:00</div>
 
   <label class="dlg-label" style="margin-top:13px">提前几天提醒</label>
-  <input class="input" style="width:100px" @bind="Vm.LeadDaysText" @bind:event="oninput" />
+  <SeedInput Class="input" Style="width:100px" Value="@Vm.LeadDaysText" OnCommit="v => Vm.LeadDaysText = v" />
 
   @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
   {
@@ -44,25 +48,26 @@
 
   <div class="dlg-actions" style="margin-top:18px">
     <button class="btn second" type="button" @onclick="Cancel">取消</button>
-    <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="Save">保存规则</button>
+    <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.SaveCommand)">保存规则</button>
   </div>
 </div>
 
 @code {
     [Parameter] public RecurrenceViewModel Vm { get; set; } = default!;
 
-    protected override void OnInitialized() => Vm.PropertyChanged += OnVmChanged;
+    protected override void OnInitialized() => AppThread.Post(() => Vm.PropertyChanged += OnVmChanged);
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(RecurrenceViewModel.IsFormVisible) && !Vm.IsFormVisible)
-            Host.Complete(true);
+            AppThread.Post(() => Host.Complete(true));
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private void Save() => Vm.SaveCommand.Execute(null);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
-    private void Cancel() => Host.Complete(false);
+    private void Cancel() => AppThread.Post(() => Host.Complete(false));
 
-    public void Dispose() => Vm.PropertyChanged -= OnVmChanged;
+    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
 }
