@@ -1,5 +1,7 @@
 # 80 · CR-092D — CR-092C 验收补正：宿主生命周期串行化 + Host 全管线门禁
 
+> **2026-08-16 设计方验收：核心实现提交 `59aa227` 保留，但本单暂不闭环。** Host 全管线与串行槽代码成立；A7 暴露 `SettingsLive` 的绑定模式 radio 不写 VM，且“8 个重叠 Restart”测试实际为顺序调用。后续唯一执行入口为 `设计\83-CR-092E-绑定模式入口与并发证据补正.md`；不得 amend/revert `59aa227`，CR-094 继续冻结。
+
 > Designer: Codex（接任）｜2026-08-16｜前置：CR-092C 实现提交 `6083b35`，**设计方验收未通过**
 > **agent A 专用**：主树 `D:\CCSwitch\claude\site-windows-r2`，分支 `master`。本单完成前不得开工 CR-094，不得读写 agent B 的 worktree。
 
