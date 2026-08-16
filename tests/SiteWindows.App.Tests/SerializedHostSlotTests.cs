@@ -33,8 +33,8 @@ public sealed class SerializedHostSlotTests
         var first = slot.EnsureStartedAsync(Start);
         await entered.Task;
         var second = slot.EnsureStartedAsync(Start);
-        await Task.Delay(40);
         Assert.AreEqual(1, starts);
+        Assert.IsFalse(second.IsCompleted);
         release.SetResult(host);
         Assert.AreSame(host, await first);
         Assert.AreSame(host, await second);
@@ -48,9 +48,14 @@ public sealed class SerializedHostSlotTests
         var slot = new SerializedHostSlot<FakeHost>();
         var active = 0;
         var maxActive = 0;
+        var starts = 0;
+        var stops = 0;
+        var firstStopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         Task<FakeHost?> Start()
         {
+            Interlocked.Increment(ref starts);
             var n = Interlocked.Increment(ref active);
             int snap;
             do
@@ -60,19 +65,40 @@ public sealed class SerializedHostSlotTests
             return Task.FromResult<FakeHost?>(new FakeHost());
         }
 
-        Task Stop(FakeHost _)
+        async Task Stop(FakeHost _)
         {
+            var n = Interlocked.Increment(ref stops);
+            if (n == 1)
+            {
+                firstStopEntered.TrySetResult();
+                await releaseFirstStop.Task;
+            }
             Interlocked.Decrement(ref active);
-            return Task.CompletedTask;
         }
 
         Assert.IsNotNull(await slot.EnsureStartedAsync(Start));
+        Assert.AreEqual(1, Volatile.Read(ref starts));
+        Assert.AreEqual(1, Volatile.Read(ref active));
+
         var restarts = new Task[8];
-        for (var i = 0; i < restarts.Length; i++)
+        restarts[0] = slot.RestartAsync(Stop, Start);
+        await firstStopEntered.Task;
+        for (var i = 1; i < restarts.Length; i++)
             restarts[i] = slot.RestartAsync(Stop, Start);
+
+        Assert.AreEqual(8, restarts.Count(t => !t.IsCompleted));
+        for (var i = 1; i < restarts.Length; i++)
+            Assert.IsFalse(restarts[i].IsCompleted);
+        Assert.AreEqual(1, Volatile.Read(ref starts));
+        Assert.AreEqual(1, Volatile.Read(ref stops));
+        Assert.AreEqual(1, Volatile.Read(ref active));
+
+        releaseFirstStop.SetResult();
         await Task.WhenAll(restarts);
         Assert.AreEqual(1, Volatile.Read(ref active));
         Assert.AreEqual(1, Volatile.Read(ref maxActive));
+        Assert.AreEqual(8, Volatile.Read(ref stops));
+        Assert.AreEqual(9, Volatile.Read(ref starts));
         Assert.IsNotNull(slot.Current);
     }
 

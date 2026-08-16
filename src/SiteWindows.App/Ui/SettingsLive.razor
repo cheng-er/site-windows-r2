@@ -404,15 +404,11 @@
         AppThread.Post(() => { if (Vm is not null) Vm.RemoteExtraHost = text; });
     }
 
-    private void OnBindLoopback(ChangeEventArgs e)
-    {
-        if (e.Value is true) AppThread.Post(() => Vm?.SetRemoteBindLoopback());
-    }
+    private void OnBindLoopback() =>
+        AppThread.Post(() => Vm?.SetRemoteBindLoopback());
 
-    private void OnBindTailscale(ChangeEventArgs e)
-    {
-        if (e.Value is true) AppThread.Post(() => Vm?.SetRemoteBindTailscale());
-    }
+    private void OnBindTailscale() =>
+        AppThread.Post(() => Vm?.SetRemoteBindTailscale());
 
     private void SaveRemotePin()
     {
