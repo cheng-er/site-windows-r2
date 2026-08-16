@@ -1,0 +1,21 @@
+﻿{
+  "vault_dir": "",
+  "site_record_dir": "records",
+  "data_dir": ".",
+  "port": 0,
+  "listen_host": "127.0.0.1",
+  "webdav": {
+    "enabled": false,
+    "url": "",
+    "username": "",
+    "password": "",
+    "downlink_path": "",
+    "mobile_path": ""
+  },
+  "ai": {
+    "enabled": false,
+    "base_url": "",
+    "api_key": "",
+    "model": ""
+  }
+}
