@@ -1,4 +1,5 @@
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Windows.Input
@@ -19,7 +20,7 @@
 
     <div class="sechead"><h4>未闭环问题</h4><span class="hint">按分类浏览，点击问题进入卷宗</span></div>
     <div class="wall">
-      @foreach (var col in Vm.Columns)
+      @foreach (var col in AppThread.Snapshot(Vm.Columns))
       {
         <div class="wallband">
           <div class="sechead">
@@ -29,7 +30,7 @@
           @if (col.Cards.Count > 0)
           {
             <div class="wallcards">
-              @foreach (var card in col.Cards)
+              @foreach (var card in AppThread.Snapshot(col.Cards))
               {
                 <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
                   <div class="rbody">
@@ -73,13 +74,13 @@
       <div class="statcard">
         <div class="stathd">
           <b>@Vm.MonthCategoryTitle</b>
-          <button type="button" class="qbtn" @onclick="() => Vm.MonthCategoryTable = !Vm.MonthCategoryTable">切表格</button>
+          <button type="button" class="qbtn" @onclick="() => AppThread.Post(() => Vm.MonthCategoryTable = !Vm.MonthCategoryTable)">切表格</button>
         </div>
         @if (!Vm.MonthCategoryTable)
         {
-          @foreach (var row in Vm.MonthCategoryRows) { @BarRow(row, false) }
+          @foreach (var row in AppThread.Snapshot(Vm.MonthCategoryRows)) { @BarRow(row, false) }
           <div class="legend">
-            @foreach (var item in Vm.MonthCategoryLegend)
+            @foreach (var item in AppThread.Snapshot(Vm.MonthCategoryLegend))
             {
               <span class="kind"><i style="background:@BrushCss(item.DotBrush)"></i>@item.Label</span>
             }
@@ -87,20 +88,20 @@
         }
         else
         {
-          @foreach (var row in Vm.MonthCategoryRows) { @KvRow(row) }
+          @foreach (var row in AppThread.Snapshot(Vm.MonthCategoryRows)) { @KvRow(row) }
         }
       </div>
 
       <div class="statcard">
         <div class="stathd">
           <b>严重度分布</b>
-          <button type="button" class="qbtn" @onclick="() => Vm.SeverityTable = !Vm.SeverityTable">切表格</button>
+          <button type="button" class="qbtn" @onclick="() => AppThread.Post(() => Vm.SeverityTable = !Vm.SeverityTable)">切表格</button>
         </div>
         @if (!Vm.SeverityTable)
         {
-          @foreach (var row in Vm.SeverityRows) { @BarRow(row, false) }
+          @foreach (var row in AppThread.Snapshot(Vm.SeverityRows)) { @BarRow(row, false) }
           <div class="legend">
-            @foreach (var item in Vm.SeverityLegend)
+            @foreach (var item in AppThread.Snapshot(Vm.SeverityLegend))
             {
               <span class="kind"><i style="background:@BrushCss(item.DotBrush)"></i>@item.Label</span>
             }
@@ -108,7 +109,7 @@
         }
         else
         {
-          @foreach (var row in Vm.SeverityRows) { @KvRow(row) }
+          @foreach (var row in AppThread.Snapshot(Vm.SeverityRows)) { @KvRow(row) }
         }
       </div>
 
@@ -121,15 +122,15 @@
       <div class="statcard">
         <div class="stathd">
           <b>高频部位</b><span class="hint">按出现次数 · 前五</span>
-          <button type="button" class="qbtn" @onclick="() => Vm.TopAreaTable = !Vm.TopAreaTable">切表格</button>
+          <button type="button" class="qbtn" @onclick="() => AppThread.Post(() => Vm.TopAreaTable = !Vm.TopAreaTable)">切表格</button>
         </div>
         @if (!Vm.TopAreaTable)
         {
-          @foreach (var row in Vm.TopAreaRows) { @BarRow(row, true) }
+          @foreach (var row in AppThread.Snapshot(Vm.TopAreaRows)) { @BarRow(row, true) }
         }
         else
         {
-          @foreach (var row in Vm.TopAreaRows) { @KvRow(row) }
+          @foreach (var row in AppThread.Snapshot(Vm.TopAreaRows)) { @KvRow(row) }
         }
         @if (Vm.TopAreaRows.Count == 0)
         {
@@ -140,12 +141,12 @@
       <div class="statcard">
         <div class="stathd">
           <b>近 6 月趋势</b>
-          <button type="button" class="qbtn" @onclick="() => Vm.TrendTable = !Vm.TrendTable">切表格</button>
+          <button type="button" class="qbtn" @onclick="() => AppThread.Post(() => Vm.TrendTable = !Vm.TrendTable)">切表格</button>
         </div>
         @if (!Vm.TrendTable)
         {
           <div class="trend">
-            @foreach (var row in Vm.TrendRows)
+            @foreach (var row in AppThread.Snapshot(Vm.TrendRows))
             {
               <div class="trendcol">
                 <span>@row.CountText</span>
@@ -160,7 +161,7 @@
         }
         else
         {
-          @foreach (var row in Vm.TrendRows)
+          @foreach (var row in AppThread.Snapshot(Vm.TrendRows))
           {
             <div class="kv"><span>@row.Label</span><b>@row.CountText</b></div>
           }
@@ -172,7 +173,7 @@
           <b>超期未闭环</b>
           <span class="cnt crit">@Vm.OverdueCountText</span>
         </div>
-        @foreach (var row in Vm.OverdueRows)
+        @foreach (var row in AppThread.Snapshot(Vm.OverdueRows))
         {
           <div class="kv" @onclick="() => Exec(row.OpenCommand, row)" style="cursor:pointer">
             <span>
@@ -195,9 +196,10 @@
     <div class="sechead"><h4>已闭环档案</h4><span class="cnt">@Vm.ArchiveCountText</span></div>
     <label class="fsearch">
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-      <input @bind="Vm.ArchiveSearch" @bind:event="oninput" placeholder="搜索已闭环问题" />
+      <input value="@Vm.ArchiveSearch" placeholder="搜索已闭环问题"
+             @oninput="e => AppThread.Post(() => Vm.ArchiveSearch = e.Value as string ?? string.Empty)" />
     </label>
-    @foreach (var row in Vm.ClosedRows)
+    @foreach (var row in AppThread.Snapshot(Vm.ClosedRows))
     {
       <div class="rcard" @onclick="() => Exec(row.OpenCommand, row)">
         <div class="rbody">
@@ -213,7 +215,7 @@
           @if (row.HasRectifyPhotos)
           {
             <div class="photos">
-              @foreach (var photo in row.RectifyPhotos)
+              @foreach (var photo in AppThread.Snapshot(row.RectifyPhotos))
               {
                 var src = Context.Photos.ImgSrc(photo);
                 if (src is not null)
@@ -250,7 +252,7 @@
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        HookAll();
+        AppThread.Post(HookAll);
     }
 
     private void HookAll()
@@ -297,7 +299,8 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     private static string BrushCss(Brush? brush) =>
         brush is SolidColorBrush s ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : "var(--accent)";
@@ -312,5 +315,5 @@
 
     private RenderFragment KvRow(BarRowViewModel row) => @<div class="kv"><span>@row.Label</span><b>@row.CountText</b></div>;
 
-    public void Dispose() => ClearHooks();
+    public void Dispose() => AppThread.Post(ClearHooks);
 }
