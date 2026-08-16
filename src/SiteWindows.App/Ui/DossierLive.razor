@@ -4,6 +4,7 @@
 @using System.Windows.Input
 @using System.Windows.Media
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @implements IDisposable
 @inject BlazorAppContext Context
 
@@ -42,7 +43,7 @@ else
     @if (Vm.HasPhotos)
     {
       <div class="dphotos">
-        @foreach (var photo in Vm.Item.Photos)
+        @foreach (var photo in AppThread.Snapshot(Vm.Item.Photos))
         {
           var src = Context.Photos.ImgSrc(photo);
           if (src is not null)
@@ -68,7 +69,7 @@ else
           <b>下一步清单</b>
           <span class="hint">@Vm.Item.NextStepProgressText</span>
         </div>
-        @foreach (var step in Vm.ChecklistSteps)
+        @foreach (var step in AppThread.Snapshot(Vm.ChecklistSteps))
         {
           <div class="step @(step.IsDone ? "dim" : null)">
             <button type="button" class="ringbtn" disabled="@(!step.CanToggle)"
@@ -82,7 +83,7 @@ else
     }
 
     <div class="dcard">
-      @foreach (var row in Vm.InfoRows)
+      @foreach (var row in AppThread.Snapshot(Vm.InfoRows))
       {
         if (row.Value != "—")
         {
@@ -96,11 +97,11 @@ else
     {
       <div class="hint" style="margin-top:8px">暂无时间线记录</div>
     }
-    @foreach (var sec in Vm.TimelineSections)
+    @foreach (var sec in AppThread.Snapshot(Vm.TimelineSections))
     {
       <div class="tl-sec">
         <b>@sec.Header</b>
-        @foreach (var e in sec.Entries)
+        @foreach (var e in AppThread.Snapshot(sec.Entries))
         {
           <div class="tl-row">
             <span class="tl-t">@e.TimeText</span>
@@ -138,7 +139,7 @@ else
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
 
-    protected override void OnInitialized() => HookAll();
+    protected override void OnInitialized() => AppThread.Post(HookAll);
 
     private void HookAll()
     {
@@ -149,7 +150,7 @@ else
         HookCol(Vm.InfoRows);
         HookCol(Vm.ChecklistSteps);
         HookCol(Vm.TimelineSections);
-        foreach (var step in Vm.ChecklistSteps) HookInpc(step);
+        foreach (var step in AppThread.Snapshot(Vm.ChecklistSteps)) HookInpc(step);
     }
 
     private void HookInpc(INotifyPropertyChanged o)
@@ -185,7 +186,8 @@ else
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     /// <summary>P7：第一行 trim 后与标题完全相等则跳过该行；只做字符串相等。</summary>
     private static string BodyText(string? text, string title)
@@ -209,5 +211,5 @@ else
         catch { /* 打开失败静默忽略，与 DossierDrawer.OnPhotoClick 同 */ }
     }
 
-    public void Dispose() => ClearHooks();
+    public void Dispose() => AppThread.Post(ClearHooks);
 }

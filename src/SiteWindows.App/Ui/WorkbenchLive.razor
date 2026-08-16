@@ -1,6 +1,8 @@
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
+@using System.Windows.Input
 @implements IDisposable
 
 <div class="page">
@@ -11,7 +13,7 @@
   else
   {
     <div class="tiles">
-      @foreach (var tile in Vm.StatTiles)
+      @foreach (var tile in AppThread.Snapshot(Vm.StatTiles))
       {
         <div class="tile">
           <div class="lab"><i style="background:@TileCap(tile.Label)"></i>@tile.Label</div>
@@ -21,15 +23,15 @@
       }
     </div>
 
-    @foreach (var group in Vm.ReminderGroups)
+    @foreach (var group in AppThread.Snapshot(Vm.ReminderGroups))
     {
       <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.Count</span>
         <span class="hint">行点开卷宗 · 悬停出操作</span></div>
-      @foreach (var item in group.Items)
+      @foreach (var item in AppThread.Snapshot(group.Items))
       {
-        <div class="row" @onclick="() => Vm.OpenCommand.Execute(item)">
+        <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
           <button class="ringbtn" title="完成"
-                  @onclick="() => Vm.CompleteCommand.Execute(item)" @onclick:stopPropagation="true">
+                  @onclick="() => Exec(Vm.CompleteCommand, item)" @onclick:stopPropagation="true">
             <span class="ring @(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)"></span>
           </button>
           <span class="body">
@@ -37,7 +39,7 @@
             <span class="m"><span class="kind"><i class="@(item.Card.IsSiteIssue ? "crit" : "acc")"></i>@item.Card.TypeLabel</span></span>
           </span>
           <span class="acts">
-            <button class="qbtn" @onclick="() => Vm.PostponeCommand.Execute(item)" @onclick:stopPropagation="true">推迟</button>
+            <button class="qbtn" @onclick="() => Exec(Vm.PostponeCommand, item)" @onclick:stopPropagation="true">推迟</button>
           </span>
           <span class="duecol">
             <b class="@(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)">@item.DueMainText</b>
@@ -51,9 +53,9 @@
     {
       <div class="sechead"><h4>待补全</h4><span class="cnt">@Vm.CompletionQueue.Count</span>
         <span class="hint">缺字段，补完才好推进</span></div>
-      @foreach (var item in Vm.CompletionQueue)
+      @foreach (var item in AppThread.Snapshot(Vm.CompletionQueue))
       {
-        <div class="row" @onclick="() => Vm.OpenCommand.Execute(item)">
+        <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
           <span class="body">
             <span class="t">@item.Title</span>
             <span class="m">
@@ -65,7 +67,7 @@
             </span>
           </span>
           <span class="chip">@item.MissingText</span>
-          <button class="softbtn" @onclick="() => Vm.ConfirmCommand.Execute(item)" @onclick:stopPropagation="true">确认入账</button>
+          <button class="softbtn" @onclick="() => Exec(Vm.ConfirmCommand, item)" @onclick:stopPropagation="true">确认入账</button>
         </div>
       }
     }
@@ -75,16 +77,45 @@
 @code {
     [Inject] public BlazorAppContext Context { get; set; } = default!;
     private WorkbenchViewModel? Vm => Context.App.Workbench;
-    private readonly List<INotifyCollectionChanged> _hooked = [];
+    private readonly List<INotifyPropertyChanged> _inpc = [];
+    private readonly List<INotifyCollectionChanged> _cols = [];
 
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        ((INotifyPropertyChanged)Vm).PropertyChanged += OnVmChanged;
-        Hook(Vm.StatTiles); Hook(Vm.ReminderGroups); Hook(Vm.CompletionQueue);
+        AppThread.Post(HookAll);
     }
 
-    private void Hook(INotifyCollectionChanged c) { c.CollectionChanged += OnCollectionChanged; _hooked.Add(c); }
+    private void HookAll()
+    {
+        ClearHooks();
+        if (Vm is null) return;
+        HookInpc(Vm);
+        HookCol(Vm.StatTiles);
+        HookCol(Vm.ReminderGroups);
+        HookCol(Vm.CompletionQueue);
+    }
+
+    private void HookInpc(INotifyPropertyChanged o)
+    {
+        o.PropertyChanged += OnVmChanged;
+        _inpc.Add(o);
+    }
+
+    private void HookCol(INotifyCollectionChanged c)
+    {
+        c.CollectionChanged += OnCollectionChanged;
+        _cols.Add(c);
+    }
+
+    private void ClearHooks()
+    {
+        foreach (var o in _inpc) o.PropertyChanged -= OnVmChanged;
+        foreach (var c in _cols) c.CollectionChanged -= OnCollectionChanged;
+        _inpc.Clear();
+        _cols.Clear();
+    }
+
     private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
     private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
 
@@ -96,9 +127,8 @@
         _ => "var(--good)",
     };
 
-    public void Dispose()
-    {
-        if (Vm is not null) ((INotifyPropertyChanged)Vm).PropertyChanged -= OnVmChanged;
-        foreach (var c in _hooked) c.CollectionChanged -= OnCollectionChanged;
-    }
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
+
+    public void Dispose() => AppThread.Post(ClearHooks);
 }

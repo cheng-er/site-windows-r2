@@ -1,4 +1,5 @@
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Windows.Input
@@ -45,11 +46,13 @@
     <div class="filters">
       <label class="fsearch">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-        <input @bind="Vm.Keyword" @bind:event="oninput" placeholder="搜索编号、节点、单元或进展" />
+        <input value="@_seed" placeholder="搜索编号、节点、单元或进展"
+               @oninput="e => AppThread.Post(() => Vm.Keyword = e.Value as string ?? string.Empty)" />
       </label>
       <label class="selectbox"><b>状态</b>
-        <select @bind="Vm.SelectedStatus">
-          @foreach (var o in Vm.StatusOptions) { <option value="@o">@o</option> }
+        <select value="@Vm.SelectedStatus"
+                @onchange="e => AppThread.Post(() => Vm.SelectedStatus = e.Value as string ?? Vm.SelectedStatus)">
+          @foreach (var o in AppThread.Snapshot(Vm.StatusOptions)) { <option value="@o">@o</option> }
         </select>
       </label>
       <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearFiltersCommand)">清除筛选</button>
@@ -72,7 +75,7 @@
               <span style="float:right;color:var(--ink3);font-size:12.5px">状态</span>
             </div>
             <div class="lane" style="width:@(TrackPx)px">
-              @foreach (var tick in Vm.TimeTicks)
+              @foreach (var tick in AppThread.Snapshot(Vm.TimeTicks))
               {
                 <span class="tick" style="left:@(Pct(tick.OffsetFraction))%"><span>@tick.Label</span></span>
               }
@@ -83,7 +86,7 @@
             </div>
           </div>
 
-          @foreach (var row in Vm.Rows)
+          @foreach (var row in AppThread.Snapshot(Vm.Rows))
           {
             if (row is GanttGroupRowViewModel g)
             {
@@ -111,7 +114,7 @@
                   </div>
                 </div>
                 <div class="lane" style="width:@(TrackPx)px;height:@(n.RowHeight)px">
-                  @foreach (var tick in Vm.TimeTicks)
+                  @foreach (var tick in AppThread.Snapshot(Vm.TimeTicks))
                   {
                     <span class="tick" style="left:@(Pct(tick.OffsetFraction))%"></span>
                   }
@@ -186,7 +189,7 @@
               <h4>关联事项</h4>
               <span class="hint">@Vm.RelatedCountText</span>
             </div>
-            @foreach (var rel in Vm.RelatedItems)
+            @foreach (var rel in AppThread.Snapshot(Vm.RelatedItems))
             {
               <div class="rel" @onclick="() => Exec(Vm.OpenRelatedCommand, rel)">
                 <div class="t">@rel.Title</div>
@@ -213,6 +216,9 @@
     private ProgressViewModel? Vm => Context.App.Progress;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
+    // CR-093H A 组：_seed 仅在 OnInitialized 取一次 VM 值，永不再赋值（替换 CR-093 第二步影子字段）。
+    // 渲染树里 value 恒等于上一帧 → diff 无差异 → 框架永不回写 DOM value。
+    private string _seed = "";
 
     private int TrackPx =>
         Vm is null
@@ -222,8 +228,9 @@
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        Vm.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76));
-        HookAll();
+        _seed = Vm.Keyword ?? "";
+        AppThread.Post(() => Vm.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76)));
+        AppThread.Post(HookAll);
     }
 
     private void HookAll()
@@ -235,7 +242,7 @@
         HookCol(Vm.TimeTicks);
         HookCol(Vm.RelatedItems);
         HookCol(Vm.Groups);
-        foreach (var row in Vm.Rows)
+        foreach (var row in AppThread.Snapshot(Vm.Rows))
         {
             HookInpc(row);
             if (row is GanttNodeRowViewModel nodeRow) HookInpc(nodeRow.Node);
@@ -277,7 +284,8 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     private static string Pct(double fraction) => $"{Math.Clamp(fraction, 0, 1) * 100:0.##}";
 
@@ -294,5 +302,5 @@
     private static string StatusChip(ProgressNodeRowViewModel n) =>
         n.IsLate ? "st-late" : n.IsCompleted ? "st-done" : n.IsActive ? "st-act" : "dim";
 
-    public void Dispose() => ClearHooks();
+    public void Dispose() => AppThread.Post(ClearHooks);
 }
