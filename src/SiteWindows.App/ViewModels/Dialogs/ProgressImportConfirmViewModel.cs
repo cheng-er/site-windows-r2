@@ -2,7 +2,7 @@ using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels.Dialogs;
 
-/// <summary>CR-097A：原声明在已拆除的 ProgressImportConfirmDialog.xaml.cs 内，迁至 VM 层，类体未改。</summary>
+/// <summary>CR-097A：原随旧 WPF 确认弹窗的代码隐藏文件声明，该文件已拆除，本类迁至 VM 层，类体未改。</summary>
 public sealed class ProgressImportConfirmViewModel
 {
     public ProgressImportConfirmViewModel(ProgressImportImpact impact)
