@@ -9,9 +9,27 @@ namespace SiteWindows.App.Services;
 /// <summary>W3-F：命名 Mutex 保证单实例，命名管道逐条投递激活动作。</summary>
 public sealed class SingleInstanceService : IDisposable
 {
-    private const string MutexName = @"Local\SiteWindows.App.SingleInstance";
-    private static string ActivationPipeName =>
-        $"SiteWindows.App.ActivationPipe.{Process.GetCurrentProcess().SessionId}";
+    internal static string MutexName
+    {
+        get
+        {
+            var suffix = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+            return string.IsNullOrEmpty(suffix)
+                ? @"Local\SiteWindows.App.SingleInstance"
+                : @"Local\SiteWindows.App.SingleInstance." + suffix;
+        }
+    }
+
+    internal static string ActivationPipeName
+    {
+        get
+        {
+            var baseName = $"SiteWindows.App.ActivationPipe.{Process.GetCurrentProcess().SessionId}";
+            var suffix = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+            return string.IsNullOrEmpty(suffix) ? baseName : baseName + "." + suffix;
+        }
+    }
+
     private const int ActivationPayloadCapacity = 4096;
     private const string ActivationMessageName = "SiteWindows.App.ActivateWindow";
     private static readonly nint BroadcastWindow = new(0xffff);

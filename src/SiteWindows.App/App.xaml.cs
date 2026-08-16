@@ -1,5 +1,6 @@
 using System.Windows;
 using SiteWindows.App.Services;
+using SiteWindows.App.Ui;
 using SiteWindows.App.ViewModels;
 
 namespace SiteWindows.App;
@@ -65,6 +66,7 @@ public partial class App : System.Windows.Application
         _singleInstance.ActivationRequested += OnInstanceActivation;
         WindowsNotificationService.Activated += OnToastActivated;
 
+        AppThread.Dispatcher = Dispatcher;
         _shell = new MainWindow();
         MainWindow = _shell;
         _shell.ViewModel.Initialized += OnViewModelInitialized;
@@ -153,6 +155,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (RemoteHost.Instance is { } r) await r.DisposeAsync();
         _shell?.Close();
         Shutdown();
     }
@@ -188,6 +191,7 @@ public partial class App : System.Windows.Application
         foreach (var action in _pendingToastActions.ToArray())
             _ = DispatchToastActionAsync(action);
         _pendingToastActions.Clear();
+        _ = RemoteHost.StartIfConfiguredAsync(_shell.ViewModel);
     }
 
     private void OnToastActivated(ToastAction action) => _ = DispatchToastActionAsync(action);

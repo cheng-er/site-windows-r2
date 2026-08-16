@@ -1,4 +1,5 @@
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Windows.Input
@@ -13,18 +14,21 @@
   {
     <div class="filters">
       <label class="selectbox"><b>类型</b>
-        <select @bind="Vm.TypeFilter">
-          @foreach (var o in Vm.TypeOptions) { <option value="@o">@o</option> }
+        <select value="@Vm.TypeFilter"
+                @onchange="e => AppThread.Post(() => Vm.TypeFilter = e.Value as string ?? Vm.TypeFilter)">
+          @foreach (var o in AppThread.Snapshot(Vm.TypeOptions)) { <option value="@o">@o</option> }
         </select>
       </label>
       <label class="selectbox"><b>状态</b>
-        <select @bind="Vm.StatusFilter">
-          @foreach (var o in Vm.StatusOptions) { <option value="@o">@o</option> }
+        <select value="@Vm.StatusFilter"
+                @onchange="e => AppThread.Post(() => Vm.StatusFilter = e.Value as string ?? Vm.StatusFilter)">
+          @foreach (var o in AppThread.Snapshot(Vm.StatusOptions)) { <option value="@o">@o</option> }
         </select>
       </label>
       <label class="selectbox"><b>优先级</b>
-        <select @bind="Vm.PriorityFilter">
-          @foreach (var o in Vm.PriorityOptions) { <option value="@o">@o</option> }
+        <select value="@Vm.PriorityFilter"
+                @onchange="e => AppThread.Post(() => Vm.PriorityFilter = e.Value as string ?? Vm.PriorityFilter)">
+          @foreach (var o in AppThread.Snapshot(Vm.PriorityOptions)) { <option value="@o">@o</option> }
         </select>
       </label>
       <span class="fcount">@Vm.SummaryText</span>
@@ -37,9 +41,9 @@
         <span>批量改优先级</span>
         <label class="selectbox rowsel"><b>设为</b>
           <select value="@Vm.SelectedBatchPriority"
-                  @onchange="e => Vm.SelectedBatchPriority = e.Value as string"
+                  @onchange="e => AppThread.Post(() => Vm.SelectedBatchPriority = e.Value as string)"
                   @onclick:stopPropagation="true">
-            @foreach (var opt in Vm.BatchPriorityOptions)
+            @foreach (var opt in AppThread.Snapshot(Vm.BatchPriorityOptions))
             {
               <option value="@opt" selected="@(opt == Vm.SelectedBatchPriority)">@opt</option>
             }
@@ -57,14 +61,14 @@
       <div class="err">@Vm.ErrorText</div>
     }
 
-    @foreach (var group in Vm.Groups)
+    @foreach (var group in AppThread.Snapshot(Vm.Groups))
     {
       <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.CountText</span></div>
-      @foreach (var row in group.Rows)
+      @foreach (var row in AppThread.Snapshot(group.Rows))
       {
         <div class="row @(row.IsChecklistExpanded ? "expanded" : null)" @onclick="() => Exec(row.OpenCommand, row)">
           <input type="checkbox" class="cbx" checked="@row.IsChecked"
-                 @onchange="e => row.IsChecked = e.Value is true"
+                 @onchange="e => AppThread.Post(() => row.IsChecked = e.Value is true)"
                  @onclick:stopPropagation="true" />
           <button type="button" class="ringbtn" title="完成"
                   @onclick="() => Exec(row.RingCommand, row)" @onclick:stopPropagation="true">
@@ -94,7 +98,7 @@
                   {
                     <div class="err">@row.ChecklistErrorText</div>
                   }
-                  @foreach (var step in row.ChecklistSteps)
+                  @foreach (var step in AppThread.Snapshot(row.ChecklistSteps))
                   {
                     <div class="step @(step.IsDone ? "dim" : null)">
                       <button type="button" class="ringbtn" disabled="@(!step.CanToggle)"
@@ -109,25 +113,25 @@
             }
           </div>
           <select class="selectbox rowsel" value="@row.SelectedStatus" title="状态（选择即保存）"
-                  @onchange="e => row.SelectedStatus = e.Value as string ?? row.SelectedStatus"
+                  @onchange="e => AppThread.Post(() => row.SelectedStatus = e.Value as string ?? row.SelectedStatus)"
                   @onclick:stopPropagation="true">
             @if (!IsListed(TodoRowViewModel.StatusChoices, row.SelectedStatus))
             {
               <option value="@row.SelectedStatus" selected disabled>@row.SelectedStatus</option>
             }
-            @foreach (var opt in TodoRowViewModel.StatusChoices)
+            @foreach (var opt in AppThread.Snapshot(TodoRowViewModel.StatusChoices))
             {
               <option value="@opt" selected="@(opt == row.SelectedStatus)">@opt</option>
             }
           </select>
           <select class="selectbox rowsel" value="@row.SelectedPriority" title="优先级（督办/跟进/记录，选择即保存）"
-                  @onchange="e => row.SelectedPriority = e.Value as string ?? row.SelectedPriority"
+                  @onchange="e => AppThread.Post(() => row.SelectedPriority = e.Value as string ?? row.SelectedPriority)"
                   @onclick:stopPropagation="true">
             @if (!IsListed(TodoRowViewModel.PriorityChoices, row.SelectedPriority))
             {
               <option value="@row.SelectedPriority" selected disabled>@row.SelectedPriority</option>
             }
-            @foreach (var opt in TodoRowViewModel.PriorityChoices)
+            @foreach (var opt in AppThread.Snapshot(TodoRowViewModel.PriorityChoices))
             {
               <option value="@opt" selected="@(opt == row.SelectedPriority)">@opt</option>
             }
@@ -154,7 +158,7 @@
     </div>
     @if (Vm.IsCompletedExpanded)
     {
-      @foreach (var row in Vm.CompletedRows)
+      @foreach (var row in AppThread.Snapshot(Vm.CompletedRows))
       {
         <div class="row dim" @onclick="() => Exec(row.OpenCommand, row)">
           <span class="ring done"></span>
@@ -184,7 +188,7 @@
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        HookAll();
+        AppThread.Post(HookAll);
     }
 
     private void HookAll()
@@ -204,13 +208,13 @@
     private void HookRows()
     {
         if (Vm is null) return;
-        foreach (var g in Vm.Groups)
-            foreach (var row in g.Rows)
+        foreach (var g in AppThread.Snapshot(Vm.Groups))
+            foreach (var row in AppThread.Snapshot(g.Rows))
             {
                 HookInpc(row);
                 if (row.ChecklistSteps is INotifyCollectionChanged steps)
                     HookCol(steps);
-                foreach (var step in row.ChecklistSteps) HookInpc(step);
+                foreach (var step in AppThread.Snapshot(row.ChecklistSteps)) HookInpc(step);
             }
     }
 
@@ -242,7 +246,8 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     private static bool IsListed(IReadOnlyList<string> choices, string? value)
     {
@@ -254,5 +259,5 @@
         return false;
     }
 
-    public void Dispose() => ClearHooks();
+    public void Dispose() => AppThread.Post(ClearHooks);
 }

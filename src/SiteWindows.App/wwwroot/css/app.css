@@ -358,3 +358,9 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .dlg-confirm{margin-top:16px;padding:12px;background:var(--crit-bg);border-radius:8px}
 .dlg-confirm-text{color:var(--crit);font-size:13.5px;line-height:1.5}
 .dlg-confirm .dlg-actions{margin-top:12px}
+
+/* CR-092 web nav */
+.webnav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 32px 8px;background:var(--canvas);border-bottom:1px solid var(--hair)}
+.webnav button{font:inherit;font-size:13.5px;font-weight:500;padding:7px 14px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink2);cursor:pointer}
+.webnav button:hover{background:var(--accent-soft);color:var(--accent)}
+.webnav button.on{background:var(--accent);color:var(--on-accent)}

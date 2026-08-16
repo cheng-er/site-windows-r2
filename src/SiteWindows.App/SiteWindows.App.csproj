@@ -20,6 +20,8 @@
     <!-- 品牌图标：石墨玻璃底 + 白色玻璃衬线斜体「E」+ 小地球记忆点，窗口/任务栏/exe/托盘统一来源 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Razor SDK 默认不拉 Microsoft.AspNetCore.App.Internal.Assets（blazor.web.js 的来源），Web SDK 才拉；此属性显式打开 -->
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
   <ItemGroup>
     <!-- 托盘图标运行时经 pack URI 读取同一 app.ico，不再 GDI 手绘 -->
@@ -34,6 +36,8 @@
     <!-- 只消费 Core 公开契约（IQueryService / ISchemaMigrator / SiteWindowsCoreFactory），不改 Core -->
     <ProjectReference Include="..\SiteWindows.Core\SiteWindows.Core.csproj" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="SiteWindows.App.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- W3-F：未打包 WPF 的原生 Windows Toast 构建与激活；版本按交付锁定。 -->

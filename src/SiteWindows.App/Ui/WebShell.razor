@@ -1,0 +1,86 @@
+@using System.ComponentModel
+@using System.Windows.Input
+@using SiteWindows.App.Services
+@using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
+@implements IDisposable
+@inject BlazorAppContext Context
+
+<div class="shell @(IsDark ? "dark" : null)">
+  <nav class="webnav">
+    <button type="button" class="@(_pageKey == "workbench" ? "on" : null)" @onclick='() => Go("workbench")'>今日工作台</button>
+    <button type="button" class="@(_pageKey == "todo" ? "on" : null)" @onclick='() => Go("todo")'>待办管理</button>
+    <button type="button" class="@(_pageKey == "stream" ? "on" : null)" @onclick='() => Go("stream")'>记录</button>
+    <button type="button" class="@(_pageKey == "issues" ? "on" : null)" @onclick='() => Go("issues")'>问题库</button>
+    <button type="button" class="@(_pageKey == "progress" ? "on" : null)" @onclick='() => Go("progress")'>工程进度</button>
+    <button type="button" class="@(_pageKey == "settings" ? "on" : null)" @onclick='() => Go("settings")'>设置与同步</button>
+  </nav>
+  @switch (_pageKey)
+  {
+    case "workbench":
+      <WorkbenchLive @key="_pageKey" />
+      break;
+    case "todo":
+      <TodoLive @key="_pageKey" />
+      break;
+    case "stream":
+      <RecordLive @key="_pageKey" />
+      break;
+    case "issues":
+      <IssuesLive @key="_pageKey" />
+      break;
+    case "progress":
+      <ProgressLive @key="_pageKey" />
+      break;
+    case "settings":
+      <SettingsLive @key="_pageKey" />
+      break;
+  }
+
+  @if (Context.App.IsDrawerOpen)
+  {
+    <div class="scrim" @onclick="() => Exec(Context.App.CloseDrawerCommand)"></div>
+    <aside class="drawer">
+      <DossierLive />
+    </aside>
+  }
+
+  <DialogHost />
+</div>
+
+@code {
+    private bool IsDark;
+    private string _pageKey = "workbench";
+
+    protected override void OnInitialized()
+    {
+        Context.App.PropertyChanged += OnAppChanged;
+        ThemeService.Changed += OnThemeChanged;
+        IsDark = ThemeService.IsDark(ThemeService.CurrentMode);
+    }
+
+    private void Go(string key)
+    {
+        _pageKey = key;
+        if (key == "settings")
+            AppThread.Post(() => Context.App.Settings?.RefreshRegistryState());
+    }
+
+    private void OnAppChanged(object? sender, PropertyChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void OnThemeChanged() => _ = InvokeAsync(() =>
+    {
+        IsDark = ThemeService.IsDark(ThemeService.CurrentMode);
+        StateHasChanged();
+    });
+
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
+
+    public void Dispose()
+    {
+        Context.App.PropertyChanged -= OnAppChanged;
+        ThemeService.Changed -= OnThemeChanged;
+    }
+}

@@ -1,0 +1,7 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Web
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width" />
+<title>工程管理</title><base href="/" /><link rel="stylesheet" href="css/app.css" /></head>
+<body><WebShell @rendermode="NoPrerender" /><script src="_framework/blazor.web.js"></script></body></html>
+@code { private static readonly IComponentRenderMode NoPrerender = new InteractiveServerRenderMode(prerender: false); }
