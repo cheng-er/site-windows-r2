@@ -130,4 +130,46 @@ public sealed class AppThreadTests
             AppThread.Dispatcher = previous;
         }
     }
+
+    [TestMethod]
+    public void Snapshot_AfterDispatcherShutdown_DoesNotThrow_ReturnsEmptyOrLast()
+    {
+        var previous = AppThread.Dispatcher;
+        Dispatcher? appDispatcher = null;
+        using var ready = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            appDispatcher = Dispatcher.CurrentDispatcher;
+            ready.Set();
+            Dispatcher.Run();
+        }) { IsBackground = true, Name = "AppThreadTests.ShutdownSta" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.IsTrue(ready.Wait(TimeSpan.FromSeconds(5)), "STA dispatcher did not start.");
+        AppThread.Dispatcher = appDispatcher!;
+        try
+        {
+            appDispatcher!.InvokeShutdown();
+            Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5)), "STA dispatcher did not exit.");
+
+            IReadOnlyList<int>? snap = null;
+            Exception? thrown = null;
+            try
+            {
+                snap = AppThread.Snapshot(new[] { 1, 2, 3 });
+            }
+            catch (Exception ex)
+            {
+                thrown = ex;
+            }
+
+            Assert.IsNull(thrown, thrown?.ToString());
+            Assert.IsNotNull(snap);
+            Assert.AreEqual(0, snap.Count);
+        }
+        finally
+        {
+            AppThread.Dispatcher = previous;
+        }
+    }
 }

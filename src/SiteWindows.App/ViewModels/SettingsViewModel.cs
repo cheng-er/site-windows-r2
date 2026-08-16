@@ -45,6 +45,11 @@ public sealed class SettingsViewModel : ViewModelBase
         OpenWebDavConfigCommand = new RelayCommand(_ => OpenWebDavConfig());
         OpenAuditLogCommand = new RelayCommand(_ => AppInteraction.Current.ShowAuditLog(_auditLogStore, _host));
         ExchangePeerCommand = new RelayCommand(async _ => await ExchangeAsync(), _ => MultiEndpointEnabled && !IsPeerExchanging);
+        SetRemotePinCommand = new RelayCommand(_ => SetRemotePin());
+        ClearRemotePinCommand = new RelayCommand(_ => ClearRemotePin());
+        _remoteEnabled = settings.RemoteEnabled;
+        _remotePort = settings.RemotePort;
+        RefreshRemoteStatus();
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
         {
@@ -238,6 +243,8 @@ public sealed class SettingsViewModel : ViewModelBase
     public ICommand OpenWebDavConfigCommand { get; }
     public ICommand OpenAuditLogCommand { get; }
     public ICommand ExchangePeerCommand { get; }
+    public ICommand SetRemotePinCommand { get; }
+    public ICommand ClearRemotePinCommand { get; }
 
     private string _deviceId = "";
     public string DeviceId { get => _deviceId; private set => Set(ref _deviceId, value); }
@@ -546,6 +553,108 @@ public sealed class SettingsViewModel : ViewModelBase
         AutoStartStateText = _isAutoStartEnabled ? "已写入当前用户 Run 键" : "Run 键中无本程序项";
         Raise(nameof(IsAutoStartEnabled));
         Raise(nameof(ExitOnClose));
+        _remoteEnabled = _settings.RemoteEnabled;
+        _remotePort = _settings.RemotePort;
+        Raise(nameof(RemoteEnabled));
+        Raise(nameof(RemotePort));
+        Raise(nameof(RemoteHasPin));
+        RefreshRemoteStatus();
+    }
+
+    private bool _remoteEnabled;
+    public bool RemoteEnabled
+    {
+        get => _remoteEnabled;
+        set
+        {
+            if (value && !RemoteAccessCredential.HasPin)
+            {
+                RemoteStatusText = "\u8bf7\u5148\u8bbe\u7f6e\u8bbf\u95ee\u53e3\u4ee4";
+                return;
+            }
+            if (value == _remoteEnabled) return;
+            _settings.RemoteEnabled = value;
+            _remoteEnabled = value;
+            Raise();
+            RefreshRemoteStatus();
+            if (value)
+            {
+                _ = RemoteHost.StartIfConfiguredAsync(_host);
+            }
+            else if (RemoteHost.Instance is { } running)
+            {
+                _ = running.DisposeAsync().AsTask();
+            }
+        }
+    }
+
+    private int _remotePort = 5090;
+    public int RemotePort
+    {
+        get => _remotePort;
+        set
+        {
+            if (value == _remotePort) return;
+            if (value is < 1024 or > 65535)
+            {
+                RemoteStatusText = "\u7aef\u53e3\u987b\u5728 1024-65535";
+                return;
+            }
+            _settings.RemotePort = value;
+            _remotePort = value;
+            Raise();
+            RefreshRemoteStatus();
+        }
+    }
+
+    public bool RemoteHasPin => RemoteAccessCredential.HasPin;
+
+    private string _remoteStatusText = "";
+    public string RemoteStatusText { get => _remoteStatusText; private set => Set(ref _remoteStatusText, value); }
+
+    private string _remotePinDraft = "";
+    public string RemotePinDraft { set => _remotePinDraft = value ?? ""; }
+
+    private void SetRemotePin()
+    {
+        try
+        {
+            RemoteAccessCredential.SetPin(_remotePinDraft);
+            _remotePinDraft = "";
+            Raise(nameof(RemoteHasPin));
+            RefreshRemoteStatus();
+        }
+        catch (ArgumentException)
+        {
+            RemoteStatusText = "\u53e3\u4ee4\u81f3\u5c11 6 \u4f4d";
+        }
+    }
+
+    private void ClearRemotePin()
+    {
+        RemoteAccessCredential.ClearPin();
+        if (_remoteEnabled)
+        {
+            _settings.RemoteEnabled = false;
+            _remoteEnabled = false;
+            Raise(nameof(RemoteEnabled));
+        }
+        Raise(nameof(RemoteHasPin));
+        RefreshRemoteStatus();
+        if (RemoteHost.Instance is { } running)
+            _ = running.DisposeAsync().AsTask();
+    }
+
+    private void RefreshRemoteStatus()
+    {
+        if (!RemoteAccessCredential.HasPin)
+            RemoteStatusText = "\u672a\u8bbe\u53e3\u4ee4";
+        else if (RemoteHost.Instance is { } live)
+            RemoteStatusText = "\u5df2\u542f\u7528 http://127.0.0.1:" + live.Port;
+        else if (_remoteEnabled)
+            RemoteStatusText = "\u5df2\u542f\u7528 http://127.0.0.1:" + _remotePort;
+        else
+            RemoteStatusText = "\u672a\u542f\u7528";
     }
 
     private static string DescribeAge(TimeSpan age)

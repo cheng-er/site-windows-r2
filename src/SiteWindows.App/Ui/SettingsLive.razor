@@ -1,4 +1,5 @@
 @using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Windows.Input
@@ -17,11 +18,11 @@
     <div class="set-card" style="margin-top:0">
       <div class="set-row">
         <span class="tx"><b>主题外观</b><span>在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。</span></span>
-        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkTheme" @onchange="e => Vm.IsDarkTheme = e.Value is true" /><i></i></label>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkTheme" @onchange="e => AppThread.Post(() => Vm.IsDarkTheme = e.Value is true)" /><i></i></label>
       </div>
       <div class="set-row">
         <span class="tx"><b>深色侧栏</b><span>侧栏使用深色底以突出内容区；仅浅色主题下生效，深色主题恒用深色侧栏。</span></span>
-        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkSidebar" @onchange="e => Vm.IsDarkSidebar = e.Value is true" /><i></i></label>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsDarkSidebar" @onchange="e => AppThread.Post(() => Vm.IsDarkSidebar = e.Value is true)" /><i></i></label>
       </div>
     </div>
 
@@ -63,19 +64,19 @@
       <div class="set-grid" style="grid-template-columns:minmax(300px,520px) 230px;justify-content:start">
         <div>
           <div class="lab">Base URL</div>
-          <input class="input" @bind="Vm.AiBaseUrl" @bind:event="oninput" />
+          <input class="input" value="@_aiBaseUrlLocal" @oninput="OnAiBaseUrlInput" />
           <div class="hint">仅允许 HTTPS；本机 mock 可用 http://127.0.0.1</div>
         </div>
         <div>
           <div class="lab">模型</div>
-          <input class="input" @bind="Vm.AiModel" @bind:event="oninput" />
+          <input class="input" value="@_aiModelLocal" @oninput="OnAiModelInput" />
         </div>
       </div>
       <div style="margin-top:13px">
         <div class="lab">密钥</div>
         <div class="acts-inline" style="margin-top:5px;align-items:center">
           <span class="chip dim">@Vm.AiKeyPlaceholder</span>
-          <input type="password" class="input" style="max-width:360px" @bind="_aiKeyDraft" @bind:event="oninput"
+          <input type="password" class="input" style="max-width:360px" value="@_aiKeyDraft" @oninput="OnAiKeyDraftInput"
                  autocomplete="new-password" placeholder="留空保存＝保留原密钥" />
         </div>
       </div>
@@ -107,7 +108,7 @@
       <div class="rtbl head">
         <span>名称</span><span>节奏</span><span>提前量</span><span>下次生成日</span><span>启停</span><span>操作</span>
       </div>
-      @foreach (var row in Vm.Recurrence.Rows)
+      @foreach (var row in AppThread.Snapshot(Vm.Recurrence.Rows))
       {
         <div class="rtbl row">
           <b>@row.Name</b>
@@ -124,7 +125,7 @@
           </div>
         </div>
       }
-      @if (Vm.Recurrence.Rows.Count == 0)
+      @if (AppThread.Snapshot(Vm.Recurrence.Rows).Count == 0)
       {
         <div class="hint" style="padding:24px 16px">尚无周期规则</div>
       }
@@ -134,7 +135,7 @@
       <div class="set-row">
         <span class="tx"><b>多端同步（Beta）</b><span>每 2 分钟发布本机端点并合并对端；主机负责手机中转，从机只运行电脑间同步。</span></span>
         <label class="switch">
-          <input type="checkbox" checked="@Vm.MultiEndpointEnabled" @onchange="e => Vm.MultiEndpointEnabled = e.Value is true" />
+          <input type="checkbox" checked="@Vm.MultiEndpointEnabled" @onchange="e => AppThread.Post(() => Vm.MultiEndpointEnabled = e.Value is true)" />
           <i></i>
         </label>
       </div>
@@ -145,7 +146,7 @@
         </div>
         <div style="grid-column:span 2">
           <div class="lab">备注名</div>
-          <input class="input" @bind="Vm.PeerRemark" @bind:event="oninput" disabled="@(!Vm.PeerSectionActive)" />
+          <input class="input" value="@_peerRemarkLocal" @oninput="OnPeerRemarkInput" disabled="@(!Vm.PeerSectionActive)" />
         </div>
       </div>
       <div class="set-row" style="opacity:@(Vm.PeerSectionActive ? 1 : .45)">
@@ -153,9 +154,9 @@
           <div class="lab">角色</div>
           <div class="acts-inline" style="margin-top:5px">
             <label><input type="radio" name="peerrole" checked="@(Vm.PeerRole == "primary")" disabled="@(!Vm.PeerSectionActive)"
-                          @onchange='() => Vm.PeerRole = "primary"' /> 主机</label>
+                          @onchange='() => AppThread.Post(() => Vm.PeerRole = "primary")' /> 主机</label>
             <label><input type="radio" name="peerrole" checked="@(Vm.PeerRole == "secondary")" disabled="@(!Vm.PeerSectionActive)"
-                          @onchange='() => Vm.PeerRole = "secondary"' /> 从机</label>
+                          @onchange='() => AppThread.Post(() => Vm.PeerRole = "secondary")' /> 从机</label>
           </div>
         </div>
         <button type="button" class="btn primary" disabled="@(!Vm.ExchangePeerCommand.CanExecute(null))"
@@ -165,11 +166,11 @@
       {
         <div style="margin:0 0 14px;color:var(--ink2)">@Vm.PeerStatusText</div>
       }
-      @if (Vm.PeerSummaries.Count > 0)
+      @if (AppThread.Snapshot(Vm.PeerSummaries).Count > 0)
       {
         <div class="rel" style="cursor:default">
           <div class="lab" style="margin-bottom:8px">最近合并的对端</div>
-          @foreach (var peer in Vm.PeerSummaries)
+          @foreach (var peer in AppThread.Snapshot(Vm.PeerSummaries))
           {
             <div style="margin-bottom:6px">
               设备：<b class="mono">@peer.DeviceId</b> · 最近合并：@peer.LastMergedText<br />
@@ -178,6 +179,35 @@
           }
         </div>
       }
+    </div>
+
+
+    <div class="set-card" id="remote-access">
+      <div class="set-row">
+        <span class="tx"><b>远程访问（局域网浏览器）</b><span>@Vm.RemoteStatusText</span></span>
+        <label class="switch"><input type="checkbox" checked="@Vm.RemoteEnabled" @onchange="e => AppThread.Post(() => Vm.RemoteEnabled = e.Value is true)" /><i></i></label>
+      </div>
+      <div class="set-grid" style="grid-template-columns:160px minmax(240px,360px);justify-content:start">
+        <div>
+          <div class="lab">端口</div>
+          <input class="input" value="@_remotePortLocal" @onchange="OnRemotePortChange" />
+        </div>
+        <div>
+          <div class="lab">访问口令</div>
+          <div class="acts-inline" style="margin-top:5px;align-items:center">
+            <span class="chip dim">@(Vm.RemoteHasPin ? "已设置" : "未设置")</span>
+            <input type="password" class="input" value="@_remotePinDraft" @oninput="OnRemotePinDraftInput"
+                   autocomplete="new-password" placeholder="至少 6 位" />
+          </div>
+        </div>
+      </div>
+      <div class="set-row">
+        <span class="hint">本机回环可用；跨设备访问将在后续版本开放</span>
+        <div class="acts-inline">
+          <button type="button" class="btn primary" @onclick="SaveRemotePin">设置口令</button>
+          <button type="button" class="btn danger" disabled="@(!Vm.RemoteHasPin)" @onclick="() => Exec(Vm.ClearRemotePinCommand)">清除口令</button>
+        </div>
+      </div>
     </div>
 
     <div class="set-card">
@@ -206,11 +236,11 @@
       <div class="set-row"><span class="tx"><b>系统</b></span></div>
       <div class="set-row">
         <span class="tx"><b>开机自动启动</b><span>@Vm.AutoStartStateText</span></span>
-        <label class="switch"><input type="checkbox" checked="@Vm.IsAutoStartEnabled" @onchange="e => Vm.IsAutoStartEnabled = e.Value is true" /><i></i></label>
+        <label class="switch"><input type="checkbox" checked="@Vm.IsAutoStartEnabled" @onchange="e => AppThread.Post(() => Vm.IsAutoStartEnabled = e.Value is true)" /><i></i></label>
       </div>
       <div class="set-row">
         <span class="tx"><b>关闭主窗口时直接退出</b><span>关闭时默认驻留托盘；开启后点 × 会结束程序。</span></span>
-        <label class="switch"><input type="checkbox" checked="@Vm.ExitOnClose" @onchange="e => Vm.ExitOnClose = e.Value is true" /><i></i></label>
+        <label class="switch"><input type="checkbox" checked="@Vm.ExitOnClose" @onchange="e => AppThread.Post(() => Vm.ExitOnClose = e.Value is true)" /><i></i></label>
       </div>
       <div class="set-row">
         <span class="tx"><b>每日数据库备份</b><span>@Vm.BackupStateText</span></span>
@@ -234,11 +264,23 @@
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
     private string _aiKeyDraft = "";
+    private string _aiBaseUrlLocal = "";
+    private string _aiModelLocal = "";
+    private string _peerRemarkLocal = "";
+    private string _remotePortLocal = "5090";
+    private string _remotePinDraft = "";
+    private bool _aiBaseUrlEdited;
+    private bool _aiModelEdited;
+    private bool _peerRemarkEdited;
 
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        HookAll();
+        _aiBaseUrlLocal = Vm.AiBaseUrl ?? "";
+        _aiModelLocal = Vm.AiModel ?? "";
+        _peerRemarkLocal = Vm.PeerRemark ?? "";
+        _remotePortLocal = Vm.RemotePort.ToString();
+        AppThread.Post(HookAll);
     }
 
     private void HookAll()
@@ -249,7 +291,7 @@
         HookInpc(Vm.Recurrence);
         HookCol(Vm.Recurrence.Rows);
         HookCol(Vm.PeerSummaries);
-        foreach (var row in Vm.Recurrence.Rows) HookInpc(row);
+        foreach (var row in AppThread.Snapshot(Vm.Recurrence.Rows)) HookInpc(row);
     }
 
     private void HookInpc(INotifyPropertyChanged o)
@@ -272,7 +314,21 @@
         _cols.Clear();
     }
 
-    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e)
+    {
+        if (Vm is not null)
+        {
+            if (!_aiBaseUrlEdited && (e.PropertyName is null or nameof(SettingsViewModel.AiBaseUrl)) && Vm.AiBaseUrl != _aiBaseUrlLocal)
+                _aiBaseUrlLocal = Vm.AiBaseUrl;
+            if (!_aiModelEdited && (e.PropertyName is null or nameof(SettingsViewModel.AiModel)) && Vm.AiModel != _aiModelLocal)
+                _aiModelLocal = Vm.AiModel;
+            if (!_peerRemarkEdited && (e.PropertyName is null or nameof(SettingsViewModel.PeerRemark)) && Vm.PeerRemark != _peerRemarkLocal)
+                _peerRemarkLocal = Vm.PeerRemark;
+            if (e.PropertyName is null or nameof(SettingsViewModel.RemotePort))
+                _remotePortLocal = Vm.RemotePort.ToString();
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
     {
@@ -280,15 +336,67 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     private static bool Has(string? s) =>
         !string.IsNullOrWhiteSpace(s) && s.Trim() != "—";
 
+    private void OnAiBaseUrlInput(ChangeEventArgs e)
+    {
+        _aiBaseUrlLocal = e.Value as string ?? "";
+        _aiBaseUrlEdited = true;
+        var value = _aiBaseUrlLocal;
+        AppThread.Post(() => { if (Vm is not null) Vm.AiBaseUrl = value; });
+    }
+
+    private void OnAiModelInput(ChangeEventArgs e)
+    {
+        _aiModelLocal = e.Value as string ?? "";
+        _aiModelEdited = true;
+        var value = _aiModelLocal;
+        AppThread.Post(() => { if (Vm is not null) Vm.AiModel = value; });
+    }
+
+    private void OnPeerRemarkInput(ChangeEventArgs e)
+    {
+        _peerRemarkLocal = e.Value as string ?? "";
+        _peerRemarkEdited = true;
+        var value = _peerRemarkLocal;
+        AppThread.Post(() => { if (Vm is not null) Vm.PeerRemark = value; });
+    }
+
+    private void OnAiKeyDraftInput(ChangeEventArgs e) => _aiKeyDraft = e.Value as string ?? "";
+
+    private void OnRemotePinDraftInput(ChangeEventArgs e) => _remotePinDraft = e.Value as string ?? "";
+
+    private void OnRemotePortChange(ChangeEventArgs e)
+    {
+        _remotePortLocal = e.Value as string ?? "";
+        var text = _remotePortLocal;
+        AppThread.Post(() =>
+        {
+            if (Vm is null) return;
+            if (int.TryParse(text, out var port)) Vm.RemotePort = port;
+        });
+    }
+
+    private void SaveRemotePin()
+    {
+        var draft = _remotePinDraft;
+        _remotePinDraft = "";
+        AppThread.Post(() =>
+        {
+            if (Vm is null) return;
+            Vm.RemotePinDraft = draft;
+            Vm.SetRemotePinCommand.Execute(null);
+        });
+    }
+
     private async Task SaveAi()
     {
         if (Vm is null) return;
-        Vm.AiKeyInput = _aiKeyDraft;
+        await AssignAiKeyDraftAsync();
         await Vm.SaveAiAsync();
         _aiKeyDraft = "";
     }
@@ -296,10 +404,29 @@
     private async Task TestAi()
     {
         if (Vm is null) return;
-        Vm.AiKeyInput = _aiKeyDraft;
+        await AssignAiKeyDraftAsync();
         await Vm.TestAiAsync();
         _aiKeyDraft = "";
     }
 
-    public void Dispose() => ClearHooks();
+    private Task AssignAiKeyDraftAsync()
+    {
+        var draft = _aiKeyDraft;
+        var done = new TaskCompletionSource();
+        AppThread.Post(() =>
+        {
+            try
+            {
+                if (Vm is not null) Vm.AiKeyInput = draft;
+                done.SetResult();
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        });
+        return done.Task;
+    }
+
+    public void Dispose() => AppThread.Post(ClearHooks);
 }

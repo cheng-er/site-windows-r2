@@ -33,8 +33,9 @@ public static class AppThread
             var copy = Dispatcher.Invoke(() => source.ToList(), DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(2));
             return Remember(source, copy);
         }
-        catch (TimeoutException)
+        catch (Exception)
         {
+            // R2 合同：渲染期永不抛。任何失败（超时/回调异常/Dispatcher 已关闭）都回退上次快照。
             return _lastSnapshot.TryGetValue(source, out var last) && last is IReadOnlyList<T> typed ? typed : Array.Empty<T>();
         }
     }

@@ -18,11 +18,30 @@ public sealed record StoredSyncState(
 /// </summary>
 public sealed class AppSettingsService
 {
-    public const string RunValueName = "SiteWindows";
+    public static string RunValueName
+    {
+        get
+        {
+            var suffix = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+            return string.IsNullOrEmpty(suffix) ? "SiteWindows" : "SiteWindows." + suffix;
+        }
+    }
+
     public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppKeyPath = @"Software\SiteWindows";
-    private static string SyncKeyPath => $@"{AppKeyPath}\SyncSources\{AppEnvironment.SyncSourceToken}";
-    private static string DataSourceKeyPath => $@"{AppKeyPath}\DataSources\{AppEnvironment.DataSourceToken}";
+
+    internal static string AppKeyPath
+    {
+        get
+        {
+            var suffix = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+            return string.IsNullOrEmpty(suffix)
+                ? @"Software\SiteWindows"
+                : @"Software\SiteWindows\Instances\" + suffix;
+        }
+    }
+
+    internal static string SyncKeyPath => $@"{AppKeyPath}\SyncSources\{AppEnvironment.SyncSourceToken}";
+    internal static string DataSourceKeyPath => $@"{AppKeyPath}\DataSources\{AppEnvironment.DataSourceToken}";
 
     public bool ExitOnClose
     {
@@ -160,6 +179,42 @@ public sealed class AppSettingsService
         {
             using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
             key.SetValue("MultiEndpointEnabled", value ? 1 : 0, RegistryValueKind.DWord);
+        }
+    }
+
+    public bool RemoteEnabled
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return Convert.ToInt32(key?.GetValue("RemoteEnabled") ?? 0, CultureInfo.InvariantCulture) == 1;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("RemoteEnabled", value ? 1 : 0, RegistryValueKind.DWord);
+        }
+    }
+
+    public int RemotePort
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            var stored = key?.GetValue("RemotePort");
+            if (stored is int i && i is >= 1024 and <= 65535) return i;
+            if (stored is not null &&
+                int.TryParse(Convert.ToString(stored, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+                parsed is >= 1024 and <= 65535)
+                return parsed;
+            return 5090;
+        }
+        set
+        {
+            if (value is < 1024 or > 65535)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("RemotePort", value, RegistryValueKind.DWord);
         }
     }
 
