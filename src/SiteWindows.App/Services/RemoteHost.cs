@@ -272,7 +272,9 @@ public sealed class RemoteHost : IAsyncDisposable
             });
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton(BlazorDialogHost.Current!);
-        builder.Services.AddSingleton(new BlazorAppContext { App = vm, Photos = new RecordPhotoServing() });
+        // 设计/88 §4.4：一个 photos 实例同时供 BlazorAppContext 与 /photos endpoint。
+        var photos = RecordPhotoServing.Create("/photos");
+        builder.Services.AddSingleton(new BlazorAppContext { App = vm, Photos = photos });
         _app = builder.Build();
         _app.Use(async (HttpContext ctx, RequestDelegate next) =>
         {
@@ -306,6 +308,7 @@ public sealed class RemoteHost : IAsyncDisposable
         }).AllowAnonymous();
         _app.MapPost("/login", (Delegate)HandleLoginAsync).AllowAnonymous().DisableAntiforgery();
         _app.MapPost("/logout", (Delegate)HandleLogoutAsync).AllowAnonymous().DisableAntiforgery();
+        RemotePhotoEndpoint.Map(_app, photos);
         await _app.StartAsync();
         Port = port;
         DiagnosticLog.Default.Write("remote", $"\u8fdc\u7a0b\u5bbf\u4e3b\u5df2\u542f\u52a8 {BoundAddressesText}");
