@@ -46,7 +46,8 @@
     <div class="filters">
       <label class="fsearch">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-        <input value="@_keyword" placeholder="搜索编号、节点、单元或进展" @oninput="OnSearchInput" />
+        <input value="@_seed" placeholder="搜索编号、节点、单元或进展"
+               @oninput="e => AppThread.Post(() => Vm.Keyword = e.Value as string ?? string.Empty)" />
       </label>
       <label class="selectbox"><b>状态</b>
         <select value="@Vm.SelectedStatus"
@@ -215,8 +216,9 @@
     private ProgressViewModel? Vm => Context.App.Progress;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
-    private string _keyword = "";
-    private bool _keywordDirty;
+    // CR-093H A 组：_seed 仅在 OnInitialized 取一次 VM 值，永不再赋值（替换 CR-093 第二步影子字段）。
+    // 渲染树里 value 恒等于上一帧 → diff 无差异 → 框架永不回写 DOM value。
+    private string _seed = "";
 
     private int TrackPx =>
         Vm is null
@@ -226,22 +228,9 @@
     protected override void OnInitialized()
     {
         if (Vm is null) return;
-        _keyword = Vm.Keyword ?? "";
+        _seed = Vm.Keyword ?? "";
         AppThread.Post(() => Vm.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76)));
         AppThread.Post(HookAll);
-    }
-
-    private void OnSearchInput(ChangeEventArgs e)
-    {
-        // CR-093 §二 第二步：本地影子字段，渲染只读 _keyword，避免 VM 回灌丢字/光标跳动。
-        _keyword = e.Value as string ?? "";
-        _keywordDirty = true;
-        var text = _keyword;
-        AppThread.Post(() =>
-        {
-            if (Vm is not null) Vm.Keyword = text;
-            _keywordDirty = false;
-        });
     }
 
     private void HookAll()
@@ -285,9 +274,6 @@
     {
         if (e.PropertyName is nameof(ProgressViewModel.TimeTicks) or nameof(ProgressViewModel.Rows))
             Vm?.UpdateTimelineTrackWidth(Math.Max(800, Vm.TimeTicks.Count * 76));
-        // CR-093 §二 第二步：外部清空（清除筛选）时回灌本地字段。
-        if (e.PropertyName == nameof(ProgressViewModel.Keyword) && !_keywordDirty && Vm is not null && Vm.Keyword != _keyword)
-            _keyword = Vm.Keyword;
         _ = InvokeAsync(StateHasChanged);
     }
 

@@ -196,7 +196,7 @@
     <div class="sechead"><h4>已闭环档案</h4><span class="cnt">@Vm.ArchiveCountText</span></div>
     <label class="fsearch">
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-      <input value="@Vm.ArchiveSearch" placeholder="搜索已闭环问题"
+      <input value="@_seed" placeholder="搜索已闭环问题"
              @oninput="e => AppThread.Post(() => Vm.ArchiveSearch = e.Value as string ?? string.Empty)" />
     </label>
     @foreach (var row in AppThread.Snapshot(Vm.ClosedRows))
@@ -248,10 +248,14 @@
     private IssuesViewModel? Vm => Context.App.Issues;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
+    // CR-093H A 组：_seed 仅在 OnInitialized 取一次 VM 值，永不再赋值。
+    // 渲染树里 value 恒等于上一帧 → diff 无差异 → 框架永不回写 DOM value。
+    private string _seed = "";
 
     protected override void OnInitialized()
     {
         if (Vm is null) return;
+        _seed = Vm.ArchiveSearch ?? "";
         AppThread.Post(HookAll);
     }
 
