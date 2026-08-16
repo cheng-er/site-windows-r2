@@ -10,7 +10,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels;
 using SiteWindows.App.Views;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Tests;
@@ -174,8 +173,6 @@ public sealed class XamlRenderSmokeTests
     private static IEnumerable<(string Name, Func<FrameworkElement> Factory)> PageFactories()
     {
         yield return (nameof(PlaceholderPage), () => new PlaceholderPage());
-        yield return (nameof(CompletionPanelView), () => new CompletionPanelView());
-        yield return (nameof(NextStepsEditor), () => new NextStepsEditor());
     }
 
     private static IEnumerable<(string Name, Func<Window> Factory)> WindowFactories()
@@ -185,21 +182,6 @@ public sealed class XamlRenderSmokeTests
             _ => Task.CompletedTask,
             () => { }));
         yield return (nameof(PlaceholderWindow), () => new PlaceholderWindow("占位弹窗", "渲染冒烟"));
-        yield return (nameof(AuditLogDialog), () => new AuditLogDialog());
-        yield return (nameof(CloseItemDialog), () => new CloseItemDialog());
-        yield return (nameof(CompleteItemDialog), () => new CompleteItemDialog());
-        yield return (nameof(NewItemDialog), () => new NewItemDialog());
-        yield return (nameof(PostponeDialog), () => new PostponeDialog());
-        yield return (nameof(ProgressImportConfirmDialog), () => new ProgressImportConfirmDialog(
-            new ProgressImportImpact(34, 157, Array.Empty<ProgressImportLinkImpact>())));
-        yield return (nameof(ProgressImportResultDialog), () => new ProgressImportResultDialog
-        {
-            DataContext = new ProgressImportResult { Cleared = 34, Loaded = 157 },
-        });
-        yield return (nameof(ProgressNodeEditDialog), () => new ProgressNodeEditDialog());
-        yield return (nameof(PromoteDialog), () => new PromoteDialog());
-        yield return (nameof(RecurrenceDialog), () => new RecurrenceDialog());
-        yield return (nameof(WebDavConfigDialog), () => new WebDavConfigDialog());
     }
 
     private static void RenderPage(FrameworkElement content)
@@ -236,12 +218,6 @@ public sealed class XamlRenderSmokeTests
     {
         try
         {
-            if (window is DialogWindow)
-            {
-                window.WindowState = WindowState.Normal;
-                window.Width = 960;
-                window.Height = 720;
-            }
             window.Show();
             PumpLayout(window);
         }

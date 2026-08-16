@@ -1,12 +1,11 @@
 using SiteWindows.App.Ui;
 using SiteWindows.App.ViewModels.Dialogs;
-using SiteWindows.App.Views.Dialogs;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Services;
 
-/// <summary>工程进度页的 Blazor 接缝；宿主未起时安全回落到原生交互。</summary>
+/// <summary>工程进度页的 Blazor 接缝；宿主未初始化即明确抛错（CR-097 起旧 WPF 弹窗已拆除），ConfirmDelete/PickYearlyPlanJson 仍走 WPF。</summary>
 public sealed class BlazorProgressPageInteraction : IProgressPageInteraction
 {
     private readonly IProgressPageInteraction _fallback;
@@ -19,9 +18,8 @@ public sealed class BlazorProgressPageInteraction : IProgressPageInteraction
 
     public bool ShowNodeEditor(IProgressNodeWriter writer, ProgressNode? node)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ShowNodeEditor(writer, node);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new ProgressNodeEditDialogViewModel(
             writer,
             result => dialogHost.Complete(result),
@@ -33,9 +31,8 @@ public sealed class BlazorProgressPageInteraction : IProgressPageInteraction
 
     public bool ConfirmYearlyPlanReplace(ProgressImportImpact impact)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null) return _fallback.ConfirmYearlyPlanReplace(impact);
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         var viewModel = new ProgressImportConfirmViewModel(impact);
         return dialogHost.ShowModal(viewModel);
     }
@@ -44,13 +41,8 @@ public sealed class BlazorProgressPageInteraction : IProgressPageInteraction
 
     public void ShowImportResult(ProgressImportResult result)
     {
-        var dialogHost = BlazorDialogHost.Current;
-        if (dialogHost is null)
-        {
-            _fallback.ShowImportResult(result);
-            return;
-        }
-
+        var dialogHost = BlazorDialogHost.Current
+            ?? throw new InvalidOperationException("Blazor 对话框宿主尚未初始化。");
         _ = dialogHost.ShowModal(result);
     }
 }
