@@ -86,9 +86,9 @@ public sealed class RecordPhotoServingWebTests
             Assert.IsFalse(serving.UsedVirtualHost, "web 工厂不得占用虚拟主机");
             Assert.IsTrue(serving.WebEndpointAvailable);
 
-            Assert.AreEqual("/photos/%E5%9B%BE%201%23%E7%94%B2.png", serving.ImgSrc(CreatePhoto("图 1#甲.png")));
+            Assert.AreEqual("/photos/0/%E5%9B%BE%201%23%E7%94%B2.png", serving.ImgSrc(CreatePhoto("图 1#甲.png")));
             // 分段编码但保留 / 层级。
-            Assert.AreEqual("/photos/a%20b/c%20d.png", serving.ImgSrc(CreatePhoto("a b/c d.png")));
+            Assert.AreEqual("/photos/0/a%20b/c%20d.png", serving.ImgSrc(CreatePhoto("a b/c d.png")));
         });
     }
 

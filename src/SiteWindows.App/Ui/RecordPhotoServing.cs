@@ -1,6 +1,7 @@
 using System.IO;
 using SiteWindows.App.Services;
 using SiteWindows.App.ViewModels;
+using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Ui;
 
@@ -9,6 +10,8 @@ namespace SiteWindows.App.Ui;
 /// <see cref="MaxInlineExisting"/> 张读文件转 base64 data URI。
 /// 设计/88：web 工厂 <c>Create("/photos")</c> 不占虚拟主机，改出
 /// <c>/photos/&lt;encoded-relative&gt;</c> 相对 URL 并宣称 endpoint 可用。
+/// 设计/91：web 改为 <c>/photos/{index}/&lt;encoded-relative&gt;</c>，支持 N 个根；
+/// 桌面仍走单根虚拟主机，多根时继续 base64。
 /// </summary>
 public sealed class RecordPhotoServing
 {
@@ -20,8 +23,9 @@ public sealed class RecordPhotoServing
 
     public bool UsedVirtualHost { get; private init; }
     public string? PhotoRoot { get; private init; }
+    public IReadOnlyList<string> WebPhotoRoots { get; private init; } = [];
     public string PathTaken { get; private init; } = "none";
-    /// <summary>web 工厂 + 唯一根为 true：可注册受鉴权的 /photos endpoint。</summary>
+    /// <summary>web 工厂 + 至少一个 web 根为 true：可注册受鉴权的 /photos endpoint。</summary>
     public bool WebEndpointAvailable { get; private init; }
     public string? WebUrlPrefix { get; private init; }
     public int InlinedCount => _inlined;
@@ -32,11 +36,14 @@ public sealed class RecordPhotoServing
     /// <summary>设计/88 §4.2：无 prefix = 桌面虚拟主机；有 prefix = web 相对 URL。</summary>
     public static RecordPhotoServing Create(string? urlPrefix)
     {
-        if (!TryGetSinglePhotoRoot(out var root) || string.IsNullOrEmpty(root))
+        if (string.IsNullOrWhiteSpace(urlPrefix))
         {
-            return CreateForRoot(urlPrefix, photoRoot: null);
+            if (!TryGetSinglePhotoRoot(out var root) || string.IsNullOrEmpty(root))
+                return CreateForRoot(urlPrefix, photoRoot: null);
+            return CreateForRoot(urlPrefix, root);
         }
-        return CreateForRoot(urlPrefix, root);
+
+        return CreateForRoots(urlPrefix, GetPhotoRoots());
     }
 
     /// <summary>测试接缝（设计/88 §3.2）：注入「已决定的根」，绕开真实探根。</summary>
@@ -48,6 +55,7 @@ public sealed class RecordPhotoServing
             {
                 UsedVirtualHost = false,
                 PhotoRoot = null,
+                WebPhotoRoots = [],
                 WebEndpointAvailable = false,
                 PathTaken = "base64：ResolvePhotoPath 可落到现场记录镜像与 DataDirectory 两个根（或均未解析），按单走内联回退",
             };
@@ -59,18 +67,44 @@ public sealed class RecordPhotoServing
             {
                 UsedVirtualHost = true,
                 PhotoRoot = photoRoot,
+                WebPhotoRoots = [],
                 WebEndpointAvailable = false,
                 PathTaken = $"virtual-host：唯一根 {photoRoot} → https://{VirtualHost}/<relative>",
+            };
+        }
+
+        return CreateForRoots(urlPrefix, [photoRoot]);
+    }
+
+    /// <summary>测试接缝（设计/91）：注入已过滤的多根，供 web URL / endpoint。</summary>
+    internal static RecordPhotoServing CreateForRoots(string? urlPrefix, IReadOnlyList<string> roots)
+    {
+        var copy = roots is null || roots.Count == 0
+            ? Array.Empty<string>()
+            : roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+        var web = !string.IsNullOrWhiteSpace(urlPrefix) && copy.Length > 0;
+        if (!web)
+        {
+            return new RecordPhotoServing
+            {
+                UsedVirtualHost = false,
+                PhotoRoot = null,
+                WebPhotoRoots = copy,
+                WebEndpointAvailable = false,
+                PathTaken = copy.Length == 0
+                    ? "base64：ResolvePhotoPath 可落到现场记录镜像与 DataDirectory 两个根（或均未解析），按单走内联回退"
+                    : $"base64：{copy.Length} 根但无 web 前缀，按单走内联回退",
             };
         }
 
         return new RecordPhotoServing
         {
             UsedVirtualHost = false,
-            PhotoRoot = photoRoot,
+            PhotoRoot = copy.Length == 1 ? copy[0] : null,
+            WebPhotoRoots = copy,
             WebUrlPrefix = urlPrefix,
             WebEndpointAvailable = true,
-            PathTaken = $"web-endpoint：唯一根 {photoRoot} → {urlPrefix}/<relative>（GET/HEAD，需鉴权）",
+            PathTaken = $"web-endpoint：{copy.Length} 根 {string.Join(" | ", copy)} → {urlPrefix}/{{index}}/<relative>（GET/HEAD，需鉴权）",
         };
     }
 
@@ -78,7 +112,7 @@ public sealed class RecordPhotoServing
     {
         if (!photo.Exists || string.IsNullOrEmpty(photo.FullPath)) return null;
 
-        if (PhotoRoot is not null && (UsedVirtualHost || WebEndpointAvailable))
+        if (UsedVirtualHost && PhotoRoot is not null)
         {
             var full = Path.GetFullPath(photo.FullPath);
             var root = Path.GetFullPath(PhotoRoot)
@@ -87,9 +121,22 @@ public sealed class RecordPhotoServing
             if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
             var relative = full[root.Length..].Replace('\\', '/');
             // 桌面 photos.app 契约逐字兼容（不转义）；web URL 每段分别编码，保留 / 层级。
-            return UsedVirtualHost
-                ? $"https://{VirtualHost}/{relative}"
-                : $"{WebUrlPrefix}/{EscapeSegments(relative)}";
+            return $"https://{VirtualHost}/{relative}";
+        }
+
+        if (WebEndpointAvailable && WebPhotoRoots.Count > 0)
+        {
+            var full = Path.GetFullPath(photo.FullPath);
+            for (var i = 0; i < WebPhotoRoots.Count; i++)
+            {
+                var root = Path.GetFullPath(WebPhotoRoots[i])
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = full[root.Length..].Replace('\\', '/');
+                return $"{WebUrlPrefix}/{i}/{EscapeSegments(relative)}";
+            }
+            return null;
         }
 
         if (_dataUri.TryGetValue(photo.FullPath, out var cached)) return cached;
@@ -137,6 +184,34 @@ public sealed class RecordPhotoServing
         _ => "image/jpeg",
     };
 
+    /// <summary>CR-095C：两条探针各出一个根，去重后按【固定探针顺序】返回；桌面仍走单根契约。</summary>
+    internal static IReadOnlyList<string> GetPhotoRoots() =>
+        CollectPhotoRoots(stored => AppEnvironment.ResolvePhotoPath(stored));
+
+    /// <summary>测试接缝：注入 SyncOptions，不改进程级配置。</summary>
+    internal static IReadOnlyList<string> GetPhotoRoots(SyncOptions options) =>
+        CollectPhotoRoots(stored => AppEnvironment.ResolvePhotoPath(stored, options));
+
+    private static IReadOnlyList<string> CollectPhotoRoots(Func<string, string> resolve)
+    {
+        var roots = new List<string>(2);
+        Add(ProbeRoot(resolve, "b2-root-probe.jpg", up: 1));
+        Add(ProbeRoot(resolve, "附件/历史/b2-root-probe.jpg", up: 3));
+        return roots;
+
+        void Add(string? root)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            if (!Directory.Exists(root)) return;
+            foreach (var existing in roots)
+            {
+                if (string.Equals(existing, root, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            roots.Add(root);
+        }
+    }
+
     /// <summary>
     /// 用两条探针走现行 <see cref="AppEnvironment.ResolvePhotoPath"/>：普通相对路径 vs 附件/历史。
     /// 两根不同则不能映射单一虚拟主机。
@@ -144,8 +219,8 @@ public sealed class RecordPhotoServing
     internal static bool TryGetSinglePhotoRoot(out string? root)
     {
         root = null;
-        var current = ProbeRoot("b2-root-probe.jpg", up: 1);
-        var legacy = ProbeRoot("附件/历史/b2-root-probe.jpg", up: 3);
+        var current = ProbeRoot(AppEnvironment.ResolvePhotoPath, "b2-root-probe.jpg", up: 1);
+        var legacy = ProbeRoot(AppEnvironment.ResolvePhotoPath, "附件/历史/b2-root-probe.jpg", up: 3);
         if (current is null && legacy is null) return false;
         if (current is not null && legacy is not null &&
             !string.Equals(current, legacy, StringComparison.OrdinalIgnoreCase))
@@ -154,11 +229,11 @@ public sealed class RecordPhotoServing
         return root is not null && Directory.Exists(root);
     }
 
-    private static string? ProbeRoot(string stored, int up)
+    private static string? ProbeRoot(Func<string, string> resolve, string stored, int up)
     {
         try
         {
-            var full = AppEnvironment.ResolvePhotoPath(stored);
+            var full = resolve(stored);
             if (string.IsNullOrEmpty(full)) return null;
             var dir = Path.GetFullPath(full);
             for (var i = 0; i < up; i++)
