@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
@@ -19,6 +21,11 @@ public sealed class RemoteHost : IAsyncDisposable
     public static RemoteHost? Instance { get; private set; }
     private WebApplication? _app;
     public int Port { get; private set; }
+    public string BoundAddressesText { get; private set; } = "";
+    public string DetectStatusText { get; private set; } = "";
+    internal IReadOnlyList<string> AllowedHosts { get; private set; } = [];
+
+    internal static Func<IEnumerable<IPAddress>> EnumerateCandidateAddresses { get; set; } = EnumerateLocalUnicast;
 
     private static readonly object FailGate = new();
     private static readonly Dictionary<string, FailRecord> Failures = new(StringComparer.Ordinal);
@@ -49,10 +56,30 @@ public sealed class RemoteHost : IAsyncDisposable
         return host;
     }
 
-    private static bool TryResolveListenPort(out int port)
+    public static async Task RestartIfRunningAsync(MainViewModel vm)
     {
+        if (Instance is { } running)
+            await running.DisposeAsync();
+        await StartIfConfiguredAsync(vm);
+    }
+
+    internal static bool TryResolveEnvironmentPort(out int port)
+    {
+        port = 0;
+        var instance = Environment.GetEnvironmentVariable("SITE_WINDOWS_INSTANCE");
+        if (string.IsNullOrEmpty(instance))
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SITE_WINDOWS_REMOTE_PORT")))
+                DiagnosticLog.Default.Write("remote", "SITE_WINDOWS_REMOTE_PORT \u5df2\u5ffd\u7565\uff08\u672a\u8bbe SITE_WINDOWS_INSTANCE\uff09");
+            return false;
+        }
         var raw = Environment.GetEnvironmentVariable("SITE_WINDOWS_REMOTE_PORT");
-        if (int.TryParse(raw, out port) && port is >= 1024 and <= 65535) return true;
+        return int.TryParse(raw, out port) && port is >= 1024 and <= 65535;
+    }
+
+    internal static bool TryResolveListenPort(out int port)
+    {
+        if (TryResolveEnvironmentPort(out port)) return true;
         var settings = new AppSettingsService();
         if (settings.RemoteEnabled)
         {
@@ -63,8 +90,130 @@ public sealed class RemoteHost : IAsyncDisposable
         return false;
     }
 
+    internal static IReadOnlyList<IPAddress> SelectListenAddresses(RemoteBindMode mode, IEnumerable<IPAddress> candidates)
+    {
+        var list = new List<IPAddress> { IPAddress.Loopback };
+        if (mode != RemoteBindMode.Tailscale) return list;
+        var seen = new HashSet<IPAddress>();
+        seen.Add(IPAddress.Loopback);
+        foreach (var raw in candidates)
+        {
+            var address = raw.IsIPv4MappedToIPv6 ? raw.MapToIPv4() : raw;
+            var decision = BindAddressPolicy.Classify(address);
+            if (decision == BindDecision.Reject)
+            {
+                DiagnosticLog.Default.Write("remote", $"skip {address.AddressFamily} {decision}");
+                continue;
+            }
+            if (decision != BindDecision.AllowTailscale) continue;
+            if (!seen.Add(address)) continue;
+            EnsureBindable(address);
+            list.Add(address);
+        }
+        return list;
+    }
+
+    internal static void EnsureBindable(IPAddress address)
+    {
+        if (BindAddressPolicy.Classify(address) == BindDecision.Reject)
+            throw new InvalidOperationException("rejected bind");
+    }
+
+    internal static IReadOnlyList<string> BuildAllowedHosts(IEnumerable<IPAddress> bound, string extraHost)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+            "[::1]",
+        };
+        foreach (var address in bound)
+        {
+            var text = address.ToString();
+            set.Add(text);
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+                set.Add("[" + text + "]");
+        }
+        extraHost = (extraHost ?? "").Trim();
+        if (extraHost.Length > 0) set.Add(extraHost);
+        return set.ToArray();
+    }
+
+    internal static bool IsAllowedHost(string? hostHeader, IReadOnlyCollection<string> allowed)
+    {
+        if (string.IsNullOrWhiteSpace(hostHeader)) return false;
+        if (!TryNormalizeHost(hostHeader, out var host)) return false;
+        foreach (var item in allowed)
+        {
+            if (string.Equals(item, host, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        if (IPAddress.TryParse(host, out var parsed))
+        {
+            foreach (var item in allowed)
+            {
+                if (IPAddress.TryParse(item.Trim('[', ']'), out var allowedIp) && allowedIp.Equals(parsed))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    internal static bool IsAllowedOrigin(string? origin, IReadOnlyCollection<string> allowed)
+    {
+        if (string.IsNullOrWhiteSpace(origin)) return true;
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+        return IsAllowedHost(uri.IsDefaultPort ? uri.Host : uri.Host + ":" + uri.Port, allowed)
+            || IsAllowedHost(uri.Host, allowed);
+    }
+
+    private static bool TryNormalizeHost(string raw, out string host)
+    {
+        host = "";
+        raw = raw.Trim();
+        if (raw.Length == 0) return false;
+        if (raw[0] == '[')
+        {
+            var close = raw.IndexOf(']');
+            if (close <= 1) return false;
+            host = raw[1..close];
+            return host.Length > 0;
+        }
+        var colon = raw.LastIndexOf(':');
+        var firstColon = raw.IndexOf(':');
+        if (colon > 0 && firstColon == colon)
+            host = raw[..colon];
+        else
+            host = raw;
+        return host.Length > 0;
+    }
+
+    internal static IEnumerable<IPAddress> EnumerateLocalUnicast()
+    {
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != OperationalStatus.Up) continue;
+            foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+            {
+                var address = unicast.Address;
+                if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+                yield return address;
+            }
+        }
+    }
+
     private async Task StartAsync(MainViewModel vm, int port)
     {
+        var settings = new AppSettingsService();
+        var mode = settings.RemoteBindMode;
+        var selected = SelectListenAddresses(mode, EnumerateCandidateAddresses());
+        AllowedHosts = BuildAllowedHosts(selected, settings.RemoteExtraHost);
+        var allowed = AllowedHosts;
+        BoundAddressesText = FormatBoundText(selected, port);
+        DetectStatusText = mode == RemoteBindMode.Tailscale && selected.Count == 1
+            ? "\u672a\u68c0\u6d4b\u5230 Tailscale\uff0c\u5f53\u524d\u4ec5\u672c\u673a\u53ef\u7528"
+            : "\u5df2\u542f\u7528 " + BoundAddressesText;
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ContentRootPath = AppContext.BaseDirectory,
@@ -72,7 +221,14 @@ public sealed class RemoteHost : IAsyncDisposable
         });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.WebHost.UseStaticWebAssets();
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port));
+        builder.WebHost.ConfigureKestrel(o =>
+        {
+            foreach (var address in selected)
+            {
+                EnsureBindable(address);
+                o.Listen(address, port);
+            }
+        });
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
@@ -90,6 +246,25 @@ public sealed class RemoteHost : IAsyncDisposable
         builder.Services.AddSingleton(new BlazorAppContext { App = vm, Photos = new RecordPhotoServing() });
         _app = builder.Build();
         _app.UseStaticFiles();
+        _app.Use(async (HttpContext ctx, RequestDelegate next) =>
+        {
+            if (!IsAllowedHost(ctx.Request.Host.Value, allowed))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await ctx.Response.WriteAsync("\u4e3b\u673a\u540d\u4e0d\u88ab\u5141\u8bb8");
+                return;
+            }
+            if (HttpMethods.IsPost(ctx.Request.Method))
+            {
+                var origin = ctx.Request.Headers.Origin.ToString();
+                if (!IsAllowedOrigin(origin, allowed))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+            }
+            await next(ctx);
+        });
         _app.UseAuthentication();
         _app.UseAuthorization();
         _app.UseAntiforgery();
@@ -104,12 +279,24 @@ public sealed class RemoteHost : IAsyncDisposable
         _app.MapPost("/logout", (Delegate)HandleLogoutAsync).AllowAnonymous().DisableAntiforgery();
         await _app.StartAsync();
         Port = port;
-        DiagnosticLog.Default.Write("remote", $"\u8fdc\u7a0b\u5bbf\u4e3b\u5df2\u542f\u52a8 http://127.0.0.1:{port}");
+        DiagnosticLog.Default.Write("remote", $"\u8fdc\u7a0b\u5bbf\u4e3b\u5df2\u542f\u52a8 {BoundAddressesText}");
+        if (mode == RemoteBindMode.Tailscale && selected.Count == 1)
+            DiagnosticLog.Default.Write("remote", DetectStatusText);
     }
 
-    // DisableAntiforgery: login HTML is a static form (not a Razor component), so it has no
-    // antiforgery token. Generating a token on GET and validating on POST would couple the two
-    // endpoints and add a new failure mode. Logout is the same (curl / a plain form).
+    private static string FormatBoundText(IReadOnlyList<IPAddress> selected, int port)
+    {
+        var parts = new List<string>();
+        foreach (var address in selected)
+        {
+            if (IPAddress.IsLoopback(address))
+                parts.Add($"\u672c\u673a {address}:{port}");
+            else
+                parts.Add($"Tailscale {address}:{port}");
+        }
+        return string.Join("\uff1b", parts);
+    }
+
     private static async Task<IResult> HandleLoginAsync(HttpContext ctx)
     {
         var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "";

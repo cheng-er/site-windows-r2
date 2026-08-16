@@ -374,3 +374,7 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .login-card .input{width:100%;margin-top:6px}
 .login-card .dlg-actions{margin-top:16px}
 #remote-access .hint{color:var(--ink4);font-size:12.5px;line-height:1.4}
+#remote-access .bind-modes{display:flex;gap:18px;align-items:center;margin:4px 0 6px}
+#remote-access .bind-opt{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--ink2)}
+#remote-access .bind-hint{margin:0 0 8px;max-width:42em}
+#remote-access .bound-text{margin:0 0 10px}

@@ -184,9 +184,15 @@
 
     <div class="set-card" id="remote-access">
       <div class="set-row">
-        <span class="tx"><b>远程访问（局域网浏览器）</b><span>@Vm.RemoteStatusText</span></span>
+        <span class="tx"><b>远程访问</b><span>@Vm.RemoteStatusText</span></span>
         <label class="switch"><input type="checkbox" checked="@Vm.RemoteEnabled" @onchange="e => AppThread.Post(() => Vm.RemoteEnabled = e.Value is true)" /><i></i></label>
       </div>
+      <div class="bind-modes">
+        <label class="bind-opt"><input type="radio" name="remotebind" checked="@Vm.IsRemoteBindLoopback" @onchange="OnBindLoopback" />仅本机</label>
+        <label class="bind-opt"><input type="radio" name="remotebind" checked="@Vm.IsRemoteBindTailscale" @onchange="OnBindTailscale" />Tailscale</label>
+      </div>
+      <p class="hint bind-hint">仅 Tailscale 加密通道可跨设备；普通局域网未启用，因为当前是明文 HTTP。</p>
+      <div class="hint mono bound-text">@Vm.RemoteBoundAddressesText</div>
       <div class="set-grid" style="grid-template-columns:160px minmax(240px,360px);justify-content:start">
         <div>
           <div class="lab">端口</div>
@@ -201,8 +207,14 @@
           </div>
         </div>
       </div>
+      <div class="set-grid" style="grid-template-columns:minmax(240px,360px);justify-content:start;margin-top:8px">
+        <div>
+          <div class="lab">附加主机名（MagicDNS，可空）</div>
+          <input class="input" value="@_remoteExtraHostLocal" @onchange="OnRemoteExtraHostChange" placeholder="laptop.xxx.ts.net" />
+        </div>
+      </div>
       <div class="set-row">
-        <span class="hint">本机回环可用；跨设备访问将在后续版本开放</span>
+        <span class="hint"></span>
         <div class="acts-inline">
           <button type="button" class="btn primary" @onclick="SaveRemotePin">设置口令</button>
           <button type="button" class="btn danger" disabled="@(!Vm.RemoteHasPin)" @onclick="() => Exec(Vm.ClearRemotePinCommand)">清除口令</button>
@@ -268,6 +280,7 @@
     private string _aiModelLocal = "";
     private string _peerRemarkLocal = "";
     private string _remotePortLocal = "5090";
+    private string _remoteExtraHostLocal = "";
     private string _remotePinDraft = "";
     private bool _aiBaseUrlEdited;
     private bool _aiModelEdited;
@@ -280,6 +293,7 @@
         _aiModelLocal = Vm.AiModel ?? "";
         _peerRemarkLocal = Vm.PeerRemark ?? "";
         _remotePortLocal = Vm.RemotePort.ToString();
+        _remoteExtraHostLocal = Vm.RemoteExtraHost ?? "";
         AppThread.Post(HookAll);
     }
 
@@ -326,6 +340,8 @@
                 _peerRemarkLocal = Vm.PeerRemark;
             if (e.PropertyName is null or nameof(SettingsViewModel.RemotePort))
                 _remotePortLocal = Vm.RemotePort.ToString();
+            if (e.PropertyName is null or nameof(SettingsViewModel.RemoteExtraHost))
+                _remoteExtraHostLocal = Vm.RemoteExtraHost ?? "";
         }
         _ = InvokeAsync(StateHasChanged);
     }
@@ -379,6 +395,23 @@
             if (Vm is null) return;
             if (int.TryParse(text, out var port)) Vm.RemotePort = port;
         });
+    }
+
+    private void OnRemoteExtraHostChange(ChangeEventArgs e)
+    {
+        _remoteExtraHostLocal = e.Value as string ?? "";
+        var text = _remoteExtraHostLocal;
+        AppThread.Post(() => { if (Vm is not null) Vm.RemoteExtraHost = text; });
+    }
+
+    private void OnBindLoopback(ChangeEventArgs e)
+    {
+        if (e.Value is true) AppThread.Post(() => Vm?.SetRemoteBindLoopback());
+    }
+
+    private void OnBindTailscale(ChangeEventArgs e)
+    {
+        if (e.Value is true) AppThread.Post(() => Vm?.SetRemoteBindTailscale());
     }
 
     private void SaveRemotePin()

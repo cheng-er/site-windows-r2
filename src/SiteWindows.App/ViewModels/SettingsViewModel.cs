@@ -49,6 +49,8 @@ public sealed class SettingsViewModel : ViewModelBase
         ClearRemotePinCommand = new RelayCommand(_ => ClearRemotePin());
         _remoteEnabled = settings.RemoteEnabled;
         _remotePort = settings.RemotePort;
+        _remoteBindMode = settings.RemoteBindMode;
+        _remoteExtraHost = settings.RemoteExtraHost;
         RefreshRemoteStatus();
         Recurrence = new RecurrenceViewModel(host, recurrenceService);
         Recurrence.FormClosed += () =>
@@ -555,8 +557,14 @@ public sealed class SettingsViewModel : ViewModelBase
         Raise(nameof(ExitOnClose));
         _remoteEnabled = _settings.RemoteEnabled;
         _remotePort = _settings.RemotePort;
+        _remoteBindMode = _settings.RemoteBindMode;
+        _remoteExtraHost = _settings.RemoteExtraHost;
         Raise(nameof(RemoteEnabled));
         Raise(nameof(RemotePort));
+        Raise(nameof(RemoteBindMode));
+        Raise(nameof(IsRemoteBindLoopback));
+        Raise(nameof(IsRemoteBindTailscale));
+        Raise(nameof(RemoteExtraHost));
         Raise(nameof(RemoteHasPin));
         RefreshRemoteStatus();
     }
@@ -603,8 +611,52 @@ public sealed class SettingsViewModel : ViewModelBase
             _settings.RemotePort = value;
             _remotePort = value;
             Raise();
-            RefreshRemoteStatus();
+            _ = RestartRemoteThenRefreshAsync();
         }
+    }
+
+    private RemoteBindMode _remoteBindMode;
+    public RemoteBindMode RemoteBindMode
+    {
+        get => _remoteBindMode;
+        set
+        {
+            if (value == _remoteBindMode) return;
+            _settings.RemoteBindMode = value;
+            _remoteBindMode = value;
+            Raise();
+            Raise(nameof(IsRemoteBindLoopback));
+            Raise(nameof(IsRemoteBindTailscale));
+            _ = RestartRemoteThenRefreshAsync();
+        }
+    }
+
+    public bool IsRemoteBindLoopback => _remoteBindMode == RemoteBindMode.LoopbackOnly;
+    public bool IsRemoteBindTailscale => _remoteBindMode == RemoteBindMode.Tailscale;
+
+    public void SetRemoteBindLoopback() => RemoteBindMode = RemoteBindMode.LoopbackOnly;
+    public void SetRemoteBindTailscale() => RemoteBindMode = RemoteBindMode.Tailscale;
+
+    private string _remoteExtraHost = "";
+    public string RemoteExtraHost
+    {
+        get => _remoteExtraHost;
+        set
+        {
+            var trimmed = (value ?? "").Trim();
+            if (trimmed == _remoteExtraHost) return;
+            _settings.RemoteExtraHost = trimmed;
+            _remoteExtraHost = trimmed;
+            Raise();
+            _ = RestartRemoteThenRefreshAsync();
+        }
+    }
+
+    private string _remoteBoundAddressesText = "";
+    public string RemoteBoundAddressesText
+    {
+        get => _remoteBoundAddressesText;
+        private set => Set(ref _remoteBoundAddressesText, value);
     }
 
     public bool RemoteHasPin => RemoteAccessCredential.HasPin;
@@ -645,12 +697,21 @@ public sealed class SettingsViewModel : ViewModelBase
             _ = running.DisposeAsync().AsTask();
     }
 
+    private async Task RestartRemoteThenRefreshAsync()
+    {
+        await RemoteHost.RestartIfRunningAsync(_host);
+        RefreshRemoteStatus();
+    }
+
     private void RefreshRemoteStatus()
     {
+        RemoteBoundAddressesText = RemoteHost.Instance is { } bound
+            ? bound.BoundAddressesText
+            : "\u672c\u673a 127.0.0.1:" + _remotePort;
         if (!RemoteAccessCredential.HasPin)
             RemoteStatusText = "\u672a\u8bbe\u53e3\u4ee4";
         else if (RemoteHost.Instance is { } live)
-            RemoteStatusText = "\u5df2\u542f\u7528 http://127.0.0.1:" + live.Port;
+            RemoteStatusText = live.DetectStatusText;
         else if (_remoteEnabled)
             RemoteStatusText = "\u5df2\u542f\u7528 http://127.0.0.1:" + _remotePort;
         else

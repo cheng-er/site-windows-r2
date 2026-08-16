@@ -218,6 +218,35 @@ public sealed class AppSettingsService
         }
     }
 
+    public RemoteBindMode RemoteBindMode
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            var stored = Convert.ToInt32(key?.GetValue("RemoteBindMode") ?? 0, CultureInfo.InvariantCulture);
+            return stored == (int)RemoteBindMode.Tailscale ? RemoteBindMode.Tailscale : RemoteBindMode.LoopbackOnly;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("RemoteBindMode", (int)value, RegistryValueKind.DWord);
+        }
+    }
+
+    public string RemoteExtraHost
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(AppKeyPath, writable: false);
+            return (key?.GetValue("RemoteExtraHost") as string ?? "").Trim();
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(AppKeyPath, writable: true);
+            key.SetValue("RemoteExtraHost", (value ?? "").Trim(), RegistryValueKind.String);
+        }
+    }
+
     public StoredSyncState LoadSyncState()
     {
         using var key = Registry.CurrentUser.OpenSubKey(SyncKeyPath, writable: false);
