@@ -853,6 +853,11 @@ public sealed class B2SyncTests
             Text = "材料到场跟踪",
             OriginRef = "sj-open-tracking",
         });
+        // 金标夹具日期写死 2026-08-16，而匹配窗口是 created_at ≤ 日志日期（往前 30 天）。
+        // 墙钟一过 08-16，按"现在"创建的 open 任务就比日志晚一天而匹配不上——把它钉回夹具当天，去掉对墙钟的依赖。
+        await database.ExecuteAsync(
+            "UPDATE items SET created_at='2026-08-16T08:00:00+08:00' WHERE id=$id",
+            ("$id", open.Id));
         var remote = new FakeRemoteStore();
         remote.SetText(
             "/工地记录/2026-08-16/2026-08-16.md",
