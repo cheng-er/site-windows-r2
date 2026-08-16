@@ -368,8 +368,13 @@ public sealed class ThemeResourceContractTests
         {
             foreach (var path in Directory.EnumerateFiles(appDirectory, pattern, SearchOption.AllDirectories))
             {
+                var relative = Path.GetRelativePath(appDirectory, path);
+                // 只扫源码：obj\ 与 bin\ 是构建生成物，旧版本残留（如 *.g.cs）会让本契约随机假失败。
+                if (relative.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                    relative.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (File.ReadAllText(path).Contains(needle, StringComparison.Ordinal))
-                    offenders.Add(Path.GetRelativePath(appDirectory, path));
+                    offenders.Add(relative);
             }
         }
         Assert.IsTrue(
