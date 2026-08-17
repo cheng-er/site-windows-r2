@@ -131,9 +131,18 @@ public sealed class CanonicalItemUiTests
 
         var stream = new TimeStreamViewModel(host, _ => { }, initialDayProvider: static () => null);
         await stream.LoadAsync();
-        CollectionAssert.IsSubsetOf(
-            new[] { "日常提醒", "现场事实", "现场问题", "工作任务", "工作记录" },
-            stream.TypeOptions.ToList());
+        // CR-098 追加：类型选项按**实际数据**生成，不再是写死的 5 项词表（原来选了也筛不出东西）。
+        CollectionAssert.AreEqual(
+            new[] { "全部", "日常提醒", "现场事实", "现场问题", "工作任务", "工作记录" },
+            stream.TypeOptions.ToList(),
+            "五种类型本夹具都有数据，故全部出现，且按词表顺序。");
+
+        // 用户 08-17 目验「筛选项有重复」：FillOptions 原来只追加不清空，
+        // 第二次 LoadAsync 就把选项再追加一遍。这条锁死"重复加载不产生重复项"。
+        await stream.LoadAsync();
+        CollectionAssert.AllItemsAreUnique(stream.TypeOptions.ToList(), "类型选项不得重复。");
+        CollectionAssert.AllItemsAreUnique(stream.CategoryOptions.ToList(), "类别选项不得重复。");
+        CollectionAssert.AllItemsAreUnique(stream.TagOptions.ToList(), "标签选项不得重复。");
         stream.TypeFilter = "现场事实";
         Assert.AreEqual("fact", stream.Sections.Single().Items.Single().Id);
 

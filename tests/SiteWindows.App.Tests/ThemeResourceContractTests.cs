@@ -504,6 +504,44 @@ public sealed class ThemeResourceContractTests
         throw new DirectoryNotFoundException("Unable to locate the SiteWindows repository root.");
     }
 
+    /// <summary>
+    /// 2026-08-17 目验：「新建事项」在蓝底上画出黑字。根因是 BtnPrimary 内容里**显式写的**
+    /// <c>&lt;TextBlock&gt;</c> 按逻辑树查资源，够不到模板 <c>ContentPresenter.Resources</c> 的覆盖样式，
+    /// 于是命中全局隐式 TextBlock 样式（Foreground=Ink）。样式层修不了（Style 的 Setter 不能设
+    /// Resources），只能在使用点显式给前景——这条扫描防止以后再漏。
+    /// </summary>
+    [TestMethod]
+    public void PrimaryButtons_ExplicitTextBlocks_DeclareOnAccentForeground()
+    {
+        var appDirectory = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App");
+        var offenders = new List<string>();
+
+        foreach (var path in Directory.EnumerateFiles(appDirectory, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (Path.GetFileName(path).StartsWith("C2Theme", StringComparison.OrdinalIgnoreCase)) continue;
+            var xaml = File.ReadAllText(path);
+            var relative = Path.GetRelativePath(appDirectory, path);
+
+            // 逐个 BtnPrimary 按钮：取到该 Button 元素的闭合标签为止，检查其中每个显式 TextBlock。
+            foreach (var match in Regex.Matches(xaml, "<Button\\b[^>]*BtnPrimary[^>]*>", RegexOptions.CultureInvariant).Cast<Match>())
+            {
+                var end = xaml.IndexOf("</Button>", match.Index, StringComparison.Ordinal);
+                if (end < 0) continue;
+                var body = xaml[match.Index..end];
+                foreach (var tb in Regex.Matches(body, "<TextBlock\\b[^>]*>", RegexOptions.CultureInvariant).Cast<Match>())
+                {
+                    if (!tb.Value.Contains("Foreground", StringComparison.Ordinal))
+                        offenders.Add($"{relative}: {tb.Value.Trim()}");
+                }
+            }
+        }
+
+        Assert.AreEqual(
+            0,
+            offenders.Count,
+            "BtnPrimary 内容里显式写的 TextBlock 必须自带 Foreground（否则蓝底黑字）：" + string.Join(" | ", offenders));
+    }
+
     private static void ClearThemeResources(Application application)
     {
         for (var index = application.Resources.MergedDictionaries.Count - 1; index >= 0; index--)

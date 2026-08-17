@@ -7,18 +7,23 @@
 @* CR-098（设计\97）：「事项」= 待办 + 问题库合成一页。左栏切 任务 / 问题，右侧原样复用两个既有组件。
    切换是导航（裁定 2：per-circuit），所以 _mode 是本组件私有状态：桌面与每个浏览器窗口各切各的。 *@
 <div class="items-hub">
-  <nav class="items-rail" aria-label="事项类型">
-    <button type="button" class="@(_mode == ItemsHubViewModel.ModeTasks ? "on" : null)"
-            @onclick="() => _mode = ItemsHubViewModel.ModeTasks">
-      <span>任务</span>
-      @if (Hub?.Todo.OpenCount > 0) { <em class="cnt">@Hub.Todo.OpenCount</em> }
-    </button>
-    <button type="button" class="@(_mode == ItemsHubViewModel.ModeIssues ? "on" : null)"
-            @onclick="() => _mode = ItemsHubViewModel.ModeIssues">
-      <span>问题</span>
-      @if (Hub?.Issues.OpenCount > 0) { <em class="cnt">@Hub.Issues.OpenCount</em> }
-    </button>
-  </nav>
+  @* 与记录页「月历/列表」同一套 .seg 分段控件；放顶栏而非左栏，左侧不再留白。 *@
+  <div class="items-topbar">
+    <div class="seg" role="tablist" aria-label="事项类型">
+      <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeTasks)"
+              class="@(_mode == ItemsHubViewModel.ModeTasks ? "on" : null)"
+              @onclick="() => _mode = ItemsHubViewModel.ModeTasks">
+        <span>任务</span>
+        @if (Hub?.Todo.OpenCount > 0) { <em class="cnt">@Hub.Todo.OpenCount</em> }
+      </button>
+      <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeIssues)"
+              class="@(_mode == ItemsHubViewModel.ModeIssues ? "on" : null)"
+              @onclick="() => _mode = ItemsHubViewModel.ModeIssues">
+        <span>问题</span>
+        @if (Hub?.Issues.OpenCount > 0) { <em class="cnt">@Hub.Issues.OpenCount</em> }
+      </button>
+    </div>
+  </div>
   <div class="items-body">
     @if (_mode == ItemsHubViewModel.ModeIssues)
     {

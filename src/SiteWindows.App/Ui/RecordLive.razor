@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels
+﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
@@ -52,12 +52,7 @@
             @foreach (var o in AppThread.Snapshot(Vm.CategoryOptions)) { <option value="@o">@o</option> }
           </select>
         </label>
-        <label class="selectbox"><b>部位</b>
-          <select value="@Vm.AreaFilter"
-                  @onchange="e => AppThread.Post(() => Vm.AreaFilter = e.Value as string ?? Vm.AreaFilter)">
-            @foreach (var o in AppThread.Snapshot(Vm.AreaOptions)) { <option value="@o">@o</option> }
-          </select>
-        </label>
+        @* CR-098（用户 08-17 目验）：「部位」筛选去掉——该字段生产 0/58 从未填过，下拉里只有「全部」。 *@
         <label class="selectbox"><b>标签</b>
           <select value="@Vm.TagFilter"
                   @onchange="e => AppThread.Post(() => Vm.TagFilter = e.Value as string ?? Vm.TagFilter)">
@@ -226,7 +221,6 @@
         HookCol(Vm.Calendar.Cells);
         HookCol(Vm.TypeOptions);
         HookCol(Vm.CategoryOptions);
-        HookCol(Vm.AreaOptions);
         HookCol(Vm.TagOptions);
         foreach (var section in AppThread.Snapshot(Vm.Sections)) HookInpc(section);
         foreach (var cell in AppThread.Snapshot(Vm.Calendar.Cells)) HookInpc(cell);

@@ -150,11 +150,21 @@ function Eval([string]$js, [int]$timeoutMs = 8000) {
     return '<TIMEOUT>'
 }
 
-# 1. 界面必须真的渲染出数据（缺 config.json 时这里就会挂，早失败早知道）
-$tiles = Eval "document.querySelectorAll('.tile').length"
-Write-Host "[$Tag] 瓦片数 = $tiles"
-$verdict['界面渲染'] = $(if ([int]($tiles -as [int]) -ge 1) { 'PASS' } else { 'FAIL' })
-if ($verdict['界面渲染'] -eq 'FAIL') { Finish '界面没渲染出数据，后续判据无意义（检查 <库父目录>\app\config.json）' }
+# 1. 界面必须真的渲染出数据（缺 config.json 时这里就会挂，早失败早知道）。
+#    必须重试：WebView2 不给未激活的窗口产出渲染，而 SetForegroundWindow 在调用方不是前台进程时
+#    经常静默失败（生产也在跑、会抢焦点）。一次不成不代表产品坏了——2026-08-17 实测同一 exe
+#    手动跑渲染正常、脚本里却判 FAIL，就是这个原因。
+$tiles = 0
+for ($k = 0; $k -lt 6; $k++) {
+    $tiles = [int](Eval "document.querySelectorAll('.tile').length")
+    if ($tiles -ge 1) { break }
+    $U::ShowWindow($hwnd, 9) | Out-Null
+    $U::SetForegroundWindow($hwnd) | Out-Null
+    Start-Sleep -Seconds 4
+}
+Write-Host "[$Tag] 瓦片数 = $tiles（第 $($k + 1) 次尝试）"
+$verdict['界面渲染'] = $(if ($tiles -ge 1) { 'PASS' } else { 'FAIL' })
+if ($verdict['界面渲染'] -eq 'FAIL') { Finish '界面没渲染出数据，后续判据无意义（检查 <库父目录>\app\config.json，或窗口未能置前）' }
 
 # 2. 关键一击：点页面内的「推迟」。它走同步桥 ShowModal -> PushFrame，
 #    正是 v3.3 卡死的那条路（抽屉「编辑」同理，推迟胜在页面上就有、不用先开抽屉）。

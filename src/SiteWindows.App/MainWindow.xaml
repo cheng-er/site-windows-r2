@@ -151,7 +151,10 @@
                                 <Path Data="{StaticResource IconPlus}" Width="13" Height="13" Stretch="Uniform"
                                        Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="新建事项" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <!-- BtnPrimary 内容里的显式 TextBlock 必须自带 Foreground，否则命中全局
+                                     隐式样式在蓝底上画黑字（见 C2Theme.xaml BtnPrimary 注释）。 -->
+                                <TextBlock Text="新建事项" Margin="6,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource OnAccentBrush}"/>
                             </StackPanel>
                         </Button>
                         <Border Width="1" Height="18" Background="{DynamicResource Hair2Brush}" Margin="12,0,4,0"/>

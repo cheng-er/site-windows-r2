@@ -111,6 +111,15 @@
         <Setter Property="Padding" Value="16,0"/>
         <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
+        <!--
+          ⚠ 用 Content="文字" 时下面模板里的 ContentPresenter.Resources 能生效（白字）；
+          但内容里**显式写 <TextBlock>** 时不行——它按逻辑树查资源（TextBlock → StackPanel → Button），
+          够不到 ContentPresenter 的作用域，于是命中全局隐式 TextBlock 样式（Foreground=Ink），
+          蓝底上画出黑字（2026-08-17 目验实见「新建事项」如此）。
+          修不到样式层：Style 的 Setter 不能设 Resources（不是依赖属性，会 XamlParseException）。
+          所以**使用点显式写 Foreground="{DynamicResource OnAccentBrush}"**，
+          并由 ThemeResourceContractTests 扫描防回潮。
+        -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">

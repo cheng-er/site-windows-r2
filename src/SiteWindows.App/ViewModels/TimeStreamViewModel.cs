@@ -71,10 +71,11 @@ public sealed class TimeStreamViewModel : ViewModelBase
 
     public ObservableCollection<DaySectionViewModel> Sections { get; } = [];
 
-    public ObservableCollection<string> TypeOptions { get; } =
-        [All, .. ItemTypeSemantics.TypeChoices.Select(choice => choice.Label)];
+    // CR-098 追加（用户 08-17 目验）：类型选项改为按**实际数据**生成，与卡片上显示的类型对齐。
+    // 原来写死 5 项词表而生产只有 3 种类型；且「现场事实」与「工作记录」都投影成 note，
+    // 在下拉里看着就是重复项、选了还筛不出东西。类别/标签本来就是按数据生成的，这里对齐做法。
+    public ObservableCollection<string> TypeOptions { get; } = [All];
     public ObservableCollection<string> CategoryOptions { get; } = [All];
-    public ObservableCollection<string> AreaOptions { get; } = [All];
     public ObservableCollection<string> TagOptions { get; } = [All];
 
     private TimeStreamViewMode _viewMode = TimeStreamViewMode.Calendar;
@@ -115,13 +116,6 @@ public sealed class TimeStreamViewModel : ViewModelBase
     {
         get => _categoryFilter;
         set { if (Set(ref _categoryFilter, value)) ApplyFilters(); }
-    }
-
-    private string _areaFilter = All;
-    public string AreaFilter
-    {
-        get => _areaFilter;
-        set { if (Set(ref _areaFilter, value)) ApplyFilters(); }
     }
 
     private string _tagFilter = All;
@@ -231,9 +225,11 @@ public sealed class TimeStreamViewModel : ViewModelBase
                 card.PromoteCommand = PromoteCommand;
             }
 
-            FillOptions(CategoryOptions, _all.Select(c => c.Model.Category));
-            FillOptions(AreaOptions, _all.Select(c => c.Model.SiteArea));
-            FillOptions(TagOptions, _all.SelectMany(c => c.Tags));
+            FillTypeOptions();
+            FillOptions(CategoryOptions, _all.Select(c => c.Model.Category),
+                CategoryFilter, value => CategoryFilter = value);
+            FillOptions(TagOptions, _all.SelectMany(c => c.Tags),
+                TagFilter, value => TagFilter = value);
             _loaded = true;
             _dailyLogCache.Clear();
             ApplyFilters();
@@ -246,13 +242,40 @@ public sealed class TimeStreamViewModel : ViewModelBase
         }
     }
 
-    private static void FillOptions(ObservableCollection<string> target, IEnumerable<string> values)
+    /// <summary>类型按词表顺序出（不按字典序），只留数据里真出现过的。</summary>
+    private void FillTypeOptions()
+    {
+        var present = _all.Select(c => c.CanonicalType).ToHashSet(StringComparer.Ordinal);
+        TypeOptions.Clear();
+        TypeOptions.Add(All);
+        foreach (var choice in ItemTypeSemantics.TypeChoices)
+        {
+            if (present.Contains(choice.CanonicalType)) TypeOptions.Add(choice.Label);
+        }
+        if (!TypeOptions.Contains(TypeFilter)) TypeFilter = All;
+    }
+
+    /// <summary>
+    /// 用户 08-17 目验「筛选项有重复」的根因就在这里：原实现**只追加不清空**，
+    /// 每次 LoadAsync（同步下行、写入后刷新都会调）就把全部选项再追加一遍，
+    /// 于是「安全 | 待确认 | 质量 | 进度」变成两份、三份……先清再填，并保住「全部」与当前选中值。
+    /// </summary>
+    private static void FillOptions(
+        ObservableCollection<string> target,
+        IEnumerable<string> values,
+        string current,
+        Action<string> resetFilter)
     {
         var distinct = values
             .Where(v => !string.IsNullOrWhiteSpace(v))
             .Distinct(StringComparer.Ordinal)
-            .OrderBy(v => v, StringComparer.Ordinal);
+            .OrderBy(v => v, StringComparer.Ordinal)
+            .ToList();
+
+        target.Clear();
+        target.Add(All);
         foreach (var v in distinct) target.Add(v);
+        if (!target.Contains(current)) resetFilter(All);
     }
 
     private void ApplyFilters()
@@ -269,7 +292,6 @@ public sealed class TimeStreamViewModel : ViewModelBase
         var filtered = _all.Where(c =>
             (typeKey is null || c.CanonicalType == typeKey) &&
             (CategoryFilter == All || c.Model.Category == CategoryFilter) &&
-            (AreaFilter == All || c.Model.SiteArea == AreaFilter) &&
               (TagFilter == All || c.Tags.Contains(TagFilter)) &&
               (search.Length == 0 ||
               c.Text.Contains(search, StringComparison.OrdinalIgnoreCase) ||
