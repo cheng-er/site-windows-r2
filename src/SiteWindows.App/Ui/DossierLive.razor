@@ -1,4 +1,4 @@
-@using System.Collections.Specialized
+﻿@using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Diagnostics
 @using System.Windows.Input
@@ -211,5 +211,5 @@ else
         catch { /* 打开失败静默忽略，与 DossierDrawer.OnPhotoClick 同 */ }
     }
 
-    public void Dispose() => AppThread.Post(ClearHooks);
+    public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }

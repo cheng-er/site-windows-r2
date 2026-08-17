@@ -1,4 +1,4 @@
-@using System.ComponentModel
+﻿@using System.ComponentModel
 @using System.Windows.Input
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.Services
@@ -69,5 +69,5 @@
 
     private void Cancel() => AppThread.Post(() => Host.Complete(false));
 
-    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
+    public void Dispose() => AppThread.RunOrPost(() => Vm.PropertyChanged -= OnVmChanged);
 }

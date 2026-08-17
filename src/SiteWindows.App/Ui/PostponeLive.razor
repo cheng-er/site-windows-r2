@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels.Dialogs
+﻿@using SiteWindows.App.ViewModels.Dialogs
 @using SiteWindows.App.Ui
 @implements IDisposable
 @inject BlazorDialogHost Host
@@ -40,5 +40,5 @@
 
     private void SubmitTomorrow() => AppThread.Post(() => _ = Vm.SubmitAsync("tomorrow"));
 
-    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
+    public void Dispose() => AppThread.RunOrPost(() => Vm.PropertyChanged -= OnVmChanged);
 }

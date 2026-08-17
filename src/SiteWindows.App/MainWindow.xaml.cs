@@ -78,6 +78,15 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        // 兜底出口：模态弹窗开着时点关闭，先把嵌套消息循环撤掉，否则 PushFrame 无人 Complete
+        // 就会一直转，窗口关了程序还在（v3.3 生产实测「无法退出」的那一半）。取消 = 按弃单处理。
+        if (Ui.BlazorDialogHost.Current is { ActiveDialog: not null } dialogHost)
+        {
+            dialogHost.Cancel();
+            e.Cancel = true;
+            return;
+        }
+
         if (App.Current.ExitRequested) return;
         e.Cancel = true;
         if (_vm.ExitOnClose)

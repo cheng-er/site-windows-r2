@@ -1,4 +1,4 @@
-@using Microsoft.AspNetCore.Components.Web
+﻿@using Microsoft.AspNetCore.Components.Web
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.ViewModels.Dialogs
 @using SiteWindows.App.Ui
@@ -68,5 +68,5 @@
         if (args.Key == "Escape") AppThread.Post(() => Host.Cancel());
     }
 
-    public void Dispose() => AppThread.Post(() => Host.Changed -= OnHostChanged);
+    public void Dispose() => AppThread.RunOrPost(() => Host.Changed -= OnHostChanged);
 }

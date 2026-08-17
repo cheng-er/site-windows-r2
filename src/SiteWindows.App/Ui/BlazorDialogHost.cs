@@ -27,8 +27,10 @@ public sealed class BlazorDialogHost
         if (!_dispatcher.CheckAccess())
             return _dispatcher.Invoke(() => ShowModal(dialogViewModel));
 
-        if (_frame is not null)
-            throw new InvalidOperationException("Blazor 对话框不支持嵌套打开。");
+        // 不支持嵌套打开。R1 改为一律 BeginInvoke 后，用户双击会排两次投递，第二次会在
+        // 第一次的嵌套泵里跑到这儿——那是正常的用户操作，不是编程错误，忽略即可，绝不能抛
+        // （在 Dispatcher 回调里抛未捕获异常会直接崩掉整个程序）。
+        if (_frame is not null) return false;
 
         _result = false;
         var frame = new DispatcherFrame();

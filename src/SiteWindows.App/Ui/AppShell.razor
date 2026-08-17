@@ -61,7 +61,10 @@
         StateHasChanged();
     });
 
-    private static void Exec(ICommand? command, object? parameter = null) => command?.Execute(parameter);
+    // R1：与其余 15 个组件一致，一律投递。当前只接了 CloseDrawerCommand（不开模态），
+    // 但就地执行是 v3.3 卡死的那个形状，不留同形状的口子。
+    private static void Exec(ICommand? command, object? parameter = null) =>
+        AppThread.Post(() => command?.Execute(parameter));
 
     public void Dispose()
     {

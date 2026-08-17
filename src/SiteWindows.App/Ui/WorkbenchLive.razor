@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels
+﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
@@ -130,5 +130,5 @@
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
 
-    public void Dispose() => AppThread.Post(ClearHooks);
+    public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }

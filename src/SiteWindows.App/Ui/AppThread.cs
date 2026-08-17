@@ -16,8 +16,26 @@ public static class AppThread
         set => _dispatcher = value;
     }
 
-    /// <summary>R1：在应用线程上直接执行；否则 BeginInvoke，不等待。</summary>
-    public static void Post(Action action)
+    /// <summary>
+    /// R1：一律 BeginInvoke，**绝不在调用方的栈上就地执行**。
+    /// <para>
+    /// 为什么连"已在应用线程"也要投递：桌面 WebView 里的点击是在 WebView2 的
+    /// <c>OnWebMessageReceived</c> 回调内、Blazor 渲染器的 <c>DispatchEventAsync</c> 之中派发的。
+    /// 若在那条栈上就地执行命令，而命令又调用 <see cref="BlazorDialogHost.ShowModal"/> 开嵌套
+    /// 消息循环（<c>PushFrame</c>），渲染器就再也回不到"批次结束"，弹窗永远画不出来 →
+    /// 没人能点它的按钮 → <c>Complete()</c> 永不发生 → 整个程序锁死（消息泵还活着，故非死锁，
+    /// 而是在等一个不会来的点击）。2026-08-17 v3.3 生产实测：卷宗抽屉「编辑」必现。
+    /// 浏览器电路走的是跨线程分支，天然 BeginInvoke，所以探针全绿而桌面照死——两条分支必须一致。
+    /// </para>
+    /// </summary>
+    public static void Post(Action action) => Dispatcher.BeginInvoke(action);
+
+    /// <summary>
+    /// 收尾动作专用：在应用线程上就地执行，跨线程则投递（**从不阻塞等待**）。
+    /// 只给取消订阅一类"必须尽快生效且绝不会打开模态"的动作用；任何可能触发命令、
+    /// 对话框或长任务的动作一律用 <see cref="Post"/>。
+    /// </summary>
+    public static void RunOrPost(Action action)
     {
         if (Dispatcher.CheckAccess()) action();
         else Dispatcher.BeginInvoke(action);

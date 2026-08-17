@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels
+﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
@@ -302,5 +302,5 @@
     private static string StatusChip(ProgressNodeRowViewModel n) =>
         n.IsLate ? "st-late" : n.IsCompleted ? "st-done" : n.IsActive ? "st-act" : "dim";
 
-    public void Dispose() => AppThread.Post(ClearHooks);
+    public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }

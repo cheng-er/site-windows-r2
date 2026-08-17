@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels
+﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
@@ -259,5 +259,5 @@
         return false;
     }
 
-    public void Dispose() => AppThread.Post(ClearHooks);
+    public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }

@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels.Dialogs
+﻿@using SiteWindows.App.ViewModels.Dialogs
 @using SiteWindows.App.Ui
 @using System.Windows.Input
 @implements IDisposable
@@ -51,5 +51,5 @@
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
 
-    public void Dispose() => AppThread.Post(() => Vm.PropertyChanged -= OnVmChanged);
+    public void Dispose() => AppThread.RunOrPost(() => Vm.PropertyChanged -= OnVmChanged);
 }

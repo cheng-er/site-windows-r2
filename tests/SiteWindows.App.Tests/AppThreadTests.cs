@@ -8,8 +8,11 @@ namespace SiteWindows.App.Tests;
 [TestClass]
 public sealed class AppThreadTests
 {
+    // 原名 Post_OnDispatcherThread_RunsSynchronously_AndSnapshotCopies，断言"CheckAccess 为真时
+    // Post 必须同步执行"——那正是 2026-08-17 v3.3 生产卡死的根因，**本测试把错误行为固化了**。
+    // 改为断言投递语义；就地执行的契约见 AppThreadReentrancyTests。
     [TestMethod]
-    public void Post_OnDispatcherThread_RunsSynchronously_AndSnapshotCopies()
+    public void Post_OnDispatcherThread_DefersToNextTurn_AndSnapshotCopies()
     {
         WpfTestHost.Run(() =>
         {
@@ -19,7 +22,9 @@ public sealed class AppThreadTests
             {
                 var ran = false;
                 AppThread.Post(() => ran = true);
-                Assert.IsTrue(ran, "CheckAccess 为真时 Post 必须同步执行。");
+                Assert.IsFalse(ran, "R1：Post 一律投递，绝不在调用方栈上就地执行。");
+                Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                Assert.IsTrue(ran, "投递的动作必须在随后的调度轮次里执行。");
 
                 var source = new List<int> { 1, 2, 3 };
                 var copy = AppThread.Snapshot(source);

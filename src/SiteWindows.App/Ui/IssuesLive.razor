@@ -1,4 +1,4 @@
-@using SiteWindows.App.ViewModels
+﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @using System.Collections.Specialized
 @using System.ComponentModel
@@ -319,5 +319,5 @@
 
     private RenderFragment KvRow(BarRowViewModel row) => @<div class="kv"><span>@row.Label</span><b>@row.CountText</b></div>;
 
-    public void Dispose() => AppThread.Post(ClearHooks);
+    public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }
