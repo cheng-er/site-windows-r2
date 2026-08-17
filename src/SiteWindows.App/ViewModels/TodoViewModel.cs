@@ -123,7 +123,7 @@ public sealed class TodoRowViewModel : ViewModelBase
         .ToArray();
     public static IReadOnlyList<string> PriorityChoices { get; } = ["督办", "跟进", "记录"];
 
-    /// <summary>行内状态下拉只编辑四个非终态；DONE/CANCELLED 必须经过专用闭环路径。</summary>
+    /// <summary>行内状态下拉只编辑两个非终态（未处理/跟进中）；已闭环必须经过专用闭环路径。</summary>
     public string SelectedStatus
     {
         get => _selectedStatus;
@@ -208,8 +208,8 @@ public sealed class TodoRowViewModel : ViewModelBase
 
     private static Brush DotOf(string canonicalStatus) => canonicalStatus switch
     {
-        ItemTypeSemantics.Done or ItemTypeSemantics.Cancelled => GoodDot,
-        ItemTypeSemantics.FollowUp or ItemTypeSemantics.InProgress or ItemTypeSemantics.Waiting => AccentDot,
+        ItemTypeSemantics.Done => GoodDot,
+        ItemTypeSemantics.FollowUp => AccentDot,
         _ => NeutralDot,
     };
 
@@ -267,20 +267,12 @@ public sealed class TodoViewModel : ViewModelBase
     public ObservableCollection<TodoGroupViewModel> Groups { get; } = [];
     public ObservableCollection<CompletedRowViewModel> CompletedRows { get; } = [];
 
-    // CR-098（设计\97 §二.3）：待办只放任务。现场问题只在事项页「问题」侧，这里不再列出、不再筛。
-    public ObservableCollection<string> TypeOptions { get; } = [All, "日常提醒", "工作任务"];
+    // CR-098/099：待办侧只有 WORK_TASK 一类，「类型」筛选已无意义、整个去掉。
     public ObservableCollection<string> StatusOptions { get; } = [
         All,
         .. ItemTypeSemantics.NonTerminalLifecycleChoices.Select(choice => choice.Label),
     ];
     public ObservableCollection<string> PriorityOptions { get; } = [All, "督办", "跟进", "记录"];
-
-    private string _typeFilter = All;
-    public string TypeFilter
-    {
-        get => _typeFilter;
-        set { if (Set(ref _typeFilter, value)) ApplyFilters(); }
-    }
 
     private string _statusFilter = All;
     public string StatusFilter
@@ -414,14 +406,14 @@ public sealed class TodoViewModel : ViewModelBase
         CompletedToggleText = IsCompletedExpanded ? "收起" : "展开";
     });
 
-    // ══ 行内快捷写（F3）：四个非终态 / 优先级下拉 ══
+    // ══ 行内快捷写（F3）：两个非终态 / 优先级下拉 ══
     public async Task HandleStatusChangeAsync(TodoRowViewModel row, string value, string previous)
     {
         var canonicalStatus = ItemTypeSemantics.NormalizeStatus(value);
         if (!ItemTypeSemantics.IsEditableNonTerminalStatus(canonicalStatus))
         {
             row.RevertCombos(previous, row.Card.Model.Priority);
-            AppInteraction.Current.Alert("操作失败", "DONE/CANCELLED 必须使用闭环或终止操作，不能通过普通状态下拉修改。");
+            AppInteraction.Current.Alert("操作失败", "已闭环必须使用闭环或终止操作，不能通过普通状态下拉修改。");
             return;
         }
 
@@ -552,7 +544,7 @@ public sealed class TodoViewModel : ViewModelBase
         try
         {
             var items = await _host.Query.GetAllAsync(cancellationToken);
-            // CR-098：待办 = 任务（含日常提醒），不含现场问题。生产 18 条未闭环问题一条截止都没有，
+            // CR-098/099：待办页 = WORK_TASK，不含问题（问题在分段控件的另一侧）。生产 18 条未闭环问题一条截止都没有，
             // 混进来只能全堆在「无时间」组——那就是用户说的"重复、意义不大"。
             // 注意只改本页过滤，ItemTypeSemantics.IsTodo 本身不动（闭环/推迟语义仍覆盖问题）。
             _open = items
@@ -578,14 +570,7 @@ public sealed class TodoViewModel : ViewModelBase
         if (!_loaded) return;
         var today = DateOnly.FromDateTime(TimeText.SiteNow().DateTime);
 
-        var typeKey = TypeFilter switch
-        {
-            "日常提醒" => ItemTypeSemantics.DailyReminder,
-            "工作任务" => ItemTypeSemantics.WorkTask,
-            _ => (string?)null,
-        };
         var filtered = _open.Where(i =>
-            (typeKey is null || ItemTypeSemantics.EffectiveCanonicalType(i) == typeKey) &&
             (StatusFilter == All || ItemTypeSemantics.StatusLabel(i) == StatusFilter) &&
             (PriorityFilter == All || i.Priority == PriorityFilter)).ToList();
 

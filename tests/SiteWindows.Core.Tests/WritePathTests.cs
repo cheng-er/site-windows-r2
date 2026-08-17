@@ -494,8 +494,12 @@ public sealed class WritePathTests
         Assert.AreEqual(liveVersion + 1L, payload.RootElement.GetProperty("deleted_at_ms").GetInt64());
     }
 
+    /// <summary>
+    /// CR-099（契约 v2）：「终止闭环」保留为闭环模式（绕过未完成下一步的硬拦），但落库与下行
+    /// 的 canonical_status 与正常闭环一样是 DONE——终止这件事记在 result 与时间线里，不占状态位。
+    /// </summary>
     [TestMethod]
-    public async Task CloseAsync_TerminateQueuesCancelledLifecycleWithResultAndMillisecondTimestamp()
+    public async Task CloseAsync_TerminateQueuesDoneLifecycleWithResultAndMillisecondTimestamp()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var task = await OpenWriter(database).CreateAsync(new ItemDraft
@@ -509,10 +513,15 @@ public sealed class WritePathTests
         var outbox = (await database.GetOutboxAsync()).Single(row => row.Event == "close");
         using var payload = JsonDocument.Parse(outbox.Payload);
 
-        Assert.AreEqual("CANCELLED", cancelled.CanonicalStatus);
+        Assert.AreEqual("DONE", cancelled.CanonicalStatus);
+        Assert.AreEqual("已闭环", cancelled.Status);
         Assert.IsTrue(cancelled.ClosedAtMillis > 0);
-        Assert.AreEqual("CANCELLED", payload.RootElement.GetProperty("canonical_status").GetString());
+        Assert.AreEqual("DONE", payload.RootElement.GetProperty("canonical_status").GetString());
         Assert.AreEqual("取消原因", payload.RootElement.GetProperty("result").GetString());
+        var timeline = await OpenQueries(database).GetTimelineAsync(task.Id);
+        Assert.IsTrue(
+            timeline.Any(entry => entry.Action == "status" && entry.Content.Contains("终止闭环", StringComparison.Ordinal)),
+            "终止的事实必须留在时间线上。");
         Assert.AreEqual(cancelled.ClosedAtMillis, payload.RootElement.GetProperty("closed_at_ms").GetInt64());
         Assert.IsFalse(string.IsNullOrWhiteSpace(payload.RootElement.GetProperty("closed_at").GetString()));
     }
@@ -763,7 +772,7 @@ public sealed class WritePathTests
         Assert.AreEqual(promotion.Task.Id, outbox.ItemId);
         Assert.AreEqual("sj-golden-fact", payload.GetProperty("from_note").GetString());
         Assert.AreEqual("note", payload.GetProperty("source_item_type").GetString());
-        Assert.AreEqual("SITE_FACT", payload.GetProperty("source_canonical_type").GetString());
+        Assert.AreEqual("WORK_NOTE", payload.GetProperty("source_canonical_type").GetString());
         Assert.AreEqual("task", payload.GetProperty("item_type").GetString());
         Assert.AreEqual("WORK_TASK", payload.GetProperty("canonical_type").GetString());
         Assert.AreEqual(promotion.Task.CanonicalStatus, payload.GetProperty("canonical_status").GetString());

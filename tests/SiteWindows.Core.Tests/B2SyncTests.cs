@@ -11,6 +11,13 @@ namespace SiteWindows.Core.Tests;
 [TestClass]
 public sealed class B2SyncTests
 {
+    /// <summary>
+    /// CR-099（契约 v2）：能力位新名。旧位名 canonical_five_types / canonical_six_statuses 的
+    /// 同义读取由 <see cref="ContractDriftTests"/> 与 <c>GoldenFixtureTests.IngestsOldApkUplink_*</c> 守。
+    /// </summary>
+    private const string FullCapabilities =
+        """{"canonical_three_types":true,"canonical_three_statuses":true,"field_presence":true,"tombstones":true}""";
+
     [TestMethod]
     public async Task Uplink_FirstSighting_RecordsButDoesNotApply()
     {
@@ -388,8 +395,13 @@ public sealed class B2SyncTests
         Assert.AreEqual(sameMillis + 1, sameMillisItem.DueUpdatedAtMillis);
     }
 
+    /// <summary>
+    /// CR-099（契约 v2）：终止不再是独立状态（CANCELLED 已归一到 DONE），所以 close 事件的 ACK
+    /// 不能再靠"终态值不同"来分辨。真正守住幂等的是 result + closed_at_ms 必须与 PC 排出的那条一致——
+    /// 手机报回一条终态但内容对不上时，outbox 必须保持未投递。
+    /// </summary>
     [TestMethod]
-    public async Task IngestAsync_CloseAckRequiresTheMatchingCancelledLifecycle()
+    public async Task IngestAsync_CloseAckRequiresTheMatchingResultAndClosedAt()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         const string phoneId = "sj-cancel-ack";
@@ -409,19 +421,28 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            $$"""[{"id":"{{phoneId}}","closed_at_ms":{{closedAtMillis}},"result":"取消原因","canonical_status":"DONE"}]""");
-        var wrongTerminal = await sync.IngestAsync();
-        Assert.AreEqual(0, wrongTerminal.Acknowledged);
+            $$"""[{"id":"{{phoneId}}","closed_at_ms":{{closedAtMillis}},"result":"别的原因","canonical_status":"DONE"}]""");
+        var wrongResult = await sync.IngestAsync();
+        Assert.AreEqual(0, wrongResult.Acknowledged);
         Assert.AreEqual(0, (await database.GetOutboxAsync()).Single(row => row.Event == "close").Delivered);
 
         SetUplink(
             remote,
             "[]",
-            $$"""[{"id":"{{phoneId}}","closed_at_ms":{{closedAtMillis}},"result":"取消原因","canonical_status":"CANCELLED"}]""");
+            $$"""[{"id":"{{phoneId}}","closed_at_ms":{{closedAtMillis + 1}},"result":"取消原因","canonical_status":"DONE"}]""");
+        var wrongClosedAt = await sync.IngestAsync();
+        Assert.AreEqual(0, wrongClosedAt.Acknowledged);
+        Assert.AreEqual(0, (await database.GetOutboxAsync()).Single(row => row.Event == "close").Delivered);
+
+        SetUplink(
+            remote,
+            "[]",
+            $$"""[{"id":"{{phoneId}}","closed_at_ms":{{closedAtMillis}},"result":"取消原因","canonical_status":"DONE"}]""");
         var matchingTerminal = await sync.IngestAsync();
         Assert.AreEqual(1, matchingTerminal.Acknowledged);
         Assert.AreEqual(1, (await database.GetOutboxAsync()).Single(row => row.Event == "close").Delivered);
-        Assert.AreEqual("CANCELLED", cancelled.CanonicalStatus);
+        // 终止闭环落库同样是 DONE：「终止」只是闭环模式（绕过未完成下一步），不是第四个状态。
+        Assert.AreEqual("DONE", cancelled.CanonicalStatus);
     }
 
     [TestMethod]
@@ -443,7 +464,7 @@ public sealed class B2SyncTests
             remote,
             "[]",
             $$"""[{"id":"{{phoneId}}","canonical_status":"DONE","result":"first result","closed_at":"2026-08-13T10:00:00+08:00","closed_at_ms":1786586400000,"status_updated_at_ms":{{version}}}]""",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
         var first = await sync.IngestAsync();
         Assert.AreEqual(0, first.FailedItems);
         var applied = (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id);
@@ -459,7 +480,7 @@ public sealed class B2SyncTests
             remote,
             "[]",
             $$"""[{"id":"{{phoneId}}","canonical_status":"DONE","result":"conflicting result","closed_at":"2026-08-13T10:00:00+08:00","closed_at_ms":1786586400000,"status_updated_at_ms":{{version}}}]""",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
         var sameVersionConflict = await sync.IngestAsync();
         Assert.AreEqual(1, sameVersionConflict.FailedItems);
         Assert.AreEqual("first result", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).Result);
@@ -468,12 +489,12 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            $$"""[{"id":"{{phoneId}}","canonical_status":"CANCELLED","result":"later cancellation","closed_at":"2026-08-13T10:01:00+08:00","closed_at_ms":1786586460000,"status_updated_at_ms":{{version + 1}}}]""",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            $$"""[{"id":"{{phoneId}}","canonical_status":"DONE","result":"later cancellation","closed_at":"2026-08-13T10:01:00+08:00","closed_at_ms":1786586460000,"status_updated_at_ms":{{version + 1}}}]""",
+            capabilities: FullCapabilities);
         var later = await sync.IngestAsync();
         Assert.AreEqual(0, later.FailedItems);
         var superseded = (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id);
-        Assert.AreEqual("CANCELLED", superseded.CanonicalStatus);
+        Assert.AreEqual("DONE", superseded.CanonicalStatus);
         Assert.AreEqual("later cancellation", superseded.Result);
         Assert.AreEqual(version + 1, superseded.StatusUpdatedAtMillis);
 
@@ -481,10 +502,10 @@ public sealed class B2SyncTests
             remote,
             "[]",
             $$"""[{"id":"{{phoneId}}","canonical_status":"DONE","result":"stale","closed_at":"2026-08-13T10:02:00+08:00","closed_at_ms":1786586520000,"status_updated_at_ms":{{version - 1}}}]""",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
         var stale = await sync.IngestAsync();
         Assert.AreEqual(1, stale.FailedItems);
-        Assert.AreEqual("CANCELLED", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).CanonicalStatus);
+        Assert.AreEqual("later cancellation", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).Result);
     }
 
     [TestMethod]
@@ -500,7 +521,7 @@ public sealed class B2SyncTests
         });
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string caps = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string caps = FullCapabilities;
         var version = task.StatusUpdatedAtMillis + 100;
 
         SetUplink(remote, $$"""[{"id":"{{phoneId}}","item_type":"task","canonical_type":"WORK_TASK","text":"terminal snapshot version","canonical_status":"DONE","result":"snapshot done","closed_at":"2026-08-13T10:00:00+08:00","closed_at_ms":1786586400000,"status_updated_at_ms":{{version}}}]""", capabilities: caps);
@@ -510,15 +531,15 @@ public sealed class B2SyncTests
         Assert.AreEqual(version, applied.StatusUpdatedAtMillis,
             "Terminal snapshots must retain their independent lifecycle version, not closed_at_ms.");
 
-        SetUplink(remote, $$"""[{"id":"{{phoneId}}","item_type":"task","canonical_type":"WORK_TASK","text":"terminal snapshot version","canonical_status":"CANCELLED","result":"snapshot cancel","closed_at":"2026-08-13T10:01:00+08:00","closed_at_ms":1786586460000,"status_updated_at_ms":{{version + 1}}}]""", capabilities: caps);
+        SetUplink(remote, $$"""[{"id":"{{phoneId}}","item_type":"task","canonical_type":"WORK_TASK","text":"terminal snapshot version","canonical_status":"DONE","result":"snapshot cancel","closed_at":"2026-08-13T10:01:00+08:00","closed_at_ms":1786586460000,"status_updated_at_ms":{{version + 1}}}]""", capabilities: caps);
         var later = await sync.IngestAsync();
         Assert.AreEqual(0, later.FailedItems);
-        Assert.AreEqual("CANCELLED", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).CanonicalStatus);
+        Assert.AreEqual("snapshot cancel", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).Result);
 
         SetUplink(remote, $$"""[{"id":"{{phoneId}}","item_type":"task","canonical_type":"WORK_TASK","text":"terminal snapshot version","canonical_status":"DONE","result":"stale done","closed_at":"2026-08-13T10:02:00+08:00","closed_at_ms":1786586520000,"status_updated_at_ms":{{version}}}]""", capabilities: caps);
         var stale = await sync.IngestAsync();
         Assert.AreEqual(1, stale.FailedItems);
-        Assert.AreEqual("CANCELLED", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).CanonicalStatus);
+        Assert.AreEqual("snapshot cancel", (await OpenQueries(database).GetAllAsync()).Single(item => item.Id == task.Id).Result);
     }
 
     [TestMethod]
@@ -540,7 +561,7 @@ public sealed class B2SyncTests
         const string conflictItems = """
             [{"id":"sj-cr091-deferred-dup","item_type":"task","canonical_type":"WORK_TASK","text":"CR091 deferred terminal conflict","canonical_status":"DONE","result":"stale phone result","closed_at":"2026-08-13T10:00:00+08:00","closed_at_ms":1786586400000}]
             """;
-        const string sixCaps = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string sixCaps = FullCapabilities;
 
         SetUplink(remote, conflictItems);
         var first = await sync.IngestAsync();
@@ -564,7 +585,7 @@ public sealed class B2SyncTests
             .Count(log => log.Result == "failed" && log.ItemId == phoneId);
         Assert.AreEqual(1, reasonChanged.FailedItems);
         Assert.IsTrue(reasonChanged.Failures.Any(failure =>
-            failure.Reason.Contains("canonical_six_statuses 快照的终态必须携带 status_updated_at_ms", StringComparison.Ordinal)));
+            failure.Reason.Contains("canonical_three_statuses 快照的终态必须携带 status_updated_at_ms", StringComparison.Ordinal)));
         Assert.AreEqual(2, failedAfterReasonChange);
 
         SetUplink(
@@ -609,7 +630,7 @@ public sealed class B2SyncTests
               "photos":["2026-08-13/原图/sj-type-mutation/after.jpg"],"canonical_status":"IN_PROGRESS",
               "status_updated_at_ms":{{newerStatusVersion}},"due_at":"2026-08-14T09:00:00+08:00","due_updated_at_ms":{{newerStatusVersion}}}]
             """,
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
 
         var rejected = await sync.IngestAsync();
         var after = (await queries.GetAllAsync()).Single(item => item.Id == source.Id);
@@ -665,7 +686,7 @@ public sealed class B2SyncTests
     }
 
     [TestMethod]
-    public async Task IngestAsync_MapsAllFiveCanonicalTypesAndProtectsComputerExtensions()
+    public async Task IngestAsync_MapsAllThreeCanonicalTypesAndProtectsComputerExtensions()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenWriter(database);
@@ -698,13 +719,15 @@ public sealed class B2SyncTests
         Assert.AreEqual("SITE_ISSUE", items["sj-issue"].CanonicalType);
         Assert.AreEqual("未处理", items["sj-issue"].Status);
         Assert.AreEqual("note", items["sj-fact"].ItemType);
-        Assert.AreEqual("SITE_FACT", items["sj-fact"].CanonicalType);
+        // CR-099：上行里的 SITE_FACT / DAILY_REMINDER 是退役写法，读入口归一到记录 / 待办。
+        Assert.AreEqual("WORK_NOTE", items["sj-fact"].CanonicalType);
         Assert.AreEqual("task", items["sj-task"].ItemType);
         Assert.AreEqual("WORK_TASK", items["sj-task"].CanonicalType);
         Assert.AreEqual("跟进中", items["sj-task"].Status);
+        Assert.AreEqual("FOLLOW_UP", items["sj-task"].CanonicalStatus, "IN_PROGRESS 归一为跟进中。");
         Assert.AreEqual("note", items["sj-note"].ItemType);
         Assert.AreEqual("WORK_NOTE", items["sj-note"].CanonicalType);
-        Assert.AreEqual("DAILY_REMINDER", items["sj-reminder"].CanonicalType);
+        Assert.AreEqual("WORK_TASK", items["sj-reminder"].CanonicalType);
         Assert.AreEqual("task", items["sj-reminder"].ItemType);
         var protectedAfter = items[protectedTask.Id];
         Assert.AreEqual("督办", protectedAfter.Priority);
@@ -788,10 +811,10 @@ public sealed class B2SyncTests
         Assert.AreEqual(1, result.DailyLogsImported);
         Assert.AreEqual(0, result.FailedItems);
         Assert.AreEqual(6, items.Count, "事实、问题、任务、工作记录、闭环和跟踪均必须被真实 Android grammar 提取。");
-        Assert.AreEqual(1, items.Count(item => item.CanonicalType == "SITE_FACT"));
+        // CR-099：老日志里的【事实】段落仍要能读，但落库归到「记录」——三类之外不再有落点。
         Assert.AreEqual(2, items.Count(item => item.CanonicalType == "SITE_ISSUE"));
         Assert.AreEqual(2, items.Count(item => item.CanonicalType == "WORK_TASK"));
-        Assert.AreEqual(1, items.Count(item => item.CanonicalType == "WORK_NOTE"));
+        Assert.AreEqual(2, items.Count(item => item.CanonicalType == "WORK_NOTE"), "【事实】+【工作记录】都落在记录。");
         Assert.AreEqual(
             "2026-08-16/原图/issue-golden/01_bbbbbbbbbbbb.jpg",
             JsonDocument.Parse(items.Single(item => item.Text.Contains("临边防护缺失", StringComparison.Ordinal)).Photos)
@@ -1264,13 +1287,13 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
         var capabilityIngest = await sync.IngestAsync();
         Assert.AreEqual(0, capabilityIngest.FailedItems);
         var persistedCapabilities = await ScalarTextAsync(
             database.Path,
             "SELECT v FROM meta WHERE k='item_pool_peer_capabilities'");
-        StringAssert.Contains(persistedCapabilities, "\"canonical_five_types\":true");
+        StringAssert.Contains(persistedCapabilities, "\"canonical_three_types\":true");
 
         // The capability declaration is a real observation, and an uploader echoes its own
         // extension declaration. A second read observes the peer's response before any
@@ -1278,7 +1301,7 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
         await sync.IngestAsync();
 
         var secondExport = await sync.ExportAsync();
@@ -1302,7 +1325,7 @@ public sealed class B2SyncTests
             $$"""
             [{"id":"sj-task","closed_at":"{{closed.ClosedAt}}","result":"手机已消费"}]
             """,
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""");
+            capabilities: FullCapabilities);
 
         var firstIngest = await sync.IngestAsync();
         var partiallyAcknowledged = await database.GetOutboxAsync();
@@ -1354,7 +1377,7 @@ public sealed class B2SyncTests
         });
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
 
         // Same event.item_id and target type are insufficient: an unrelated task must never ACK
         // the source relation or let the PC drop the promote outbox row.
@@ -1411,7 +1434,7 @@ public sealed class B2SyncTests
         Assert.AreEqual(2, first.Inserted);
         var source = rows["sj-local-promote-fact"];
         var target = rows["sj-local-promote-task"];
-        Assert.AreEqual("SITE_FACT", source.CanonicalType);
+        Assert.AreEqual("WORK_NOTE", source.CanonicalType);
         Assert.AreEqual(1, source.Archived);
         Assert.AreEqual(target.Id, source.PromotedTo);
         Assert.AreEqual("WORK_TASK", target.CanonicalType);
@@ -1431,7 +1454,7 @@ public sealed class B2SyncTests
         await using var database = await CreateMigratedDatabaseAsync();
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
 
         // The source declares a promotion, but its counterpart is absent. It is an invalid
         // relationship, not an ordinary archive and must leave no source row behind.
@@ -1508,19 +1531,23 @@ public sealed class B2SyncTests
         Assert.IsTrue((await database.GetEditLogsAsync()).Any(log => log.Table == "sync_outbox" && log.Operation == "delete"));
     }
 
+    /// <summary>
+    /// CR-099（契约 v2）：CANCELLED 退役后，"终态事件对老对端不可逆"这个前提就不存在了——
+    /// 直接建成终态的 create、终止闭环的 close，对**没有任何能力位**的老对端也能安全下行
+    /// （legacy 投影只剩 已闭环 一种，双向可逆）。
+    /// 升格事件仍受 <c>canonical_three_types</c> 闸门约束：它传的是新 ID 的关系语义，与词表无关。
+    /// </summary>
     [TestMethod]
-    public async Task ExportAsync_DefersCancelledCreatePromoteAndCloseForLegacyPeerAndSendsThemToFullPeer()
+    public async Task ExportAsync_TerminalLifecycleReachesLegacyPeerWhilePromoteStaysCapabilityGated()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var writer = OpenWriter(database);
-        // A CANCELLED create is a terminal lifecycle observation; the create payload and its
-        // paired close event must both wait for the six-status capability.
-        var cancelledCreate = await writer.CreateAsync(new ItemDraft
+        var terminalCreate = await writer.CreateAsync(new ItemDraft
         {
             ItemType = "task",
             CanonicalType = "WORK_TASK",
             Text = "手机端直接取消",
-            CanonicalStatus = "CANCELLED",
+            CanonicalStatus = "DONE",
             Result = "取消说明",
         });
         var closeTarget = await writer.CreateAsync(new ItemDraft
@@ -1531,17 +1558,15 @@ public sealed class B2SyncTests
             OriginRef = "sj-terminate-close",
         });
         await writer.CloseAsync(closeTarget.Id, "终止原因", CloseMode.Terminate);
-        // A promote row whose target asserts CANCELLED is a lifecycle payload too.  The writer
-        // always promotes to OPEN, so the gate is exercised with the raw outbox row like the
-        // malformed-payload export tests do.
+        // 升格用原始 outbox 行构造（写入口只会升格成 OPEN），与畸形 payload 的导出测试同一手法。
         await database.ExecuteAsync(
             "INSERT INTO sync_outbox(at, event, item_id, payload, delivered) VALUES($at, 'promote', $itemId, $payload, 0)",
             ("$at", "2026-08-13T10:00:00+08:00"),
-            ("$itemId", "pc-cancelled-promote"),
+            ("$itemId", "pc-terminal-promote"),
             ("$payload", $$"""
-                {"from_note":"sj-cancelled-source","source_item_type":"note","source_canonical_type":"WORK_NOTE",
-                 "item_type":"task","canonical_type":"WORK_TASK","canonical_status":"CANCELLED",
-                 "text":"promoted then cancelled","photos":[],"rectify_photos":[],
+                {"from_note":"sj-terminal-source","source_item_type":"note","source_canonical_type":"WORK_NOTE",
+                 "item_type":"task","canonical_type":"WORK_TASK","canonical_status":"DONE",
+                 "text":"promoted then closed","photos":[],"rectify_photos":[],
                  "business_date":"2026-08-13","created_at":"2026-08-13T09:00:00+08:00","created_at_ms":1786582860000,
                  "updated_at":"2026-08-13T09:00:00+08:00","updated_at_ms":1786582860000,
                  "status_updated_at_ms":1786582860000}
@@ -1552,14 +1577,22 @@ public sealed class B2SyncTests
         var legacyExport = await sync.ExportAsync();
         var legacyBundle = JsonDocument.Parse(
             remote.Puts.Single(put => put.Path.EndsWith("/下行.json", StringComparison.Ordinal)).Content);
+        var legacyEvents = legacyBundle.RootElement.GetProperty("events").EnumerateArray().ToArray();
 
-        Assert.IsFalse(legacyExport.DownlinkPutSucceeded, "A CANCELLED lifecycle event must not reach a legacy peer.");
-        Assert.IsTrue(legacyExport.Errors.Any(error => error.Contains("六状态", StringComparison.Ordinal)));
-        Assert.IsTrue(legacyExport.Errors.Any(error => error.Contains("CANCELLED 生命周期", StringComparison.Ordinal)));
-        Assert.AreEqual(0, legacyBundle.RootElement.GetProperty("events").GetArrayLength());
-        Assert.IsTrue((await database.GetOutboxAsync()).All(row => row.Delivered == 0));
+        Assert.IsTrue(
+            legacyEvents.Any(value => value.GetProperty("event").GetString() == "create"
+                && value.GetProperty("item_id").GetString() == terminalCreate.Id),
+            "终态 create 对老对端已可无损投影，不再延后。");
+        Assert.IsTrue(
+            legacyEvents.Any(value => value.GetProperty("event").GetString() == "close"
+                && value.GetProperty("item_id").GetString() == "sj-terminate-close"),
+            "终止闭环对老对端已可无损投影，不再延后。");
+        Assert.IsFalse(
+            legacyEvents.Any(value => value.GetProperty("event").GetString() == "promote"),
+            "升格仍需对端确认新 ID 关系语义。");
+        Assert.IsTrue(legacyExport.Errors.Any(error => error.Contains("升格关系语义", StringComparison.Ordinal)));
 
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         SetUplink(remote, "[]", capabilities: capabilities);
         await sync.IngestAsync();
         SetUplink(remote, "[]", capabilities: capabilities);
@@ -1571,28 +1604,11 @@ public sealed class B2SyncTests
 
         Assert.IsTrue(fullExport.DownlinkPutSucceeded, string.Join(Environment.NewLine, fullExport.Errors));
         var events = fullBundle.RootElement.GetProperty("events").EnumerateArray().ToArray();
-        var cancelledCreateEvent = events.Single(value => value.GetProperty("event").GetString() == "create"
-            && value.GetProperty("item_id").GetString() == cancelledCreate.Id);
+        var promoteEvent = events.Single(value => value.GetProperty("event").GetString() == "promote"
+            && value.GetProperty("item_id").GetString() == "pc-terminal-promote");
         Assert.AreEqual(
-            "CANCELLED",
-            cancelledCreateEvent.GetProperty("payload").GetProperty("canonical_status").GetString());
-        var cancelledCloseEvent = events.Single(value => value.GetProperty("event").GetString() == "close"
-            && value.GetProperty("item_id").GetString() == "sj-terminate-close");
-        Assert.AreEqual(
-            "CANCELLED",
-            cancelledCloseEvent.GetProperty("payload").GetProperty("canonical_status").GetString());
-        Assert.AreEqual(
-            "终止原因",
-            cancelledCloseEvent.GetProperty("payload").GetProperty("result").GetString());
-        var cancelledPromoteEvent = events.Single(value => value.GetProperty("event").GetString() == "promote"
-            && value.GetProperty("item_id").GetString() == "pc-cancelled-promote");
-        Assert.AreEqual(
-            "CANCELLED",
-            cancelledPromoteEvent.GetProperty("payload").GetProperty("canonical_status").GetString());
-        Assert.AreEqual(
-            "sj-terminate-close",
-            cancelledCloseEvent.GetProperty("item_id").GetString(),
-            "The close event targets the mobile counterpart id, not the local pc-* row.");
+            "DONE",
+            promoteEvent.GetProperty("payload").GetProperty("canonical_status").GetString());
     }
 
     [TestMethod]
@@ -1608,7 +1624,7 @@ public sealed class B2SyncTests
             ("$payload", """{"status":"已闭环","canonical_status":"DONE","status_updated_at_ms":1786586460000}"""));
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         SetUplink(remote, "[]", capabilities: capabilities);
         await sync.IngestAsync();
         SetUplink(remote, "[]", capabilities: capabilities);
@@ -1695,8 +1711,12 @@ public sealed class B2SyncTests
         Assert.IsFalse(html.Contains("legacy single should not display", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// CR-099（契约 v2）：三类彼此不塌成 legacy 的 note 投影；退役类型进来则归一，
+    /// 归一后 sj-reminder 与 sj-task 都是待办、sj-fact 与 sj-note 都是记录（各 2 条）。
+    /// </summary>
     [TestMethod]
-    public async Task IngestAsync_CanonicalFiveTypesRemainDistinctInsteadOfUsingLegacyNoteProjection()
+    public async Task IngestAsync_CanonicalThreeTypesRemainDistinctInsteadOfUsingLegacyNoteProjection()
     {
         await using var database = await CreateMigratedDatabaseAsync();
         var remote = new FakeRemoteStore();
@@ -1719,8 +1739,11 @@ public sealed class B2SyncTests
 
         Assert.AreEqual(0, result.FailedItems);
         CollectionAssert.AreEquivalent(
-            new[] { "DAILY_REMINDER", "SITE_FACT", "SITE_ISSUE", "WORK_TASK", "WORK_NOTE" },
+            new[] { "WORK_TASK", "WORK_NOTE", "SITE_ISSUE", "WORK_TASK", "WORK_NOTE" },
             types.Values.ToArray());
+        Assert.AreEqual("WORK_TASK", types["sj-reminder"], "DAILY_REMINDER 归一为待办。");
+        Assert.AreEqual("WORK_NOTE", types["sj-fact"], "SITE_FACT 归一为记录。");
+        Assert.AreEqual("SITE_ISSUE", types["sj-issue"]);
     }
 
     [TestMethod]
@@ -1800,7 +1823,7 @@ public sealed class B2SyncTests
         await using var database = await CreateMigratedDatabaseAsync();
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         SetUplink(
             remote,
             """[{"id":"sj-golden-delete","item_type":"task","canonical_type":"WORK_TASK","canonical_status":"OPEN","text":"before delete","created_at_ms":1786841999000,"updated_at_ms":1786841999000}]""",
@@ -1834,7 +1857,7 @@ public sealed class B2SyncTests
     {
         await using var database = await CreateMigratedDatabaseAsync();
         const string itemId = "sj-live-delete-lww";
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
         SetUplink(
@@ -1877,7 +1900,7 @@ public sealed class B2SyncTests
         await using var database = await CreateMigratedDatabaseAsync();
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
 
         SetUplink(
             remote,
@@ -1950,7 +1973,7 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""",
+            capabilities: FullCapabilities,
             tombstones: $$"""[{"id":"sj-delete-ack","deleted_at_ms":{{deletedAtMillis - 1}},"origin":"mobile","last_known_type":"WORK_TASK"}]""");
         var staleAck = await sync.IngestAsync();
         Assert.AreEqual(0, staleAck.Acknowledged);
@@ -1959,7 +1982,7 @@ public sealed class B2SyncTests
         SetUplink(
             remote,
             "[]",
-            capabilities: """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""",
+            capabilities: FullCapabilities,
             tombstones: $$"""[{"id":"sj-delete-ack","deleted_at_ms":{{deletedAtMillis}},"origin":"mobile","last_known_type":"WORK_TASK"}]""");
         var acknowledged = await sync.IngestAsync();
 
@@ -1983,7 +2006,7 @@ public sealed class B2SyncTests
         });
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
 
         SetUplink(
             remote,
@@ -2054,7 +2077,7 @@ public sealed class B2SyncTests
         // The Android-side tombstone (echoed from the fixture) converges the delete ACK.
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         SetUplink(
             remote,
             "[]",
@@ -2081,7 +2104,7 @@ public sealed class B2SyncTests
         // that fires after the tombstone/archive writes inside the same delete transaction.
         var remote = new FakeRemoteStore();
         var sync = CreateSync(database, remote);
-        const string capabilities = """{"canonical_five_types":true,"canonical_six_statuses":true,"field_presence":true,"tombstones":true}""";
+        const string capabilities = FullCapabilities;
         SetUplink(
             remote,
             $$"""[{"id":"{{item.Id}}","item_type":"task","canonical_type":"WORK_TASK","canonical_status":"OPEN","text":"rollback delete"}]""",

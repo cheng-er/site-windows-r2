@@ -71,11 +71,10 @@ public sealed class ClosedIssueRowViewModel
 /// </summary>
 public sealed class IssuesViewModel : ViewModelBase
 {
-    // CR-098（设计\97 §二.7）：泳道按实际数据收成 安全 / 质量 / 其他。
-    // 生产 45 条问题：安全 17、质量 20、协调 1、未确定 7、进度 0——「进度」空泳道去掉，
-    // 「协调」与「未确定」进「其他」并在卡片上保留原类别，不再不明不白。
-    // 新建弹窗的分类下拉不动（那是数据值，手机同步共用）。
-    private static readonly string[] CategoryOrder = ["安全", "质量"];
+    // CR-099（设计\98，契约 v2）：泳道回到**四类** 安全 / 质量 / 进度 / 协调，用全 App 唯一词表。
+    // CR-098 曾按"进度 0、协调 1"收成两类——判错了：用户的结构就是四分法，两端契约也定死四类。
+    // 空泳道不显示（Build 里按计数过滤），四类之外的历史值仍进「其他」并在卡片上保留原类别。
+    private static readonly IReadOnlyList<string> CategoryOrder = ItemTypeSemantics.IssueCategories;
     private static readonly string[] SeverityOrder = ["一般", "较大", "重大"];
 
     private readonly IWriteHost _host;
@@ -284,10 +283,11 @@ public sealed class IssuesViewModel : ViewModelBase
 
         // ══ 问题墙：四类固定分列；未归类归入「待归类」第五列（有值才出现） ══
         Columns.Clear();
-        for (var i = 0; i < CategoryOrder.Length; i++)
+        for (var i = 0; i < CategoryOrder.Count; i++)
         {
             var cat = CategoryOrder[i];
             var cards = open.Where(item => item.Category == cat).Select(item => MakeWallCard(item, today)).ToList();
+            if (cards.Count == 0) continue; // CR-099：空泳道不显示（生产里「进度」常年 0 条）
             Columns.Add(new IssueColumnViewModel
             {
                 Title = cat,

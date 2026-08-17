@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "protocol_version": "1.1",
   "capabilities": {
-    "canonical_five_types": true,
-    "canonical_six_statuses": true,
+    "canonical_three_types": true,
+    "canonical_three_statuses": true,
     "field_presence": true,
     "tombstones": true
   },
@@ -12,7 +12,7 @@
     {
       "id": "sj-cap-reminder",
       "item_type": "task",
-      "canonical_type": "DAILY_REMINDER",
+      "canonical_type": "WORK_TASK",
       "text": "测试问题A",
       "status": "未处理",
       "canonical_status": "OPEN",
@@ -27,7 +27,7 @@
     {
       "id": "sj-cap-fact",
       "item_type": "note",
-      "canonical_type": "SITE_FACT",
+      "canonical_type": "WORK_NOTE",
       "text": "测试问题A",
       "status": "未处理",
       "canonical_status": "OPEN",
@@ -45,7 +45,7 @@
       "canonical_type": "SITE_ISSUE",
       "text": "测试问题A",
       "status": "跟进中",
-      "canonical_status": "IN_PROGRESS",
+      "canonical_status": "FOLLOW_UP",
       "category": "安全",
       "business_date": "2026-08-13",
       "created_at": "2026-08-13T10:02:00+08:00",
@@ -56,12 +56,12 @@
       "created_by": "sj"
     },
     {
-      "id": "sj-cap-waiting",
+      "id": "sj-cap-presence",
       "item_type": "task",
       "canonical_type": "WORK_TASK",
       "text": "测试问题A",
       "status": "跟进中",
-      "canonical_status": "WAITING",
+      "canonical_status": "FOLLOW_UP",
       "due_at": "",
       "due_at_ms": null,
       "business_date": "2026-08-13",
@@ -121,13 +121,13 @@
       "created_by": "sj"
     },
     {
-      "id": "sj-cap-cancelled",
+      "id": "sj-cap-terminated",
       "item_type": "task",
       "canonical_type": "WORK_TASK",
       "text": "测试问题A",
       "status": "已闭环",
-      "canonical_status": "CANCELLED",
-      "result": "测试取消A",
+      "canonical_status": "DONE",
+      "result": "测试终止A",
       "closed_at": "2026-08-13T11:01:00+08:00",
       "closed_at_ms": 1786590060000,
       "business_date": "2026-08-13",
@@ -149,11 +149,11 @@
       "status_updated_at_ms": 1786590000000
     },
     {
-      "id": "sj-cap-cancelled",
-      "result": "测试取消A",
+      "id": "sj-cap-terminated",
+      "result": "测试终止A",
       "closed_at": "2026-08-13T11:01:00+08:00",
       "closed_at_ms": 1786590060000,
-      "canonical_status": "CANCELLED",
+      "canonical_status": "DONE",
       "status_updated_at_ms": 1786590060000
     }
   ],

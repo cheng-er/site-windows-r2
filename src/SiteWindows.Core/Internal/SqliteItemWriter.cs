@@ -519,7 +519,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         var normalized = CanonicalItemContract.NormalizeStatus(canonicalStatus);
         if (CanonicalItemContract.IsTerminal(normalized))
         {
-            throw new InvalidOperationException("DONE/CANCELLED 必须调用 CloseAsync，不能通过普通状态修改绕过闭环约束。");
+            throw new InvalidOperationException("已闭环必须调用 CloseAsync，不能通过普通状态修改绕过闭环约束。");
         }
 
         return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
@@ -529,7 +529,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             var canonicalType = EffectiveCanonicalType(existing);
             if (!CanonicalItemContract.IsClosureType(canonicalType))
             {
-                throw new InvalidOperationException("只有日常提醒、现场问题和工作任务支持 lifecycle 状态修改。");
+                throw new InvalidOperationException("只有问题和待办支持 lifecycle 状态修改。");
             }
 
             var current = EffectiveCanonicalStatus(existing);
@@ -636,7 +636,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             EnsureMutable(existing);
             if (!CanonicalItemContract.IsClosureType(EffectiveCanonicalType(existing)))
             {
-                throw new InvalidOperationException("只有日常提醒、现场问题和工作任务可以闭环。");
+                throw new InvalidOperationException("只有问题和待办可以闭环。");
             }
 
             if (CanonicalItemContract.IsTerminal(EffectiveCanonicalStatus(existing)))
@@ -654,7 +654,9 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             var statusUpdatedAtMillis = NextStatusVersion(existing.StatusUpdatedAtMillis, at);
             var values = ToValues(existing);
             values["status"] = "已闭环";
-            values["canonical_status"] = mode == CloseMode.Terminate ? "CANCELLED" : "DONE";
+            // CR-099（契约 v2）：状态定版三值，「终止」不是一个状态而是**闭环模式**——它的实质是
+            // 绕过"还有 N 条下一步未完成"这条硬拦。两种模式都落 DONE；终止这件事记在时间线与 result 里。
+            values["canonical_status"] = "DONE";
             values["result"] = result;
             values["closed_at"] = at;
             values["closed_at_ms"] = statusUpdatedAtMillis;

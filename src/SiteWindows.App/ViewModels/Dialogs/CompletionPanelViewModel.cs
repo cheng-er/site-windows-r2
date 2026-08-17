@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using SiteWindows.App.Services;
 using SiteWindows.Core.Models;
@@ -13,7 +13,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// </summary>
 public sealed class CompletionPanelViewModel : ViewModelBase
 {
-    private static readonly string[] AllowedCategories = ["安全", "质量", "进度", "协调"];
+    private static readonly IReadOnlyList<string> AllowedCategories = ItemTypeSemantics.IssueCategories;
     private readonly IWriteHost _host;
     private readonly ItemCardViewModel _card;
     private readonly Action<bool>? _dismiss;

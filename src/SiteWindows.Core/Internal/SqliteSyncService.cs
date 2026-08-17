@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -670,9 +670,10 @@ internal sealed class SqliteSyncService(
                 Fail(source.ItemId, "promotion 来源不得同时包含 promoted_from。");
             }
 
-            if (source.CanonicalType is not "SITE_FACT" and not "WORK_NOTE")
+            // CR-099：三类定版后只有「记录」(WORK_NOTE) 可升格为「待办」；SITE_FACT 已由读入口归一为 WORK_NOTE。
+            if (source.CanonicalType is not "WORK_NOTE")
             {
-                Fail(source.ItemId, "仅 SITE_FACT 或 WORK_NOTE 能作为 promotion 来源。");
+                Fail(source.ItemId, "仅 WORK_NOTE 能作为 promotion 来源。");
             }
 
             if (!byId.TryGetValue(source.PromotedTo, out var target))
@@ -1609,8 +1610,10 @@ internal sealed class SqliteSyncService(
             var currentTerminal = CanonicalItemContract.IsTerminal(existingCanonicalStatus);
             if (terminal)
             {
+                // CR-099：状态定版三值，CANCELLED 已归一到 DONE，这里不再分"取消/闭环"两种措辞。
+                // 老 APK 上报的原始字面量仍完整保存在 sj_last_status（PhoneStatusObservation）。
                 var result = string.IsNullOrWhiteSpace(incoming.Result)
-                    ? reportedStatus == "CANCELLED" ? "手机端已取消（未填写说明）" : "手机端已闭环（未填写说明）"
+                    ? "手机端已闭环（未填写说明）"
                     : incoming.Result;
                 var closedAtMillis = incoming.ClosedAtMillis > 0
                     ? incoming.ClosedAtMillis
@@ -1620,7 +1623,7 @@ internal sealed class SqliteSyncService(
                 var closedAt = string.IsNullOrWhiteSpace(incoming.ClosedAt)
                     ? FormatEpochMillis(closedAtMillis)
                     : incoming.ClosedAt;
-                var hasIndependentStatusVersion = peerCapabilities.CanonicalSixStatuses
+                var hasIndependentStatusVersion = peerCapabilities.CanonicalStatuses
                     && incoming.StatusUpdatedAtMillis > 0;
                 var sameTerminalPayload = currentTerminal
                     && string.Equals(existingCanonicalStatus, reportedStatus, StringComparison.Ordinal)
@@ -1628,9 +1631,9 @@ internal sealed class SqliteSyncService(
                     && existing.ClosedAtMillis == closedAtMillis;
                 var applyTerminal = true;
 
-                if (peerCapabilities.CanonicalSixStatuses && incoming.StatusUpdatedAtMillis <= 0)
+                if (peerCapabilities.CanonicalStatuses && incoming.StatusUpdatedAtMillis <= 0)
                 {
-                    throw new InvalidOperationException("canonical_six_statuses 快照的终态必须携带 status_updated_at_ms，已延后。");
+                    throw new InvalidOperationException("canonical_three_statuses 快照的终态必须携带 status_updated_at_ms，已延后。");
                 }
 
                 if (hasIndependentStatusVersion)
@@ -1695,7 +1698,7 @@ internal sealed class SqliteSyncService(
                     fieldChanges.Add(new FieldChange("result", existing.Result, result, "items", "update"));
                     fieldChanges.Add(new FieldChange("closed_at", existing.ClosedAt, closedAt, "items", "update"));
                     fieldChanges.Add(new FieldChange("closed_by", existing.ClosedBy, "sj", "items", "update"));
-                    timeline.Add(("status", $"采集端{(reportedStatus == "CANCELLED" ? "取消" : "闭环")}：{result}"));
+                    timeline.Add(("status", $"采集端闭环：{result}"));
                     closedNow = true;
                     if (existing.PendingDecision != 0)
                     {
@@ -1707,7 +1710,7 @@ internal sealed class SqliteSyncService(
             }
             else if (!terminal
                 && !currentTerminal
-                && peerCapabilities.CanonicalSixStatuses
+                && peerCapabilities.CanonicalStatuses
                 && incoming.StatusUpdatedAtMillis > 0)
             {
                 // 1.1 canonical lifecycle is independently versioned.  Body/extensions may
@@ -1744,7 +1747,7 @@ internal sealed class SqliteSyncService(
             else if (!terminal
                 && !currentTerminal
                 && isPhoneUplink
-                && !peerCapabilities.CanonicalSixStatuses
+                && !peerCapabilities.CanonicalStatuses
                 && CanonicalItemContract.IsClosureType(existingCanonicalType)
                 && reportedStatus is "OPEN" or "FOLLOW_UP"
                 && await HasPhoneReportedStatusChangeAsync(
@@ -1950,7 +1953,7 @@ internal sealed class SqliteSyncService(
                 var delivered = row.Event switch
                 {
                     "create" => item is not null
-                        && IsCreateEventAcknowledged(row.Payload, item, peerCapabilities),
+                        && IsCreateEventAcknowledged(row.Payload, item),
                     "promote" => item is not null
                         && IsPromoteEventAcknowledged(row.Payload, item, incoming, peerCapabilities),
                     "close" => successfulCloses.TryGetValue(row.ItemId, out var close)
@@ -2015,8 +2018,7 @@ internal sealed class SqliteSyncService(
 
     private static bool IsCreateEventAcknowledged(
         string payload,
-        UplinkItem incoming,
-        ItemPoolProtocolCapabilities peerCapabilities)
+        UplinkItem incoming)
     {
         using var document = JsonDocument.Parse(payload);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -2031,16 +2033,8 @@ internal sealed class SqliteSyncService(
                 // v1 promote rows predate canonical_type; their event.item_id is always a new task.
                 ? "WORK_TASK"
                 : CanonicalItemContract.NormalizeType(ReadOptionalString(root, "item_type"));
-        var expectedStatus = root.TryGetProperty("canonical_status", out var status)
-            ? CanonicalItemContract.NormalizeStatus(GetString(status))
-            : string.IsNullOrWhiteSpace(ReadOptionalString(root, "status"))
-                ? "OPEN"
-                : CanonicalItemContract.NormalizeStatus(ReadOptionalString(root, "status"));
-        if (!peerCapabilities.SupportsLosslessCanonicalRecord(expectedType, expectedStatus))
-        {
-            return false;
-        }
-
+        // CR-099：三类型 / 三状态与 legacy 投影 1:1 双向可逆，原先"对端不支持则整条不可逆"的
+        // 闸门（SupportsLosslessCanonicalRecord）随之取消——ACK 只看类型是否对得上。
         return string.Equals(expectedType, incoming.CanonicalType, StringComparison.Ordinal);
     }
 
@@ -2064,7 +2058,7 @@ internal sealed class SqliteSyncService(
         var root = document.RootElement;
         var fromNote = ReadOptionalString(root, "from_note");
         if (string.IsNullOrWhiteSpace(fromNote)
-            || !peerCapabilities.CanonicalFiveTypes
+            || !peerCapabilities.CanonicalTypes
             || !string.Equals(target.CanonicalType, "WORK_TASK", StringComparison.Ordinal)
             || !string.Equals(target.PromotedFrom, fromNote, StringComparison.Ordinal)
             || !incoming.TryGetValue(fromNote, out var source)
@@ -2155,7 +2149,7 @@ internal sealed class SqliteSyncService(
         UplinkItem incoming,
         ItemPoolProtocolCapabilities peerCapabilities)
     {
-        if (!peerCapabilities.CanonicalSixStatuses)
+        if (!peerCapabilities.CanonicalStatuses)
         {
             return false;
         }
@@ -2304,25 +2298,28 @@ internal sealed class SqliteSyncService(
         reason = "";
         if (entry.Event is "create" or "promote")
         {
-            string type;
-            string status;
             try
             {
+                // 解析即校验：畸形 payload 只延后本条并带诊断，不让整批导出中止。
                 // Promotion payloads written by 1.0 clients did not repeat the target type;
-                // their target has always been a new work task. A malformed ordinary create is
-                // deferred with a diagnostic instead of aborting the whole export batch.
+                // their target has always been a new work task.
+                // CR-099：归一结果本身不再参与放行判定（三类型/三状态对 legacy 全无损），
+                // 这里只保留"解析得通"这条校验。
                 var rawType = payload.TryGetProperty("canonical_type", out var typeValue)
                     ? GetString(typeValue)
                     : ReadOptionalString(payload, "item_type");
-                type = string.IsNullOrWhiteSpace(rawType) && entry.Event == "promote"
-                    ? "WORK_TASK"
-                    : CanonicalItemContract.NormalizeType(rawType);
+                if (!string.IsNullOrWhiteSpace(rawType) || entry.Event != "promote")
+                {
+                    _ = CanonicalItemContract.NormalizeType(rawType);
+                }
+
                 var rawStatus = payload.TryGetProperty("canonical_status", out var statusValue)
                     ? GetString(statusValue)
                     : ReadOptionalString(payload, "status");
-                status = string.IsNullOrWhiteSpace(rawStatus)
-                    ? "OPEN"
-                    : CanonicalItemContract.NormalizeStatus(rawStatus);
+                if (!string.IsNullOrWhiteSpace(rawStatus))
+                {
+                    _ = CanonicalItemContract.NormalizeStatus(rawStatus);
+                }
             }
             catch (ArgumentException)
             {
@@ -2330,13 +2327,7 @@ internal sealed class SqliteSyncService(
                 return false;
             }
 
-            if (!peerCapabilities.SupportsLosslessCanonicalRecord(type, status))
-            {
-                reason = "对端尚未确认五类型/六状态能力，不能发送不可逆 legacy 投影";
-                return false;
-            }
-
-            if (entry.Event == "promote" && !peerCapabilities.CanonicalFiveTypes)
+            if (entry.Event == "promote" && !peerCapabilities.CanonicalTypes)
             {
                 reason = "对端尚未确认新 ID 的升格关系语义";
                 return false;
@@ -2351,9 +2342,9 @@ internal sealed class SqliteSyncService(
 
         if (entry.Event == "status")
         {
-            if (!peerCapabilities.CanonicalSixStatuses)
+            if (!peerCapabilities.CanonicalStatuses)
             {
-                reason = "对端尚未确认 canonical_six_statuses，不能发送 lifecycle 事件";
+                reason = "对端尚未确认 canonical_three_statuses，不能发送 lifecycle 事件";
                 return false;
             }
 
@@ -2387,15 +2378,8 @@ internal sealed class SqliteSyncService(
             }
         }
 
-        if (entry.Event == "close"
-            && payload.TryGetProperty("canonical_status", out var closeStatus)
-            && CanonicalItemContract.NormalizeStatus(GetString(closeStatus)) == "CANCELLED"
-            && !peerCapabilities.CanonicalSixStatuses)
-        {
-            reason = "对端尚未确认 CANCELLED 生命周期能力";
-            return false;
-        }
-
+        // CR-099：原先这里还有一条「close 事件带 CANCELLED 且对端不支持六状态则延后」的闸门。
+        // CANCELLED 已从词表退役（归一到 DONE），闭环下行对任何对端都只有 已闭环 一种投影，闸门作废。
         return true;
     }
 
@@ -3565,7 +3549,8 @@ internal sealed class SqliteSyncService(
         if (raw.StartsWith("【事实】", StringComparison.Ordinal))
         {
             itemType = "note";
-            canonicalType = "SITE_FACT";
+            // CR-099：老日报里的【事实】只能来自旧 APK；三类定版后按「记录」入库（读入口兼容，不再产出 SITE_FACT）。
+            canonicalType = "WORK_NOTE";
             title = raw["【事实】".Length..].Trim();
             return !string.IsNullOrWhiteSpace(title);
         }
@@ -3824,9 +3809,10 @@ internal sealed class SqliteSyncService(
     private static string? MapItemType(string sourceType) => sourceType.Trim().ToUpperInvariant() switch
     {
         "SITE_ISSUE" => "issue",
-        "SITE_FACT" => "note",
         "WORK_TASK" => "task",
         "WORK_NOTE" => "note",
+        // 契约 v2 compat_type_aliases：旧 APK 残留只在读入口归一。
+        "SITE_FACT" => "note",
         "DAILY_REMINDER" => "task",
         "ISSUE" => "issue",
         "TASK" => "task",

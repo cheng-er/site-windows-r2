@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SiteWindows.Core.Contracts;
 using SiteWindows.Core.Models;
@@ -28,12 +28,13 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         var canonicalType = CanonicalItemContract.NormalizeType(itemType);
+        var typeValues = WithRetiredAliases(canonicalType, CanonicalItemContract.RetiredTypeAliasesFor(canonicalType));
         return await ReadItemsAsync(
             connection,
-            $"{ItemSelect} WHERE canonical_type=$canonicalType OR (canonical_type='' AND item_type=$legacyType) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
+            $"{ItemSelect} WHERE {InClause("canonical_type", "type", typeValues)} OR (canonical_type='' AND item_type=$legacyType) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
             command =>
             {
-                command.Parameters.AddWithValue("$canonicalType", canonicalType);
+                BindIn(command, "type", typeValues);
                 command.Parameters.AddWithValue("$legacyType", CanonicalItemContract.LegacyType(canonicalType));
             },
             cancellationToken);
@@ -47,15 +48,37 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
 
         await using var connection = await connections.OpenReadOnlyAsync(cancellationToken);
         var canonicalStatus = CanonicalItemContract.NormalizeStatus(status);
+        var statusValues = WithRetiredAliases(
+            canonicalStatus,
+            CanonicalItemContract.RetiredStatusAliasesFor(canonicalStatus));
         return await ReadItemsAsync(
             connection,
-            $"{ItemSelect} WHERE canonical_status=$canonicalStatus OR (canonical_status='' AND status=$legacyStatus) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
+            $"{ItemSelect} WHERE {InClause("canonical_status", "status", statusValues)} OR (canonical_status='' AND status=$legacyStatus) ORDER BY replace(substr(created_at, 1, 19), 'T', ' ') DESC, id DESC",
             command =>
             {
-                command.Parameters.AddWithValue("$canonicalStatus", canonicalStatus);
+                BindIn(command, "status", statusValues);
                 command.Parameters.AddWithValue("$legacyStatus", CanonicalItemContract.LegacyStatus(canonicalStatus));
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// CR-099（契约 v2）：读侧按定版值取数时，必须把该值吸收掉的退役写法一并命中——
+    /// 老库、老备份还原、旧 APK 上行都可能留下 DAILY_REMINDER / CANCELLED 这类字面量，
+    /// 只匹配定版值会让这些行凭空消失。写入口永不产出退役值，所以只有读侧需要这层。
+    /// </summary>
+    private static string[] WithRetiredAliases(string canonicalValue, IReadOnlyList<string> retiredAliases) =>
+        [canonicalValue, .. retiredAliases];
+
+    private static string InClause(string column, string parameterPrefix, IReadOnlyList<string> values) =>
+        $"{column} IN ({string.Join(", ", values.Select((_, index) => $"${parameterPrefix}{index}"))})";
+
+    private static void BindIn(SqliteCommand command, string parameterPrefix, IReadOnlyList<string> values)
+    {
+        for (var index = 0; index < values.Count; index++)
+        {
+            command.Parameters.AddWithValue($"${parameterPrefix}{index}", values[index]);
+        }
     }
 
     public async Task<IReadOnlyList<TimelineEntry>> GetTimelineAsync(
@@ -130,6 +153,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
             connection,
             ItemSelect + """
 
+            -- CR-099：三类定版。DAILY_REMINDER 只是读侧兼容别名（老备份还原时不漏掉），生产 0 条；写入口永不产出。
             WHERE (canonical_type IN ('DAILY_REMINDER', 'SITE_ISSUE', 'WORK_TASK')
                OR (canonical_type='' AND item_type IN ('issue', 'task')))
               AND due_at<>''
@@ -142,6 +166,7 @@ internal sealed class SqliteQueryService(SqliteConnectionFactory connections) : 
             connection,
             ItemSelect + """
 
+            -- CR-099：三类定版。DAILY_REMINDER 只是读侧兼容别名（老备份还原时不漏掉），生产 0 条；写入口永不产出。
             WHERE (canonical_type IN ('DAILY_REMINDER', 'SITE_ISSUE', 'WORK_TASK')
                OR (canonical_type='' AND item_type IN ('issue', 'task')))
               AND remind_at<>''

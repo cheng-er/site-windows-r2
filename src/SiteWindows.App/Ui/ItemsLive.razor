@@ -1,4 +1,4 @@
-@using System.ComponentModel
+﻿@using System.ComponentModel
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @implements IDisposable
@@ -13,7 +13,7 @@
       <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeTasks)"
               class="@(_mode == ItemsHubViewModel.ModeTasks ? "on" : null)"
               @onclick="() => _mode = ItemsHubViewModel.ModeTasks">
-        <span>任务</span>
+        <span>待办</span>
         @if (Hub?.Todo.OpenCount > 0) { <em class="cnt">@Hub.Todo.OpenCount</em> }
       </button>
       <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeIssues)"

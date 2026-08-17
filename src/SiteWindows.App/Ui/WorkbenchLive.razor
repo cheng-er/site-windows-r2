@@ -59,7 +59,7 @@
           <span class="body">
             <span class="t">@item.Title</span>
             <span class="m">
-              <span class="kind"><i class="@(item.TypeLabel == "现场问题" ? "crit" : "acc")"></i>@item.TypeLabel</span>
+              <span class="kind"><i class="@(item.TypeLabel == "问题" ? "crit" : "acc")"></i>@item.TypeLabel</span>
               @if (!string.IsNullOrEmpty(item.SuggestText))
               {
                 <span>·</span><span>@item.SuggestionSourceLabel</span><span>@item.SuggestText</span>

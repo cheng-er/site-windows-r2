@@ -1,42 +1,65 @@
 {
-  "contract_version": "1",
+  "contract_version": "2",
+  "frozen_note": "2026-08-17 CR-099（设计\\98）：事项定版为三类 问题/待办/记录、状态定版为三值 未处理/跟进中/已闭环，两端同改，此后不再增减。读入口把 DAILY_REMINDER 视为 WORK_TASK、SITE_FACT 视为 WORK_NOTE、IN_PROGRESS/WAITING 视为 FOLLOW_UP、CANCELLED 视为 DONE（仅兼容老数据，绝不写出）。",
   "envelope_schema_version": "1.0",
   "protocol_version": "1.1",
   "capabilities": [
-    "canonical_five_types",
-    "canonical_six_statuses",
+    "canonical_three_types",
+    "canonical_three_statuses",
     "field_presence",
     "tombstones"
   ],
+  "capability_aliases": {
+    "canonical_five_types": "canonical_three_types",
+    "canonical_six_statuses": "canonical_three_statuses"
+  },
   "canonical_types": [
-    "DAILY_REMINDER",
-    "SITE_FACT",
     "SITE_ISSUE",
     "WORK_TASK",
     "WORK_NOTE"
   ],
+  "canonical_type_labels": {
+    "SITE_ISSUE": "问题",
+    "WORK_TASK": "待办",
+    "WORK_NOTE": "记录"
+  },
+  "compat_type_aliases": {
+    "DAILY_REMINDER": "WORK_TASK",
+    "SITE_FACT": "WORK_NOTE"
+  },
+  "issue_categories": [
+    "安全",
+    "质量",
+    "进度",
+    "协调"
+  ],
   "canonical_statuses": [
     "OPEN",
-    "IN_PROGRESS",
-    "WAITING",
     "FOLLOW_UP",
-    "DONE",
-    "CANCELLED"
+    "DONE"
+  ],
+  "canonical_status_labels": {
+    "OPEN": "未处理",
+    "FOLLOW_UP": "跟进中",
+    "DONE": "已闭环"
+  },
+  "compat_status_aliases": {
+    "IN_PROGRESS": "FOLLOW_UP",
+    "WAITING": "FOLLOW_UP",
+    "CANCELLED": "DONE"
+  },
+  "terminal_statuses": [
+    "DONE"
   ],
   "legacy_type_projection": {
     "SITE_ISSUE": "issue",
     "WORK_TASK": "task",
-    "DAILY_REMINDER": "task",
-    "SITE_FACT": "note",
     "WORK_NOTE": "note"
   },
   "legacy_status_projection": {
     "OPEN": "未处理",
-    "IN_PROGRESS": "跟进中",
-    "WAITING": "跟进中",
     "FOLLOW_UP": "跟进中",
-    "DONE": "已闭环",
-    "CANCELLED": "已闭环"
+    "DONE": "已闭环"
   },
   "downlink_events": [
     "create",

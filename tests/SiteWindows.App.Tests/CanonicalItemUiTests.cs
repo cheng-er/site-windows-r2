@@ -12,12 +12,14 @@ namespace SiteWindows.App.Tests;
 [TestClass]
 public sealed class CanonicalItemUiTests
 {
+    // CR-099（设计\98，契约 v2）：三类定版 问题 / 待办 / 记录。
+    // 两个兼容别名（旧 APK / 老备份残留）在读入口归一：DAILY_REMINDER→待办、SITE_FACT→记录。
     [DataTestMethod]
-    [DataRow("DAILY_REMINDER", "日常提醒", true, true, false)]
-    [DataRow("SITE_FACT", "现场事实", false, false, true)]
-    [DataRow("SITE_ISSUE", "现场问题", true, true, false)]
-    [DataRow("WORK_TASK", "工作任务", true, true, false)]
-    [DataRow("WORK_NOTE", "工作记录", false, false, true)]
+    [DataRow("SITE_ISSUE", "问题", true, true, false)]
+    [DataRow("WORK_TASK", "待办", true, true, false)]
+    [DataRow("WORK_NOTE", "记录", false, false, true)]
+    [DataRow("DAILY_REMINDER", "待办", true, true, false)]
+    [DataRow("SITE_FACT", "记录", false, false, true)]
     public void CanonicalTypes_RenderDistinctLabelsAndCapabilities(
         string canonicalType,
         string label,
@@ -38,11 +40,11 @@ public sealed class CanonicalItemUiTests
     public void CanonicalFields_AreAuthoritative_AndLegacyRowsRemainReadable()
     {
         var authoritative = new ItemCardViewModel(Item(
-            "SITE_FACT",
+            "WORK_NOTE",
             canonicalStatus: "OPEN",
             itemType: "issue",
             status: "已闭环"));
-        Assert.IsTrue(authoritative.IsSiteFact);
+        Assert.IsTrue(authoritative.IsWorkNote);
         Assert.IsFalse(authoritative.IsSiteIssue);
         Assert.IsFalse(authoritative.IsClosed);
         Assert.AreEqual("未处理", authoritative.StatusText);
@@ -61,21 +63,23 @@ public sealed class CanonicalItemUiTests
         Assert.AreEqual("跟进中", legacy.StatusText);
     }
 
+    // CR-099：新建弹窗只认三类；给旧类型名时 SelectedType 归一后仍落在三类内，写库永不产出旧值。
     [DataTestMethod]
-    [DataRow("DAILY_REMINDER", "task", true)]
-    [DataRow("SITE_FACT", "note", false)]
-    [DataRow("SITE_ISSUE", "issue", true)]
-    [DataRow("WORK_TASK", "task", true)]
-    [DataRow("WORK_NOTE", "note", false)]
+    [DataRow("SITE_ISSUE", "SITE_ISSUE", "issue", true)]
+    [DataRow("WORK_TASK", "WORK_TASK", "task", true)]
+    [DataRow("WORK_NOTE", "WORK_NOTE", "note", false)]
+    [DataRow("DAILY_REMINDER", "WORK_TASK", "task", true)]
+    [DataRow("SITE_FACT", "WORK_NOTE", "note", false)]
     public async Task NewItemDialog_WritesCanonicalTypeAndSafeLegacyProjection(
+        string requestedType,
         string canonicalType,
         string legacyType,
         bool isTodo)
     {
         var host = new RecordingHost();
         using var viewModel = new NewItemDialogViewModel(host, _ => { });
-        viewModel.SelectedType = canonicalType;
-        viewModel.Text = "五类型新建";
+        viewModel.SelectedType = requestedType;
+        viewModel.Text = "三类型新建";
         viewModel.SiteArea = "A区";
         viewModel.LinkedNode = "node-1";
         viewModel.TagsText = "巡检,白班";
@@ -117,8 +121,10 @@ public sealed class CanonicalItemUiTests
     }
 
     [TestMethod]
-    public async Task TimeStream_TodoAndIssues_UseCanonicalFiltersWithoutMergingFiveTypes()
+    public async Task TimeStream_TodoAndIssues_UseCanonicalFiltersAcrossThreeTypes()
     {
+        // CR-099：三类定版。夹具里故意放两条**旧类型名**，验证读入口归一（DAILY_REMINDER→待办、SITE_FACT→记录），
+        // 三个页面既不丢它们、也不会把它们当成第四/第五种类型显示。
         var items = new[]
         {
             Item("DAILY_REMINDER", itemType: "note", id: "daily"),
@@ -131,11 +137,11 @@ public sealed class CanonicalItemUiTests
 
         var stream = new TimeStreamViewModel(host, _ => { }, initialDayProvider: static () => null);
         await stream.LoadAsync();
-        // CR-098 追加：类型选项按**实际数据**生成，不再是写死的 5 项词表（原来选了也筛不出东西）。
+        // CR-098 追加：类型选项按**实际数据**生成；CR-099 后词表只有三项，旧类型名归一后不会冒出第四项。
         CollectionAssert.AreEqual(
-            new[] { "全部", "日常提醒", "现场事实", "现场问题", "工作任务", "工作记录" },
+            new[] { "全部", "问题", "待办", "记录" },
             stream.TypeOptions.ToList(),
-            "五种类型本夹具都有数据，故全部出现，且按词表顺序。");
+            "三类本夹具都有数据，故全部出现，且按词表顺序；旧类型名不得成为独立选项。");
 
         // 用户 08-17 目验「筛选项有重复」：FillOptions 原来只追加不清空，
         // 第二次 LoadAsync 就把选项再追加一遍。这条锁死"重复加载不产生重复项"。
@@ -143,17 +149,17 @@ public sealed class CanonicalItemUiTests
         CollectionAssert.AllItemsAreUnique(stream.TypeOptions.ToList(), "类型选项不得重复。");
         CollectionAssert.AllItemsAreUnique(stream.CategoryOptions.ToList(), "类别选项不得重复。");
         CollectionAssert.AllItemsAreUnique(stream.TagOptions.ToList(), "标签选项不得重复。");
-        stream.TypeFilter = "现场事实";
-        Assert.AreEqual("fact", stream.Sections.Single().Items.Single().Id);
+        stream.TypeFilter = "记录";
+        CollectionAssert.AreEquivalent(
+            new[] { "fact", "note" },
+            stream.Sections.SelectMany(section => section.Items).Select(item => item.Id).ToArray(),
+            "旧 SITE_FACT 归一为记录，与 WORK_NOTE 同筛。");
 
         var todo = new TodoViewModel(host, _ => { });
         await todo.LoadAsync();
         var todoIds = todo.Groups.SelectMany(group => group.Rows).Select(row => row.Card.Id).OrderBy(id => id).ToArray();
-        // CR-098（设计\97 §二.3）：待办 = 任务（含日常提醒），现场问题只在事项页「问题」侧。
+        // CR-098/099：待办侧 = WORK_TASK（旧 DAILY_REMINDER 归一进来），问题只在「问题」侧。
         CollectionAssert.AreEquivalent(new[] { "daily", "task" }, todoIds);
-        CollectionAssert.DoesNotContain(todo.TypeOptions.ToList(), "现场问题");
-        todo.TypeFilter = "日常提醒";
-        Assert.AreEqual("daily", todo.Groups.Single().Rows.Single().Card.Id);
 
         var issues = new IssuesViewModel(host, _ => { });
         await issues.LoadAsync(includeAiReview: false);
@@ -170,13 +176,12 @@ public sealed class CanonicalItemUiTests
         await todo.LoadAsync();
         var row = todo.Groups.Single().Rows.Single();
 
-        // CR-098（设计\97 §二.4）：选项收成 未处理 / 跟进中（进行中、等待中生产从未用过）。
-        // 词表映射保留全部值，同步收到 IN_PROGRESS 仍能显示——那是 TodoLive 的"补一项"分支负责。
+        // CR-099（设计\98 §一）：状态定版三值后，未处理 / 跟进中**就是全部非终态**——
+        // 不再是"六选二"的裁剪，已闭环仍只能走专用闭环路径。
         CollectionAssert.AreEqual(
             new[] { "未处理", "跟进中" },
             TodoRowViewModel.StatusChoices.ToArray());
         CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已闭环");
-        CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已取消");
 
         await todo.HandleStatusChangeAsync(row, "跟进中", "未处理");
 
@@ -204,7 +209,7 @@ public sealed class CanonicalItemUiTests
     }
 
     [TestMethod]
-    public async Task CloseAndPromoteDialogs_EnforceFiveTypeOperationCapabilities()
+    public async Task CloseAndPromoteDialogs_EnforceThreeTypeOperationCapabilities()
     {
         var host = new RecordingHost();
         var daily = new ItemCardViewModel(Item("DAILY_REMINDER", id: "daily"));
@@ -218,7 +223,7 @@ public sealed class CanonicalItemUiTests
 
         var rejectClose = new CloseItemDialogViewModel(host, fact, _ => { }) { ResultText = "不应闭环" };
         Assert.IsFalse(await rejectClose.SubmitAsync());
-        StringAssert.Contains(rejectClose.ErrorText, "日常提醒");
+        StringAssert.Contains(rejectClose.ErrorText, "仅问题和待办可以闭环");
 
         var promoteFact = new PromoteDialogViewModel(host, fact, _ => { });
         var promoteNote = new PromoteDialogViewModel(host, note, _ => { });
@@ -228,7 +233,51 @@ public sealed class CanonicalItemUiTests
 
         var rejectPromote = new PromoteDialogViewModel(host, issue, _ => { });
         Assert.IsFalse(await rejectPromote.SubmitAsync());
-        StringAssert.Contains(rejectPromote.ErrorText, "现场事实");
+        StringAssert.Contains(rejectPromote.ErrorText, "仅记录可升格为待办");
+    }
+
+    /// <summary>
+    /// CR-099（设计\98，契约 v2）：App 侧词表与契约互锁——三类三状态，一个不多一个不少；
+    /// 退役写法只在读入口归一，永不成为选项。Core 侧的同名互锁在 <c>ContractDriftTests</c>。
+    /// </summary>
+    [TestMethod]
+    public void AppVocabulary_IsFrozenToThreeTypesAndThreeStatuses()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "SITE_ISSUE", "WORK_TASK", "WORK_NOTE" },
+            ItemTypeSemantics.TypeChoices.Select(choice => choice.CanonicalType).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "问题", "待办", "记录" },
+            ItemTypeSemantics.TypeChoices.Select(choice => choice.Label).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "安全", "质量", "进度", "协调" },
+            ItemTypeSemantics.IssueCategories.ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "OPEN", "FOLLOW_UP" },
+            ItemTypeSemantics.NonTerminalLifecycleChoices.Select(choice => choice.CanonicalStatus).ToArray());
+
+        foreach (var (retired, normalized) in new[]
+                 {
+                     ("DAILY_REMINDER", "WORK_TASK"),
+                     ("SITE_FACT", "WORK_NOTE"),
+                 })
+        {
+            Assert.AreEqual(normalized, ItemTypeSemantics.NormalizeType(retired));
+        }
+
+        foreach (var (retired, normalized) in new[]
+                 {
+                     ("IN_PROGRESS", "FOLLOW_UP"),
+                     ("WAITING", "FOLLOW_UP"),
+                     ("CANCELLED", "DONE"),
+                 })
+        {
+            Assert.AreEqual(normalized, ItemTypeSemantics.NormalizeStatus(retired));
+        }
+
+        Assert.AreEqual("已闭环", ItemTypeSemantics.StatusLabel("CANCELLED"), "终止过的老行仍显示为已闭环。");
+        Assert.IsTrue(ItemTypeSemantics.IsTerminal("DONE"));
+        Assert.IsFalse(ItemTypeSemantics.IsTerminal("FOLLOW_UP"));
     }
 
     [TestMethod]

@@ -6,7 +6,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 
 /// <summary>
 /// F3「升格为任务」弹窗 VM（WPF 无关）。
-/// 原文与发现照片由 Core 从源工作记录或现场事实承接；此处只补任务字段。
+/// 原文与发现照片由 Core 从源「记录」承接；此处只补待办字段。
 /// 确认态提示：源记录将归档并关联新任务，操作不可逆。
 /// </summary>
 public sealed class PromoteDialogViewModel : ViewModelBase
@@ -98,7 +98,7 @@ public sealed class PromoteDialogViewModel : ViewModelBase
         ErrorText = "";
         if (!_card.CanPromote)
         {
-            ErrorText = "仅现场事实或工作记录可升格为任务";
+            ErrorText = "仅记录可升格为待办";
             return false;
         }
 

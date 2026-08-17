@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -78,8 +78,6 @@ public sealed class ItemCardViewModel : ViewModelBase
         CanonicalType = ItemTypeSemantics.EffectiveCanonicalType(item);
         CanonicalStatus = ItemTypeSemantics.EffectiveCanonicalStatus(item);
         TypeLabel = ItemTypeSemantics.TypeLabel(CanonicalType);
-        IsDailyReminder = ItemTypeSemantics.IsDailyReminder(item);
-        IsSiteFact = ItemTypeSemantics.IsSiteFact(item);
         IsSiteIssue = ItemTypeSemantics.IsSiteIssue(item);
         IsWorkTask = ItemTypeSemantics.IsWorkTask(item);
         IsWorkNote = ItemTypeSemantics.IsWorkNote(item);
@@ -90,8 +88,6 @@ public sealed class ItemCardViewModel : ViewModelBase
         IsClosed = ItemTypeSemantics.IsClosed(item);
         TypeBrush = CanonicalType switch
         {
-            ItemTypeSemantics.DailyReminder => WarnDot,
-            ItemTypeSemantics.SiteFact => GoodDot,
             ItemTypeSemantics.SiteIssue => CritDot,
             ItemTypeSemantics.WorkTask => AccentDot,
             ItemTypeSemantics.WorkNote => NeutralDot,
@@ -119,8 +115,8 @@ public sealed class ItemCardViewModel : ViewModelBase
         StatusText = ItemTypeSemantics.StatusLabel(CanonicalStatus);
         StatusDot = CanonicalStatus switch
         {
-            ItemTypeSemantics.Done or ItemTypeSemantics.Cancelled => GoodDot,
-            ItemTypeSemantics.FollowUp or ItemTypeSemantics.InProgress or ItemTypeSemantics.Waiting => AccentDot,
+            ItemTypeSemantics.Done => GoodDot,
+            ItemTypeSemantics.FollowUp => AccentDot,
             _ => NeutralDot,
         };
 
@@ -157,8 +153,6 @@ public sealed class ItemCardViewModel : ViewModelBase
     public string CanonicalType { get; }
     public string CanonicalStatus { get; }
     public string TypeLabel { get; }
-    public bool IsDailyReminder { get; }
-    public bool IsSiteFact { get; }
     public bool IsSiteIssue { get; }
     public bool IsWorkTask { get; }
     public bool IsWorkNote { get; }

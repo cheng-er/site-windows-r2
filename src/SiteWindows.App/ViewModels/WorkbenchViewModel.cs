@@ -53,7 +53,7 @@ public sealed class StatTileViewModel
 /// <summary>待补全队列条目：显示 AI / 规则建议，确认入账前不写库。</summary>
 public sealed class CompletionItemViewModel : ViewModelBase
 {
-    private static readonly string[] AllowedCategories = ["安全", "质量", "进度", "协调"];
+    private static readonly IReadOnlyList<string> AllowedCategories = ItemTypeSemantics.IssueCategories;
     public required ItemCardViewModel Card { get; init; }
     public required string Title { get; init; }
     public required string TypeLabel { get; init; }
@@ -126,7 +126,7 @@ public sealed class KvRowViewModel
 /// </summary>
 public sealed class WorkbenchViewModel : ViewModelBase
 {
-    private static readonly string[] CategoryOrder = ["安全", "质量", "进度", "协调"];
+    private static readonly IReadOnlyList<string> CategoryOrder = ItemTypeSemantics.IssueCategories;
 
     private readonly IWriteHost _host;
     private readonly Action<ItemCardViewModel> _openDossier;

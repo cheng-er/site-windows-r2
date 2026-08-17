@@ -113,7 +113,9 @@ public sealed class CR063T1StatusBaselineTests
         await CreateSync(database, remote).IngestAsync();
 
         var state = await ReadItemSyncStateAsync(database, item.Id);
-        Assert.AreEqual("CANCELLED", state.CanonicalStatus);
+        // CR-099：退役的 CANCELLED 归一为 DONE 入库；上报的原始字面量仍原样留在 sj_last_status，
+        // 这一列是"手机端说了什么"的观测记录，不是词表。
+        Assert.AreEqual("DONE", state.CanonicalStatus);
         Assert.AreEqual("CANCELLED", state.SjLastStatus);
         Assert.AreEqual("sj", state.ClosedBy);
         Assert.IsFalse(string.IsNullOrWhiteSpace(state.ClosedAt));

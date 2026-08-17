@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "protocol_version": "1.1",
   "capabilities": {
-    "canonical_five_types": true,
-    "canonical_six_statuses": true,
+    "canonical_three_types": true,
+    "canonical_three_statuses": true,
     "field_presence": true,
     "tombstones": true
   },
@@ -63,7 +63,7 @@
       "item_id": "sj-a2-linked",
       "payload": {
         "status": "跟进中",
-        "canonical_status": "IN_PROGRESS",
+        "canonical_status": "FOLLOW_UP",
         "status_updated_at_ms": 1786587120000
       }
     },

@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "protocol_version": "1.1",
+  "capabilities": {
+    "canonical_five_types": true,
+    "canonical_six_statuses": true,
+    "field_presence": true,
+    "tombstones": true
+  },
+  "generated_at": "2026-08-13T12:00:00+08:00",
+  "items": [
+    {
+      "id": "sj-cap-reminder",
+      "item_type": "task",
+      "canonical_type": "DAILY_REMINDER",
+      "text": "测试问题A",
+      "status": "未处理",
+      "canonical_status": "OPEN",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:00:00+08:00",
+      "created_at_ms": 1786586400000,
+      "updated_at": "2026-08-13T10:00:00+08:00",
+      "updated_at_ms": 1786586400000,
+      "status_updated_at_ms": 1786586400000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-cap-fact",
+      "item_type": "note",
+      "canonical_type": "SITE_FACT",
+      "text": "测试问题A",
+      "status": "未处理",
+      "canonical_status": "OPEN",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:01:00+08:00",
+      "created_at_ms": 1786586460000,
+      "updated_at": "2026-08-13T10:01:00+08:00",
+      "updated_at_ms": 1786586460000,
+      "status_updated_at_ms": 1786586460000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-cap-inprogress",
+      "item_type": "issue",
+      "canonical_type": "SITE_ISSUE",
+      "text": "测试问题A",
+      "status": "跟进中",
+      "canonical_status": "IN_PROGRESS",
+      "category": "安全",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:02:00+08:00",
+      "created_at_ms": 1786586520000,
+      "updated_at": "2026-08-13T10:02:00+08:00",
+      "updated_at_ms": 1786586520000,
+      "status_updated_at_ms": 1786586520000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-cap-waiting",
+      "item_type": "task",
+      "canonical_type": "WORK_TASK",
+      "text": "测试问题A",
+      "status": "跟进中",
+      "canonical_status": "WAITING",
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:03:00+08:00",
+      "created_at_ms": 1786586580000,
+      "updated_at": "2026-08-13T10:03:00+08:00",
+      "updated_at_ms": 1786586580000,
+      "status_updated_at_ms": 1786586580000,
+      "created_by": "sj"
+    },
+    {
+      "id": "sj-cap-cancelled",
+      "item_type": "task",
+      "canonical_type": "WORK_TASK",
+      "text": "测试问题A",
+      "status": "已闭环",
+      "canonical_status": "CANCELLED",
+      "result": "测试取消A",
+      "closed_at": "2026-08-13T11:01:00+08:00",
+      "closed_at_ms": 1786590060000,
+      "business_date": "2026-08-13",
+      "created_at": "2026-08-13T10:07:00+08:00",
+      "created_at_ms": 1786586820000,
+      "updated_at": "2026-08-13T11:01:00+08:00",
+      "updated_at_ms": 1786590060000,
+      "status_updated_at_ms": 1786586820000,
+      "created_by": "sj"
+    }
+  ],
+  "recent_closed": []
+}

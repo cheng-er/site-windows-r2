@@ -12,17 +12,14 @@
     <button class="dlg-close" type="button" aria-label="关闭" @onclick="() => AppThread.Post(() => Host.Cancel())">×</button>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:12px">
-    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsDailyReminder ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
-            aria-pressed="@Vm.IsDailyReminder" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.DailyReminder)">日常提醒</button>
-    <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsSiteFact ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
-            aria-pressed="@Vm.IsSiteFact" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.SiteFact)">现场事实</button>
+  @* CR-099（设计\98，契约 v2）：三类定版 问题 / 待办 / 记录，与手机端同一组按钮。 *@
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px">
     <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsSiteIssue ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
-            aria-pressed="@Vm.IsSiteIssue" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.SiteIssue)">现场问题</button>
+            aria-pressed="@Vm.IsSiteIssue" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.SiteIssue)">问题</button>
     <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsWorkTask ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
-            aria-pressed="@Vm.IsWorkTask" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.WorkTask)">工作任务</button>
+            aria-pressed="@Vm.IsWorkTask" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.WorkTask)">待办</button>
     <button type="button" class="btn second" style="padding:0 8px;height:40px;@(Vm.IsWorkNote ? "background:var(--accent-soft);color:var(--accent);border-color:var(--accent);" : "")"
-            aria-pressed="@Vm.IsWorkNote" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.WorkNote)">工作记录</button>
+            aria-pressed="@Vm.IsWorkNote" @onclick="() => Exec(Vm.SelectTypeCommand, ItemTypeSemantics.WorkNote)">记录</button>
   </div>
 
   <label class="dlg-label" for="new-item-text">内容</label>
@@ -91,15 +88,7 @@
       </div>
     }
 
-    @* CR-098：手填「提醒」只留给「日常提醒」类型——那类事项没有提醒时间就永远不会响。
-       任务 / 问题不再显示（生产 0/58），提醒仍可由工作台「推迟」写入。 *@
-    @if (Vm.IsDailyReminder)
-    {
-      <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
-        <span class="lab">提醒</span>
-        <SeedInput @key="Vm.PrefillGeneration" Class="input" Value="@Vm.RemindAtText" OnCommit="v => Vm.RemindAtText = v" Placeholder="例如 2026-08-13 08:00" />
-      </div>
-    }
+    @* CR-098/099：手填「提醒」已彻底移除（日常提醒类型不复存在）；提醒只由工作台「推迟」写入。 *@
   }
 
   @if (Vm.HasSniffSuggestion)

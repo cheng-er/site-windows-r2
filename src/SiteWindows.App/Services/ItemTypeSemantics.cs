@@ -1,4 +1,4 @@
-using SiteWindows.Core.Models;
+﻿using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.Services;
 
@@ -6,38 +6,38 @@ namespace SiteWindows.App.Services;
 /// The App-facing read semantics for the shared mobile record model.
 /// Canonical fields win whenever present; legacy item_type/status remain a read and input
 /// compatibility projection for 1.0 rows and command-line presets.  Keeping this in one place
-/// prevents individual WPF view-models from independently collapsing facts, notes and reminders.
+/// prevents individual WPF view-models from independently collapsing notes and issues.
+/// <para>
+/// CR-099（设计\98，契约 v2，2026-08-17）：事项定版为**三类** 问题 / 待办 / 记录、状态定版为
+/// **三值** 未处理 / 跟进中 / 已闭环，此后不再增减。DAILY_REMINDER / SITE_FACT / IN_PROGRESS /
+/// WAITING / CANCELLED 只作为读入口的兼容别名归一，永不写出。
+/// </para>
 /// </summary>
 public static class ItemTypeSemantics
 {
-    public const string DailyReminder = "DAILY_REMINDER";
-    public const string SiteFact = "SITE_FACT";
     public const string SiteIssue = "SITE_ISSUE";
     public const string WorkTask = "WORK_TASK";
     public const string WorkNote = "WORK_NOTE";
 
     public const string Open = "OPEN";
     public const string FollowUp = "FOLLOW_UP";
-    public const string InProgress = "IN_PROGRESS";
-    public const string Waiting = "WAITING";
     public const string Done = "DONE";
-    public const string Cancelled = "CANCELLED";
 
     public static IReadOnlyList<ItemTypeChoice> TypeChoices { get; } =
     [
-        new(DailyReminder, "日常提醒"),
-        new(SiteFact, "现场事实"),
-        new(SiteIssue, "现场问题"),
-        new(WorkTask, "工作任务"),
-        new(WorkNote, "工作记录"),
+        new(SiteIssue, "问题"),
+        new(WorkTask, "待办"),
+        new(WorkNote, "记录"),
     ];
 
+    /// <summary>契约 v2 `issue_categories`：问题必填、只能四选一。全 App 唯一词表，别处不得再写死。</summary>
+    public static IReadOnlyList<string> IssueCategories { get; } = ["安全", "质量", "进度", "协调"];
+
     /// <summary>
-    /// States offered by an ordinary status selector. DONE and CANCELLED intentionally remain
-    /// on the explicit Close/Terminate paths so checklist/result rules cannot be bypassed by UI binding.
-    /// CR-098（设计\97 §二.4）：收成两项。生产 58 条里 IN_PROGRESS / WAITING 从未出现过；
-    /// 词表映射（<see cref="NormalizeStatus"/>）保留全部值，同步收到它们仍能显示——
-    /// TodoLive 对"当前值不在选项里"的行会补一项，不会丢。
+    /// States offered by an ordinary status selector. DONE intentionally remains on the explicit
+    /// Close/Terminate paths so checklist/result rules cannot be bypassed by UI binding.
+    /// CR-099（设计\98 §一）：状态定版三值后，这两项**就是全部非终态**——不再是"六选二"的裁剪，
+    /// 也不再存在"同步收到词表外的值"这种情况（IN_PROGRESS/WAITING 由 <see cref="NormalizeStatus"/> 归一到跟进中）。
     /// </summary>
     public static IReadOnlyList<LifecycleStatusChoice> NonTerminalLifecycleChoices { get; } =
     [
@@ -71,13 +71,16 @@ public static class ItemTypeSemantics
         return NormalizeStatus(legacyStatus);
     }
 
-    /// <summary>Maps canonical values and historical issue/task/note input aliases to the five shared types.</summary>
+    /// <summary>Maps canonical values, compat aliases and historical issue/task/note input aliases to the three shared types.</summary>
     public static string NormalizeType(string? value)
     {
         var normalized = (value ?? "").Trim().ToUpperInvariant();
         return normalized switch
         {
-            DailyReminder or SiteFact or SiteIssue or WorkTask or WorkNote => normalized,
+            SiteIssue or WorkTask or WorkNote => normalized,
+            // 契约 v2 compat_type_aliases：只在读入口归一，永不写出。
+            "DAILY_REMINDER" => WorkTask,
+            "SITE_FACT" => WorkNote,
             "ISSUE" => SiteIssue,
             "TASK" or "WORK_ITEM" => WorkTask,
             "NOTE" => WorkNote,
@@ -85,7 +88,7 @@ public static class ItemTypeSemantics
         };
     }
 
-    /// <summary>Maps canonical status values and Chinese legacy projections to six lifecycle values.</summary>
+    /// <summary>Maps canonical status values, Chinese legacy projections and retired aliases to the three lifecycle values.</summary>
     public static string NormalizeStatus(string? value)
     {
         var normalized = (value ?? "").Trim().ToUpperInvariant();
@@ -93,10 +96,10 @@ public static class ItemTypeSemantics
         {
             Open or "未处理" => Open,
             FollowUp or "跟进中" or "仍需跟踪" => FollowUp,
-            InProgress or "进行中" => InProgress,
-            Waiting or "等待中" => Waiting,
             Done or "已闭环" => Done,
-            Cancelled or "已取消" => Cancelled,
+            // 契约 v2 compat_status_aliases：只在读入口归一，永不写出。
+            "IN_PROGRESS" or "进行中" or "WAITING" or "等待中" => FollowUp,
+            "CANCELLED" or "已取消" => Done,
             "" => Open,
             _ => normalized,
         };
@@ -106,8 +109,8 @@ public static class ItemTypeSemantics
     public static string LegacyTypeProjection(string? canonicalType) => NormalizeType(canonicalType) switch
     {
         SiteIssue => "issue",
-        WorkTask or DailyReminder => "task",
-        SiteFact or WorkNote => "note",
+        WorkTask => "task",
+        WorkNote => "note",
         _ => "",
     };
 
@@ -115,8 +118,8 @@ public static class ItemTypeSemantics
     public static string LegacyStatusProjection(string? canonicalStatus) => NormalizeStatus(canonicalStatus) switch
     {
         Open => "未处理",
-        FollowUp or InProgress or Waiting => "跟进中",
-        Done or Cancelled => "已闭环",
+        FollowUp => "跟进中",
+        Done => "已闭环",
         _ => "",
     };
 
@@ -124,11 +127,9 @@ public static class ItemTypeSemantics
 
     public static string TypeLabel(string? canonicalType) => NormalizeType(canonicalType) switch
     {
-        DailyReminder => "日常提醒",
-        SiteFact => "现场事实",
-        SiteIssue => "现场问题",
-        WorkTask => "工作任务",
-        WorkNote => "工作记录",
+        SiteIssue => "问题",
+        WorkTask => "待办",
+        WorkNote => "记录",
         _ => "记录",
     };
 
@@ -138,15 +139,10 @@ public static class ItemTypeSemantics
     {
         Open => "未处理",
         FollowUp => "跟进中",
-        InProgress => "进行中",
-        Waiting => "等待中",
         Done => "已闭环",
-        Cancelled => "已取消",
         _ => "",
     };
 
-    public static bool IsDailyReminder(SiteItem item) => IsType(item, DailyReminder);
-    public static bool IsSiteFact(SiteItem item) => IsType(item, SiteFact);
     public static bool IsSiteIssue(SiteItem item) => IsType(item, SiteIssue);
     public static bool IsWorkTask(SiteItem item) => IsType(item, WorkTask);
     public static bool IsWorkNote(SiteItem item) => IsType(item, WorkNote);
@@ -154,13 +150,13 @@ public static class ItemTypeSemantics
     public static bool IsTodo(SiteItem item) => IsTodo(EffectiveCanonicalType(item));
 
     public static bool IsTodo(string? canonicalType) => NormalizeType(canonicalType) is
-        DailyReminder or SiteIssue or WorkTask;
+        SiteIssue or WorkTask;
 
     public static bool CanSchedule(SiteItem item) => IsTodo(item);
     public static bool CanClose(SiteItem item) => IsTodo(item);
 
     public static bool CanPromote(SiteItem item) =>
-        EffectiveCanonicalType(item) is SiteFact or WorkNote &&
+        EffectiveCanonicalType(item) is WorkNote &&
         item.Archived == 0 &&
         string.IsNullOrWhiteSpace(item.PromotedTo);
 
@@ -170,7 +166,7 @@ public static class ItemTypeSemantics
     public static bool IsClosed(SiteItem item) =>
         IsTerminal(EffectiveCanonicalStatus(item)) || !string.IsNullOrWhiteSpace(item.ClosedAt);
 
-    public static bool IsTerminal(string? canonicalStatus) => NormalizeStatus(canonicalStatus) is Done or Cancelled;
+    public static bool IsTerminal(string? canonicalStatus) => NormalizeStatus(canonicalStatus) is Done;
 
     public static bool IsEditableNonTerminalStatus(string? canonicalStatus) =>
         NonTerminalLifecycleChoices.Any(choice =>

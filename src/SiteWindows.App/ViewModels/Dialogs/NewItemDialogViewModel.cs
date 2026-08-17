@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows.Input;
 using SiteWindows.App.Services;
@@ -9,7 +9,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// <summary>
 /// F3「新建事项」弹窗 VM（WPF 无关，可被无界面 harness 直接驱动）。
 /// 校验口径（02§四）：Core 是最终裁判，这里只做体验预校验（内容必填、时间可解析）。
-/// 现场事实和工作记录不带 status/due/remind/priority 等待办字段，只带内容/部位/关联节点/标签。
+/// 「记录」不带 status/due/remind/priority 等待办字段，只带内容/标签。
 /// </summary>
 public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         if (prefill is not null) ApplyPrefill(prefill);
     }
 
-    public IReadOnlyList<string> Categories { get; } = ["安全", "质量", "进度", "协调"];
+    public IReadOnlyList<string> Categories { get; } = ItemTypeSemantics.IssueCategories;
     public IReadOnlyList<string> Severities { get; } = ["一般", "较大", "重大"];
     public IReadOnlyList<string> Priorities { get; } = ["督办", "跟进", "记录"];
 
@@ -49,8 +49,6 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
             if (!ItemTypeSemantics.TypeChoices.Any(choice => choice.CanonicalType == canonicalType)) return;
             if (Set(ref _selectedType, canonicalType))
             {
-                Raise(nameof(IsDailyReminder));
-                Raise(nameof(IsSiteFact));
                 Raise(nameof(IsSiteIssue));
                 Raise(nameof(IsWorkTask));
                 Raise(nameof(IsWorkNote));
@@ -63,19 +61,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         }
     }
 
-    // Explicit five-type bindings.
-    public bool IsDailyReminder
-    {
-        get => SelectedType == ItemTypeSemantics.DailyReminder;
-        set { if (value) SelectedType = ItemTypeSemantics.DailyReminder; }
-    }
-
-    public bool IsSiteFact
-    {
-        get => SelectedType == ItemTypeSemantics.SiteFact;
-        set { if (value) SelectedType = ItemTypeSemantics.SiteFact; }
-    }
-
+    // Explicit three-type bindings (CR-099).
     public bool IsSiteIssue
     {
         get => SelectedType == ItemTypeSemantics.SiteIssue;
@@ -96,7 +82,7 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
 
     public bool CanSchedule => ItemTypeSemantics.IsTodo(SelectedType);
     public bool CanClose => CanSchedule;
-    public bool CanPromote => SelectedType is ItemTypeSemantics.SiteFact or ItemTypeSemantics.WorkNote;
+    public bool CanPromote => SelectedType is ItemTypeSemantics.WorkNote;
 
     private string _text = "";
     public string Text
@@ -313,10 +299,8 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         if (_sniffSuggestion is null) return;
         if (!string.IsNullOrWhiteSpace(_sniffSuggestion.DueAt))
             DueAtText = FormatInput(_sniffSuggestion.DueAt);
-        // CR-098：任务 / 问题的「提醒」输入框已隐藏，只有「日常提醒」还显示。
+        // CR-098/099：手填「提醒」输入框已彻底移除（提醒只由「推迟」写入）。
         // 不能往看不见的框里填值——否则用户会收到自己从没设过的提醒。
-        if (IsDailyReminder && !string.IsNullOrWhiteSpace(_sniffSuggestion.RemindAt))
-            RemindAtText = FormatInput(_sniffSuggestion.RemindAt);
         HasSniffSuggestion = false;
         PrefillGeneration++;
     }

@@ -53,7 +53,7 @@
   else
   {
     <div class="dlg-confirm">
-      <div class="dlg-confirm-text">源工作记录或现场事实将归档并关联新任务，此操作不可逆</div>
+      <div class="dlg-confirm-text">源记录将归档并关联新待办，此操作不可逆</div>
       <div class="dlg-actions">
         <button class="btn second" type="button" @onclick="() => Exec(Vm.BackCommand)">返回</button>
         <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.ConfirmCommand)">确认升格</button>
