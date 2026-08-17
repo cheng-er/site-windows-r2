@@ -72,8 +72,15 @@ public partial class BlazorShellHost : UserControl
 
     private void OnBlazorWebViewInitialized(object? sender, BlazorWebViewInitializedEventArgs args)
     {
-        if (_photos is not { UsedVirtualHost: true, PhotoRoot: { } root }) return;
-        args.WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-            RecordPhotoServing.VirtualHost, root, CoreWebView2HostResourceAccessKind.Allow);
+        if (_photos is not { UsedVirtualHost: true }) return;
+        // 每个根一个虚拟主机（根 0 = photos.app）。生产是双根，此前只能映射单根、
+        // 多根退回 base64 且只内联前 24 张，第 25 张起是空框。
+        for (var i = 0; i < _photos.DesktopPhotoRoots.Count; i++)
+        {
+            args.WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                RecordPhotoServing.VirtualHostFor(i),
+                _photos.DesktopPhotoRoots[i],
+                CoreWebView2HostResourceAccessKind.Allow);
+        }
     }
 }

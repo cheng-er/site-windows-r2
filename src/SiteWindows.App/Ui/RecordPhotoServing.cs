@@ -10,19 +10,29 @@ namespace SiteWindows.App.Ui;
 /// <see cref="MaxInlineExisting"/> 张读文件转 base64 data URI。
 /// 设计/88：web 工厂 <c>Create("/photos")</c> 不占虚拟主机，改出
 /// <c>/photos/&lt;encoded-relative&gt;</c> 相对 URL 并宣称 endpoint 可用。
-/// 设计/91：web 改为 <c>/photos/{index}/&lt;encoded-relative&gt;</c>，支持 N 个根；
-/// 桌面仍走单根虚拟主机，多根时继续 base64。
+/// 设计/91：web 改为 <c>/photos/{index}/&lt;encoded-relative&gt;</c>，支持 N 个根。
+/// 2026-08-17：桌面**每个根各注册一个虚拟主机**（根 0 仍是 <see cref="VirtualHost"/>，
+/// 契约逐字不变；其余 <c>photos1.app</c>…）。此前多根一律退回 base64 且只内联前 24 张，
+/// 而生产恰好是双根——第 25 张起在桌面上是空框，远程端却因 CR-095C 能看全，桌面反而更差。
+/// base64 只剩"一个根都没解析出来"这一种兜底。
 /// </summary>
 public sealed class RecordPhotoServing
 {
+    /// <summary>仅用于"零根"兜底内联；有根时走虚拟主机，无上限。</summary>
     public const int MaxInlineExisting = 24;
     public const string VirtualHost = "photos.app";
+
+    /// <summary>根 0 保持 photos.app（既有契约与测试逐字依赖），其余按序号派生。</summary>
+    public static string VirtualHostFor(int index) => index == 0 ? VirtualHost : $"photos{index}.app";
 
     private readonly Dictionary<string, string?> _dataUri = new(StringComparer.OrdinalIgnoreCase);
     private int _inlined;
 
     public bool UsedVirtualHost { get; private init; }
+    /// <summary>根 0；多根时仍是第一个，供既有单根调用方与测试。</summary>
     public string? PhotoRoot { get; private init; }
+    /// <summary>桌面要注册虚拟主机的全部根，与 <see cref="VirtualHostFor"/> 的下标一一对应。</summary>
+    public IReadOnlyList<string> DesktopPhotoRoots { get; private init; } = [];
     public IReadOnlyList<string> WebPhotoRoots { get; private init; } = [];
     public string PathTaken { get; private init; } = "none";
     /// <summary>web 工厂 + 至少一个 web 根为 true：可注册受鉴权的 /photos endpoint。</summary>
@@ -37,13 +47,41 @@ public sealed class RecordPhotoServing
     public static RecordPhotoServing Create(string? urlPrefix)
     {
         if (string.IsNullOrWhiteSpace(urlPrefix))
-        {
-            if (!TryGetSinglePhotoRoot(out var root) || string.IsNullOrEmpty(root))
-                return CreateForRoot(urlPrefix, photoRoot: null);
-            return CreateForRoot(urlPrefix, root);
-        }
+            return CreateForDesktopRoots(GetPhotoRoots());
 
         return CreateForRoots(urlPrefix, GetPhotoRoots());
+    }
+
+    /// <summary>桌面：N 个根各占一个虚拟主机。零根才退回 base64 兜底。</summary>
+    internal static RecordPhotoServing CreateForDesktopRoots(IReadOnlyList<string> roots)
+    {
+        var copy = roots is null
+            ? Array.Empty<string>()
+            : roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+
+        if (copy.Length == 0)
+        {
+            return new RecordPhotoServing
+            {
+                UsedVirtualHost = false,
+                PhotoRoot = null,
+                DesktopPhotoRoots = [],
+                WebPhotoRoots = [],
+                WebEndpointAvailable = false,
+                PathTaken = "base64：ResolvePhotoPath 可落到现场记录镜像与 DataDirectory 两个根（或均未解析），按单走内联回退",
+            };
+        }
+
+        var hosts = string.Join(" | ", copy.Select((r, i) => $"https://{VirtualHostFor(i)} → {r}"));
+        return new RecordPhotoServing
+        {
+            UsedVirtualHost = true,
+            PhotoRoot = copy[0],
+            DesktopPhotoRoots = copy,
+            WebPhotoRoots = [],
+            WebEndpointAvailable = false,
+            PathTaken = $"virtual-host：{copy.Length} 根 {hosts}",
+        };
     }
 
     /// <summary>测试接缝（设计/88 §3.2）：注入「已决定的根」，绕开真实探根。</summary>
@@ -62,16 +100,7 @@ public sealed class RecordPhotoServing
         }
 
         if (string.IsNullOrWhiteSpace(urlPrefix))
-        {
-            return new RecordPhotoServing
-            {
-                UsedVirtualHost = true,
-                PhotoRoot = photoRoot,
-                WebPhotoRoots = [],
-                WebEndpointAvailable = false,
-                PathTaken = $"virtual-host：唯一根 {photoRoot} → https://{VirtualHost}/<relative>",
-            };
-        }
+            return CreateForDesktopRoots([photoRoot]);
 
         return CreateForRoots(urlPrefix, [photoRoot]);
     }
@@ -112,16 +141,20 @@ public sealed class RecordPhotoServing
     {
         if (!photo.Exists || string.IsNullOrEmpty(photo.FullPath)) return null;
 
-        if (UsedVirtualHost && PhotoRoot is not null)
+        if (UsedVirtualHost && DesktopPhotoRoots.Count > 0)
         {
             var full = Path.GetFullPath(photo.FullPath);
-            var root = Path.GetFullPath(PhotoRoot)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
-            var relative = full[root.Length..].Replace('\\', '/');
-            // 桌面 photos.app 契约逐字兼容（不转义）；web URL 每段分别编码，保留 / 层级。
-            return $"https://{VirtualHost}/{relative}";
+            for (var i = 0; i < DesktopPhotoRoots.Count; i++)
+            {
+                var root = Path.GetFullPath(DesktopPhotoRoots[i])
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = full[root.Length..].Replace('\\', '/');
+                // 桌面虚拟主机契约逐字兼容（不转义）；web URL 每段分别编码，保留 / 层级。
+                return $"https://{VirtualHostFor(i)}/{relative}";
+            }
+            return null;
         }
 
         if (WebEndpointAvailable && WebPhotoRoots.Count > 0)
