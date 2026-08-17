@@ -378,3 +378,11 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 #remote-access .bind-opt{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--ink2)}
 #remote-access .bind-hint{margin:0 0 8px;max-width:42em}
 #remote-access .bound-text{margin:0 0 10px}
+/* 目验反馈（2026-08-17）：远程区排版重叠。根因是全局 .input 带 min-width:220px，
+   而端口那一列只有 160px —— 220 的框塞进 160 的列，向右压进「访问口令」格 44px；
+   同一原因让口令的「未设置」片与输入框被挤到两行。这里让输入框服从网格列宽。 */
+#remote-access .set-grid .input{min-width:0}
+/* 端口格没有 .acts-inline 的 margin-top:5px，两列输入框会差 5px；补齐基线。 */
+#remote-access .set-grid > div > .lab + .input{margin-top:5px}
+#remote-access .set-grid .acts-inline{flex-wrap:nowrap}
+#remote-access .set-grid .acts-inline .input{flex:1 1 auto;width:auto;min-width:0}
