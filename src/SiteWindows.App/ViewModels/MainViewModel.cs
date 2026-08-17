@@ -96,8 +96,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         WorkNav = BuildGroup(null,
             ("workbench", "今日工作台", "IconHome"),
             ("stream", "记录", "IconClock"),
-            ("todo", "待办管理", "IconTodo"),
-            ("issues", "问题库", "IconIssue"));
+            ("items", "事项", "IconTodo"));
         ProjectNav = BuildGroup("工程",
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
@@ -184,6 +183,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     public WorkbenchViewModel? Workbench { get; private set; }
     public TodoViewModel? Todo { get; private set; }
     public IssuesViewModel? Issues { get; private set; }
+    /// <summary>CR-098：事项页容器（待办 + 问题库），见 设计\97。</summary>
+    public ItemsHubViewModel? ItemsHub { get; private set; }
     public ProgressViewModel? Progress { get; private set; }
     public SyncConflictViewModel? SyncConflicts { get; private set; }
     public DossierViewModel Dossier { get; }
@@ -452,6 +453,14 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     public void SelectPage(string key)
     {
+        // CR-098：待办 / 问题库已合并为「事项」。旧键（含 --page todo/issues、卡片"到所在页"）
+        // 映射到 items 并预选左侧模式；不再各占一页。
+        if (key is "todo" or "issues")
+        {
+            if (ItemsHub is not null)
+                ItemsHub.RequestedMode = key == "issues" ? ItemsHubViewModel.ModeIssues : ItemsHubViewModel.ModeTasks;
+            key = "items";
+        }
         if (_navByKey.TryGetValue(key, out var nav)) nav.Select();
     }
 
@@ -468,8 +477,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             PlaceholderPageViewModel p => p.Title,
             WorkbenchViewModel => "今日工作台",
             TimeStreamViewModel => "记录",
-            TodoViewModel => "待办管理",
-            IssuesViewModel => "问题库",
+            ItemsHubViewModel => "事项",
             ProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",
@@ -589,8 +597,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 message => AppInteraction.Current.Confirm(message, "同步冲突"));
             _pages["stream"] = Stream;
             _pages["workbench"] = Workbench;
-            _pages["todo"] = Todo;
-            _pages["issues"] = Issues;
+            ItemsHub = new ItemsHubViewModel(Todo, Issues);
+            _pages["items"] = ItemsHub;
             _pages["progress"] = Progress;
             _pages["conflicts"] = SyncConflicts;
             var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
@@ -952,12 +960,12 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ItemTypeSemantics.IsTodo(i) &&
             !ItemTypeSemantics.IsClosed(i) &&
             TimeText.DayOf(i.DueAt) is { } due && due < today);
-        var openIssues = items.Count(i =>
-            ItemTypeSemantics.IsSiteIssue(i) && !ItemTypeSemantics.IsClosed(i));
+        var openItems = items.Count(i =>
+            ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsClosed(i));
 
-        _navByKey["todo"].CountText = overdue > 0 ? overdue.ToString() : "";
-        _navByKey["todo"].IsHot = overdue > 0;
-        _navByKey["issues"].CountText = openIssues > 0 ? openIssues.ToString() : "";
+        // CR-098：一个「事项」入口。角标 = 我欠多少（未闭环任务 + 问题），有逾期就标红。
+        _navByKey["items"].CountText = openItems > 0 ? openItems.ToString() : "";
+        _navByKey["items"].IsHot = overdue > 0;
 
         var nodes = await _query.GetProgressNodesAsync(cancellationToken);
         var leaves = nodes.Count(n => n.IsLeaf == 1);

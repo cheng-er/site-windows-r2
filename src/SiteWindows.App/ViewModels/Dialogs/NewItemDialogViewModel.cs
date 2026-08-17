@@ -313,7 +313,9 @@ public sealed class NewItemDialogViewModel : ViewModelBase, IDisposable
         if (_sniffSuggestion is null) return;
         if (!string.IsNullOrWhiteSpace(_sniffSuggestion.DueAt))
             DueAtText = FormatInput(_sniffSuggestion.DueAt);
-        if (!string.IsNullOrWhiteSpace(_sniffSuggestion.RemindAt))
+        // CR-098：任务 / 问题的「提醒」输入框已隐藏，只有「日常提醒」还显示。
+        // 不能往看不见的框里填值——否则用户会收到自己从没设过的提醒。
+        if (IsDailyReminder && !string.IsNullOrWhiteSpace(_sniffSuggestion.RemindAt))
             RemindAtText = FormatInput(_sniffSuggestion.RemindAt);
         HasSniffSuggestion = false;
         PrefillGeneration++;

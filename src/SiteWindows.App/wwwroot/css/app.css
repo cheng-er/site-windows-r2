@@ -386,3 +386,14 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 #remote-access .set-grid > div > .lab + .input{margin-top:5px}
 #remote-access .set-grid .acts-inline{flex-wrap:nowrap}
 #remote-access .set-grid .acts-inline .input{flex:1 1 auto;width:auto;min-width:0}
+/* CR-098（设计\97）：事项页 = 任务 / 问题 左栏切换。栏是导航不是内容，样式向侧栏靠（浅底、选中白卡）。
+   内层仍是各自的 .page（height:100% + 自己滚动），所以 hub/body 都要给出确定高度。 */
+.items-hub{display:flex;align-items:stretch;height:100%}
+.items-rail{flex:0 0 150px;display:flex;flex-direction:column;gap:6px;padding:20px 12px 22px 32px;border-right:1px solid var(--hair)}
+.items-rail button{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 14px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--ink2);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-align:left}
+.items-rail button:hover{background:var(--accent-soft);color:var(--accent)}
+.items-rail button.on{background:var(--panel);color:var(--accent);box-shadow:var(--sh-card)}
+.items-rail button .cnt{font-style:normal;font-size:12px;min-width:22px;height:22px;display:inline-grid;place-items:center;padding:0 7px;border-radius:var(--r-pill);background:var(--cnt-bg);color:var(--cnt-ink)}
+.items-rail button.on .cnt{background:var(--accent-soft);color:var(--accent)}
+.items-body{flex:1 1 auto;min-width:0;height:100%}
+.items-body > .page{padding-left:20px}

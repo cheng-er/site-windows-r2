@@ -79,17 +79,13 @@ public sealed class CompletionItemViewModel : ViewModelBase
         if (ItemTypeSemantics.IsSiteIssue(model) && string.IsNullOrWhiteSpace(model.Category) &&
             AllowedCategories.Contains(suggestion.Category, StringComparer.Ordinal))
             values.Add($"分类 → {suggestion.Category}");
-        if (string.IsNullOrWhiteSpace(model.SiteArea) && !string.IsNullOrWhiteSpace(suggestion.SiteArea))
-            values.Add($"部位 → {suggestion.SiteArea}");
-        if (string.IsNullOrWhiteSpace(model.LinkedNode) && !string.IsNullOrWhiteSpace(suggestion.LinkedNode))
-            values.Add($"节点 → {suggestion.LinkedNode}");
+        // CR-098：部位 / 关联节点 / 手填提醒 三个字段用户明确不用（0/58），建议里不再出现——
+        // 出现了也没有界面能编辑它们。
         if (NextStepList.MissingNext(model.NextAction, model.NextSteps, isClosed: false) &&
             !string.IsNullOrWhiteSpace(suggestion.NextAction))
             values.Add($"下一步 → {suggestion.NextAction}");
         if (ItemTypeSemantics.CanSchedule(model) && string.IsNullOrWhiteSpace(model.DueAt) && TimeText.Parse(suggestion.DueAt) is { } due)
             values.Add($"截止 → {due:MM-dd HH:mm}");
-        if (string.IsNullOrWhiteSpace(model.RemindAt) && TimeText.Parse(suggestion.RemindAt) is { } remind)
-            values.Add($"提醒 → {remind:MM-dd HH:mm}");
         if (values.Count == 0) return;
         Suggestion = suggestion;
         SuggestionSourceLabel = suggestion.Source == "ai" ? "AI 建议" : "规则建议";
@@ -621,8 +617,8 @@ public sealed class WorkbenchViewModel : ViewModelBase
         var list = new List<(string, string)>();
         if (ItemTypeSemantics.IsSiteIssue(i))
         {
+            // CR-098（设计\97 §二.5）：不再追「部位」——生产 0/58 从未填过，追它只是每天多一条噪音。
             if (string.IsNullOrWhiteSpace(i.Category)) list.Add(("分类", "分类 → 安全（默认）"));
-            if (string.IsNullOrWhiteSpace(i.SiteArea)) list.Add(("部位", "部位 → —"));
             if (NextStepList.MissingNext(i.NextAction, i.NextSteps, isClosed: false)) list.Add(("下一步", "下一步 → —"));
         }
         else if (ItemTypeSemantics.CanSchedule(i))

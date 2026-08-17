@@ -14,13 +14,9 @@
   {
     <RecordLive @key="Context.App.CurrentPage" />
   }
-  else if (Context.App.CurrentPage is TodoViewModel)
+  else if (Context.App.CurrentPage is ItemsHubViewModel)
   {
-    <TodoLive @key="Context.App.CurrentPage" />
-  }
-  else if (Context.App.CurrentPage is IssuesViewModel)
-  {
-    <IssuesLive @key="Context.App.CurrentPage" />
+    <ItemsLive @key="Context.App.CurrentPage" />
   }
   else if (Context.App.CurrentPage is ProgressViewModel)
   {

@@ -33,11 +33,7 @@
     </div>
   }
 
-  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
-    <span class="lab">部位</span>
-    <SeedInput Class="input" Value="@Vm.SiteArea" OnCommit="v => Vm.SiteArea = v" Placeholder="部位或位置" />
-  </div>
-
+  @* CR-098（设计\97 §二.6）：部位 / 关联节点 / 手填提醒 用户明确不用（生产 0/58），不再显示。VM 属性与库列保留。 *@
   @if (Vm.CanSchedule)
   {
     <div style="margin-top:16px;font-size:14px;font-weight:600;color:var(--ink2)">下一步</div>
@@ -67,16 +63,7 @@
       <SeedInput Class="input" Value="@Vm.DueAtText" OnCommit="v => Vm.DueAtText = v" Placeholder="例如 2026-08-13 18:00" />
     </div>
 
-    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
-      <span class="lab">提醒</span>
-      <SeedInput Class="input" Value="@Vm.RemindAtText" OnCommit="v => Vm.RemindAtText = v" Placeholder="例如 2026-08-13 08:00" />
-    </div>
   }
-
-  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
-    <span class="lab">关联节点</span>
-    <SeedInput Class="input" Value="@Vm.LinkedNode" OnCommit="v => Vm.LinkedNode = v" Placeholder="进度节点编号" />
-  </div>
 
   @if (!string.IsNullOrWhiteSpace(Vm.ErrorText))
   {

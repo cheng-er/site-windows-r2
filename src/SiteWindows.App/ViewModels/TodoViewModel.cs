@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
@@ -267,7 +267,8 @@ public sealed class TodoViewModel : ViewModelBase
     public ObservableCollection<TodoGroupViewModel> Groups { get; } = [];
     public ObservableCollection<CompletedRowViewModel> CompletedRows { get; } = [];
 
-    public ObservableCollection<string> TypeOptions { get; } = [All, "日常提醒", "现场问题", "工作任务"];
+    // CR-098（设计\97 §二.3）：待办只放任务。现场问题只在事项页「问题」侧，这里不再列出、不再筛。
+    public ObservableCollection<string> TypeOptions { get; } = [All, "日常提醒", "工作任务"];
     public ObservableCollection<string> StatusOptions { get; } = [
         All,
         .. ItemTypeSemantics.NonTerminalLifecycleChoices.Select(choice => choice.Label),
@@ -300,6 +301,14 @@ public sealed class TodoViewModel : ViewModelBase
     {
         get => _isEmpty;
         private set => Set(ref _isEmpty, value);
+    }
+
+    private int _openCount;
+    /// <summary>CR-098：事项页左栏「任务 N」用的未闭环计数。</summary>
+    public int OpenCount
+    {
+        get => _openCount;
+        private set => Set(ref _openCount, value);
     }
 
     private string _summaryText = "";
@@ -543,11 +552,15 @@ public sealed class TodoViewModel : ViewModelBase
         try
         {
             var items = await _host.Query.GetAllAsync(cancellationToken);
+            // CR-098：待办 = 任务（含日常提醒），不含现场问题。生产 18 条未闭环问题一条截止都没有，
+            // 混进来只能全堆在「无时间」组——那就是用户说的"重复、意义不大"。
+            // 注意只改本页过滤，ItemTypeSemantics.IsTodo 本身不动（闭环/推迟语义仍覆盖问题）。
             _open = items
-                .Where(i => ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsClosed(i))
+                .Where(i => ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsSiteIssue(i) && !ItemTypeSemantics.IsClosed(i))
                 .ToList();
+            OpenCount = _open.Count;
             _closed = items
-                .Where(i => ItemTypeSemantics.IsTodo(i) && ItemTypeSemantics.IsClosed(i))
+                .Where(i => ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsSiteIssue(i) && ItemTypeSemantics.IsClosed(i))
                 .OrderByDescending(i => i.ClosedAt, StringComparer.Ordinal)
                 .ToList();
             BuildCompleted();
@@ -568,7 +581,6 @@ public sealed class TodoViewModel : ViewModelBase
         var typeKey = TypeFilter switch
         {
             "日常提醒" => ItemTypeSemantics.DailyReminder,
-            "现场问题" => ItemTypeSemantics.SiteIssue,
             "工作任务" => ItemTypeSemantics.WorkTask,
             _ => (string?)null,
         };

@@ -1,0 +1,66 @@
+@using System.ComponentModel
+@using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
+@implements IDisposable
+@inject BlazorAppContext Context
+
+@* CR-098（设计\97）：「事项」= 待办 + 问题库合成一页。左栏切 任务 / 问题，右侧原样复用两个既有组件。
+   切换是导航（裁定 2：per-circuit），所以 _mode 是本组件私有状态：桌面与每个浏览器窗口各切各的。 *@
+<div class="items-hub">
+  <nav class="items-rail" aria-label="事项类型">
+    <button type="button" class="@(_mode == ItemsHubViewModel.ModeTasks ? "on" : null)"
+            @onclick="() => _mode = ItemsHubViewModel.ModeTasks">
+      <span>任务</span>
+      @if (Hub?.Todo.OpenCount > 0) { <em class="cnt">@Hub.Todo.OpenCount</em> }
+    </button>
+    <button type="button" class="@(_mode == ItemsHubViewModel.ModeIssues ? "on" : null)"
+            @onclick="() => _mode = ItemsHubViewModel.ModeIssues">
+      <span>问题</span>
+      @if (Hub?.Issues.OpenCount > 0) { <em class="cnt">@Hub.Issues.OpenCount</em> }
+    </button>
+  </nav>
+  <div class="items-body">
+    @if (_mode == ItemsHubViewModel.ModeIssues)
+    {
+      <IssuesLive @key="@("issues")" />
+    }
+    else
+    {
+      <TodoLive @key="@("tasks")" />
+    }
+  </div>
+</div>
+
+@code {
+    private ItemsHubViewModel? Hub => Context.App.ItemsHub;
+    private string _mode = ItemsHubViewModel.ModeTasks;
+    private INotifyPropertyChanged? _todo, _issues;
+
+    protected override void OnInitialized()
+    {
+        // 只在创建时读一次"预选"（桌面从卡片"到所在页"进来时按类型选边）；之后本电路自己切。
+        _mode = Hub?.RequestedMode ?? ItemsHubViewModel.ModeTasks;
+        AppThread.Post(Hook);
+    }
+
+    private void Hook()
+    {
+        if (Hub is null) return;
+        _todo = Hub.Todo;
+        _issues = Hub.Issues;
+        _todo.PropertyChanged += OnCountChanged;
+        _issues.PropertyChanged += OnCountChanged;
+    }
+
+    private void OnCountChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TodoViewModel.OpenCount) or nameof(IssuesViewModel.OpenCount))
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => AppThread.RunOrPost(() =>
+    {
+        if (_todo is not null) _todo.PropertyChanged -= OnCountChanged;
+        if (_issues is not null) _issues.PropertyChanged -= OnCountChanged;
+    });
+}

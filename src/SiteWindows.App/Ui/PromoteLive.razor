@@ -23,10 +23,7 @@
     <span class="lab">截止</span>
     <SeedInput Class="input" Value="@Vm.DueAtText" OnCommit="v => Vm.DueAtText = v" Placeholder="例如 2026-08-13 18:00" />
   </div>
-  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
-    <span class="lab">提醒</span>
-    <SeedInput Class="input" Value="@Vm.RemindAtText" OnCommit="v => Vm.RemindAtText = v" Placeholder="例如 2026-08-13 08:00" />
-  </div>
+  @* CR-098（设计\97 §二.6）：手填提醒不再显示（生产 0/58）；提醒仍可由工作台「推迟」写入。 *@
   <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
     <span class="lab">优先级</span>
     <select class="selectbox" value="@Vm.SelectedPriority"

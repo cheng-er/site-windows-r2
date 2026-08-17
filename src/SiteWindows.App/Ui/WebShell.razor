@@ -1,4 +1,4 @@
-@using System.ComponentModel
+﻿@using System.ComponentModel
 @using System.Windows.Input
 @using SiteWindows.App.Services
 @using SiteWindows.App.ViewModels
@@ -9,9 +9,8 @@
 <div class="shell @(IsDark ? "dark" : null)">
   <nav class="webnav">
     <button type="button" class="@(_pageKey == "workbench" ? "on" : null)" @onclick='() => Go("workbench")'>今日工作台</button>
-    <button type="button" class="@(_pageKey == "todo" ? "on" : null)" @onclick='() => Go("todo")'>待办管理</button>
     <button type="button" class="@(_pageKey == "stream" ? "on" : null)" @onclick='() => Go("stream")'>记录</button>
-    <button type="button" class="@(_pageKey == "issues" ? "on" : null)" @onclick='() => Go("issues")'>问题库</button>
+    <button type="button" class="@(_pageKey == "items" ? "on" : null)" @onclick='() => Go("items")'>事项</button>
     <button type="button" class="@(_pageKey == "progress" ? "on" : null)" @onclick='() => Go("progress")'>工程进度</button>
     <button type="button" class="@(_pageKey == "settings" ? "on" : null)" @onclick='() => Go("settings")'>设置与同步</button>
   </nav>
@@ -20,14 +19,11 @@
     case "workbench":
       <WorkbenchLive @key="_pageKey" />
       break;
-    case "todo":
-      <TodoLive @key="_pageKey" />
-      break;
     case "stream":
       <RecordLive @key="_pageKey" />
       break;
-    case "issues":
-      <IssuesLive @key="_pageKey" />
+    case "items":
+      <ItemsLive @key="_pageKey" />
       break;
     case "progress":
       <ProgressLive @key="_pageKey" />

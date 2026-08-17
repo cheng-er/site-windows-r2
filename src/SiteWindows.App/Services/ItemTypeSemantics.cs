@@ -33,15 +33,15 @@ public static class ItemTypeSemantics
     ];
 
     /// <summary>
-    /// Only these four states are editable from an ordinary status selector. DONE and CANCELLED
-    /// intentionally remain on the explicit Close/Terminate paths so checklist/result rules
-    /// cannot be bypassed by UI binding.
+    /// States offered by an ordinary status selector. DONE and CANCELLED intentionally remain
+    /// on the explicit Close/Terminate paths so checklist/result rules cannot be bypassed by UI binding.
+    /// CR-098（设计\97 §二.4）：收成两项。生产 58 条里 IN_PROGRESS / WAITING 从未出现过；
+    /// 词表映射（<see cref="NormalizeStatus"/>）保留全部值，同步收到它们仍能显示——
+    /// TodoLive 对"当前值不在选项里"的行会补一项，不会丢。
     /// </summary>
     public static IReadOnlyList<LifecycleStatusChoice> NonTerminalLifecycleChoices { get; } =
     [
         new(Open, "未处理"),
-        new(InProgress, "进行中"),
-        new(Waiting, "等待中"),
         new(FollowUp, "跟进中"),
     ];
 

@@ -71,7 +71,11 @@ public sealed class ClosedIssueRowViewModel
 /// </summary>
 public sealed class IssuesViewModel : ViewModelBase
 {
-    private static readonly string[] CategoryOrder = ["安全", "质量", "进度", "协调"];
+    // CR-098（设计\97 §二.7）：泳道按实际数据收成 安全 / 质量 / 其他。
+    // 生产 45 条问题：安全 17、质量 20、协调 1、未确定 7、进度 0——「进度」空泳道去掉，
+    // 「协调」与「未确定」进「其他」并在卡片上保留原类别，不再不明不白。
+    // 新建弹窗的分类下拉不动（那是数据值，手机同步共用）。
+    private static readonly string[] CategoryOrder = ["安全", "质量"];
     private static readonly string[] SeverityOrder = ["一般", "较大", "重大"];
 
     private readonly IWriteHost _host;
@@ -135,6 +139,15 @@ public sealed class IssuesViewModel : ViewModelBase
     }
 
     public ObservableCollection<OverdueRowViewModel> OverdueRows { get; } = [];
+
+    private int _openCount;
+    /// <summary>CR-098：事项页左栏「问题 N」用的未闭环计数。</summary>
+    public int OpenCount
+    {
+        get => _openCount;
+        private set => Set(ref _openCount, value);
+    }
+
     private string _overdueCountText = "";
     public string OverdueCountText
     {
@@ -264,6 +277,7 @@ public sealed class IssuesViewModel : ViewModelBase
         bool IsClosed(SiteItem i) => ItemTypeSemantics.IsClosed(i);
 
         var open = issues.Where(i => !IsClosed(i)).ToList();
+        OpenCount = open.Count;
         _closedIssues = issues.Where(IsClosed)
             .OrderByDescending(i => i.ClosedAt, StringComparer.Ordinal)
             .ToList();
@@ -282,12 +296,12 @@ public sealed class IssuesViewModel : ViewModelBase
             });
         }
         var others = open.Where(item => !CategoryOrder.Contains(item.Category))
-            .Select(item => MakeWallCard(item, today)).ToList();
+            .Select(item => MakeWallCard(item, today, showCategory: true)).ToList();
         if (others.Count > 0)
         {
             Columns.Add(new IssueColumnViewModel
             {
-                Title = "待归类",
+                Title = "其他",
                 TitleBrush = ChartPalette.Unclassified,
                 Cards = others,
             });
@@ -304,17 +318,22 @@ public sealed class IssuesViewModel : ViewModelBase
         ApplyArchiveFilter();
     }
 
-    private IssueWallCardViewModel MakeWallCard(SiteItem i, DateOnly today)
+    private IssueWallCardViewModel MakeWallCard(SiteItem i, DateOnly today, bool showCategory = false)
     {
         var card = new ItemCardViewModel(i);
         var createdDay = Services.TimeText.DayOf(i.CreatedAt);
         var dueDay = Services.TimeText.DayOf(i.DueAt);
         var foundDays = createdDay is { } c ? today.DayNumber - c.DayNumber : 0;
+        // CR-098：「其他」泳道的卡片把原类别写在副行（协调 / 未确定 …），别的泳道副行放部位；
+        // 部位从未填过（0/58）时不显示占位「部位 —」（razor 已按 "—" 结尾判空）。
+        var subText = showCategory && !string.IsNullOrWhiteSpace(i.Category)
+            ? i.Category
+            : (string.IsNullOrWhiteSpace(i.SiteArea) ? "部位 —" : i.SiteArea);
         return new IssueWallCardViewModel
         {
             Card = card,
             Title = card.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "",
-            SiteAreaText = string.IsNullOrWhiteSpace(i.SiteArea) ? "部位 —" : i.SiteArea,
+            SiteAreaText = subText,
             SeverityText = string.IsNullOrWhiteSpace(i.Severity) ? "一般" : i.Severity,
             SeverityBrush = ChartPalette.OfSeverity(i.Severity),
             FoundDaysText = $"发现 {foundDays} 天",

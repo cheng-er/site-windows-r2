@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.Services;
@@ -140,7 +140,9 @@ public sealed class CanonicalItemUiTests
         var todo = new TodoViewModel(host, _ => { });
         await todo.LoadAsync();
         var todoIds = todo.Groups.SelectMany(group => group.Rows).Select(row => row.Card.Id).OrderBy(id => id).ToArray();
-        CollectionAssert.AreEquivalent(new[] { "daily", "issue", "task" }, todoIds);
+        // CR-098（设计\97 §二.3）：待办 = 任务（含日常提醒），现场问题只在事项页「问题」侧。
+        CollectionAssert.AreEquivalent(new[] { "daily", "task" }, todoIds);
+        CollectionAssert.DoesNotContain(todo.TypeOptions.ToList(), "现场问题");
         todo.TypeFilter = "日常提醒";
         Assert.AreEqual("daily", todo.Groups.Single().Rows.Single().Card.Id);
 
@@ -151,7 +153,7 @@ public sealed class CanonicalItemUiTests
     }
 
     [TestMethod]
-    public async Task TodoStatusSelector_UsesDedicatedLifecycleWriterForAllFourNonTerminalStates()
+    public async Task TodoStatusSelector_UsesDedicatedLifecycleWriter_AndOffersOnlyUsedStates()
     {
         var task = Item("WORK_TASK", id: "task", itemType: "task");
         var host = new RecordingHost([task]);
@@ -159,17 +161,19 @@ public sealed class CanonicalItemUiTests
         await todo.LoadAsync();
         var row = todo.Groups.Single().Rows.Single();
 
+        // CR-098（设计\97 §二.4）：选项收成 未处理 / 跟进中（进行中、等待中生产从未用过）。
+        // 词表映射保留全部值，同步收到 IN_PROGRESS 仍能显示——那是 TodoLive 的"补一项"分支负责。
         CollectionAssert.AreEqual(
-            new[] { "未处理", "进行中", "等待中", "跟进中" },
+            new[] { "未处理", "跟进中" },
             TodoRowViewModel.StatusChoices.ToArray());
         CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已闭环");
         CollectionAssert.DoesNotContain(TodoRowViewModel.StatusChoices.ToList(), "已取消");
 
-        await todo.HandleStatusChangeAsync(row, "进行中", "未处理");
+        await todo.HandleStatusChangeAsync(row, "跟进中", "未处理");
 
-        CollectionAssert.AreEqual(new[] { ("task", "IN_PROGRESS") }, host.WriterRecorder.LifecycleChanges);
+        CollectionAssert.AreEqual(new[] { ("task", "FOLLOW_UP") }, host.WriterRecorder.LifecycleChanges);
         Assert.AreEqual(0, host.WriterRecorder.PatchCalls);
-        Assert.AreEqual("进行中", row.SelectedStatus);
+        Assert.AreEqual("跟进中", row.SelectedStatus);
     }
 
     [TestMethod]

@@ -66,14 +66,7 @@
     </div>
   }
 
-  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
-    <span class="lab">部位</span>
-    <SeedInput Class="input" Value="@Vm.SiteArea" OnCommit="v => Vm.SiteArea = v" Placeholder="部位或位置" />
-  </div>
-  <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
-    <span class="lab">关联节点</span>
-    <SeedInput Class="input" Value="@Vm.LinkedNode" OnCommit="v => Vm.LinkedNode = v" Placeholder="进度节点编号" />
-  </div>
+  @* CR-098（设计\97 §二.6）：部位 / 关联节点 用户明确不用（生产 0/58），不再显示。VM 属性与库列保留。 *@
   <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px">
     <span class="lab">标签</span>
     <SeedInput Class="input" Value="@Vm.TagsText" OnCommit="v => Vm.TagsText = v" Placeholder="逗号分隔" />
@@ -98,10 +91,15 @@
       </div>
     }
 
-    <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
-      <span class="lab">提醒</span>
-      <SeedInput @key="Vm.PrefillGeneration" Class="input" Value="@Vm.RemindAtText" OnCommit="v => Vm.RemindAtText = v" Placeholder="例如 2026-08-13 08:00" />
-    </div>
+    @* CR-098：手填「提醒」只留给「日常提醒」类型——那类事项没有提醒时间就永远不会响。
+       任务 / 问题不再显示（生产 0/58），提醒仍可由工作台「推迟」写入。 *@
+    @if (Vm.IsDailyReminder)
+    {
+      <div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px">
+        <span class="lab">提醒</span>
+        <SeedInput @key="Vm.PrefillGeneration" Class="input" Value="@Vm.RemindAtText" OnCommit="v => Vm.RemindAtText = v" Placeholder="例如 2026-08-13 08:00" />
+      </div>
+    }
   }
 
   @if (Vm.HasSniffSuggestion)
