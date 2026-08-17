@@ -84,6 +84,10 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .ring.crit{border-color:var(--crit)} .ring.warn{border-color:var(--warn)}
 .row .body{min-width:0;flex:1;padding:9px 0}
 .row .t{font-size:15.5px;font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* .t 是 inline，overflow:hidden/ellipsis 对 inline 不生效——任务页因标题短一直没撞上，
+   问题页长标题会横向溢出并把页面撑出滚动条。改成块级让省略号真正生效（只限行内标题，
+   不影响 .step .t 与记录页 .rcard .t.clamp4 的多行夹取）。 */
+.row .body > .t{display:block;max-width:100%}
 .row .m{font-size:12.5px;margin-top:1px;display:flex;gap:8px;align-items:center;color:var(--ink4)}
 .kind{display:inline-flex;align-items:center;gap:6px}
 .kind i{width:6px;height:6px;border-radius:3px}
@@ -389,11 +393,13 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 /* CR-098（设计\97）：事项页 = 任务 / 问题 左栏切换。栏是导航不是内容，样式向侧栏靠（浅底、选中白卡）。
    内层仍是各自的 .page（height:100% + 自己滚动），所以 hub/body 都要给出确定高度。 */
 .items-hub{display:flex;align-items:stretch;height:100%}
-.items-rail{flex:0 0 150px;display:flex;flex-direction:column;gap:6px;padding:20px 12px 22px 32px;border-right:1px solid var(--hair)}
-.items-rail button{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 14px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--ink2);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-align:left}
+.items-rail{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding:20px 14px 22px 20px;border-right:1px solid var(--hair)}
+.items-rail button{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;white-space:nowrap;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--ink2);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-align:left}
 .items-rail button:hover{background:var(--accent-soft);color:var(--accent)}
 .items-rail button.on{background:var(--panel);color:var(--accent);box-shadow:var(--sh-card)}
 .items-rail button .cnt{font-style:normal;font-size:12px;min-width:22px;height:22px;display:inline-grid;place-items:center;padding:0 7px;border-radius:var(--r-pill);background:var(--cnt-bg);color:var(--cnt-ink)}
 .items-rail button.on .cnt{background:var(--accent-soft);color:var(--accent)}
 .items-body{flex:1 1 auto;min-width:0;height:100%}
-.items-body > .page{padding-left:20px}
+.items-body > .page{padding-left:18px}
+/* 问题行的圈是指示不是按钮（闭环在卷宗里做），占位宽度与任务页的 .ringbtn 一致以对齐。 */
+.ringpad{width:40px;height:40px;display:grid;place-items:center;flex:none;margin-left:-9px}

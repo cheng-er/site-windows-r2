@@ -33,7 +33,7 @@ public partial class BlazorShellHost : UserControl
         _photos = RecordPhotoServing.Create();
         var dialogHost = new BlazorDialogHost(Dispatcher);
         services.AddSingleton(dialogHost);
-        services.AddSingleton(new BlazorAppContext { App = vm, Photos = _photos });
+        services.AddSingleton(new BlazorAppContext { App = vm, Photos = _photos, IsDesktop = true });
         BlazorDialogHost.Current = dialogHost;
         AppInteraction.Current = new BlazorAppInteraction(new AppInteraction());
         WebView.BlazorWebViewInitialized += OnBlazorWebViewInitialized;

@@ -95,8 +95,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _navByKey = [];
         WorkNav = BuildGroup(null,
             ("workbench", "今日工作台", "IconHome"),
-            ("stream", "记录", "IconClock"),
-            ("items", "事项", "IconTodo"));
+            ("items", "待办事项", "IconTodo"),
+            ("stream", "记录", "IconClock"));
         ProjectNav = BuildGroup("工程",
             ("progress", "工程进度", "IconProgress"));
         SystemNav = BuildGroup("系统",
@@ -211,8 +211,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
 
     public bool IsBlazorPage => CurrentPage is WorkbenchViewModel
         or TimeStreamViewModel
-        or TodoViewModel
-        or IssuesViewModel
+        or ItemsHubViewModel
         or ProgressViewModel
         or SettingsViewModel;
 
@@ -477,7 +476,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             PlaceholderPageViewModel p => p.Title,
             WorkbenchViewModel => "今日工作台",
             TimeStreamViewModel => "记录",
-            ItemsHubViewModel => "事项",
+            ItemsHubViewModel => "待办事项",
             ProgressViewModel => "工程进度",
             SyncConflictViewModel => "同步冲突",
             SettingsViewModel => "设置与同步",

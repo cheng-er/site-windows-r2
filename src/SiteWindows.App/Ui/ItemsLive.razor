@@ -50,6 +50,9 @@
         _issues = Hub.Issues;
         _todo.PropertyChanged += OnCountChanged;
         _issues.PropertyChanged += OnCountChanged;
+        // 只有桌面电路跟随 VM 侧的"到所在页"预选（托盘/提示点进来时已经在事项页，组件不会重建，
+        // 靠这条把左栏切过去）。远程电路不订阅：裁定 2，各窗口自己导航。
+        if (Context.IsDesktop) Hub.PropertyChanged += OnHubChanged;
     }
 
     private void OnCountChanged(object? sender, PropertyChangedEventArgs e)
@@ -58,9 +61,17 @@
             _ = InvokeAsync(StateHasChanged);
     }
 
+    private void OnHubChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ItemsHubViewModel.RequestedMode) || Hub is null) return;
+        var mode = Hub.RequestedMode;
+        _ = InvokeAsync(() => { _mode = mode; StateHasChanged(); });
+    }
+
     public void Dispose() => AppThread.RunOrPost(() =>
     {
         if (_todo is not null) _todo.PropertyChanged -= OnCountChanged;
         if (_issues is not null) _issues.PropertyChanged -= OnCountChanged;
+        if (Hub is not null) Hub.PropertyChanged -= OnHubChanged;
     });
 }

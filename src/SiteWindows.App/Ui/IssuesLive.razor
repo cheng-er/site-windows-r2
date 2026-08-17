@@ -18,52 +18,50 @@
       <div class="err">@Vm.ErrorText</div>
     }
 
-    <div class="sechead"><h4>未闭环问题</h4><span class="hint">按分类浏览，点击问题进入卷宗</span></div>
-    <div class="wall">
-      @foreach (var col in AppThread.Snapshot(Vm.Columns))
+    @* CR-098（用户 08-17 追加）：排版与任务页对标——分类作分节头，问题按行列出，
+       复用任务页同一套 .sechead / .row / .duecol，不再用看板卡片。点行进卷宗，闭环在卷宗里做。 *@
+    @foreach (var col in AppThread.Snapshot(Vm.Columns))
+    {
+      <div class="sechead">
+        <h4>@col.Title</h4>
+        <span class="cnt">@col.CountText</span>
+      </div>
+      @foreach (var card in AppThread.Snapshot(col.Cards))
       {
-        <div class="wallband">
-          <div class="sechead">
-            <h4><i class="coldot" style="background:@BrushCss(col.TitleBrush)"></i>@col.Title</h4>
-            <span class="cnt">@col.CountText</span>
-          </div>
-          @if (col.Cards.Count > 0)
-          {
-            <div class="wallcards">
-              @foreach (var card in AppThread.Snapshot(col.Cards))
+        <div class="row" @onclick="() => Exec(card.OpenCommand, card)">
+          @* 圈是紧迫度指示，不是按钮：问题的闭环在卷宗抽屉里走「完成闭环」。 *@
+          <span class="ringpad"><span class="ring @(card.IsDueLate ? "crit" : null)"></span></span>
+          <div class="body">
+            <span class="t">@card.Title</span>
+            <span class="m">
+              <span class="kind"><i class="crit"></i>现场问题</span>
+              <span>·</span>
+              @if (card.SeverityText == "一般")
               {
-                <div class="rcard" @onclick="() => Exec(card.OpenCommand, card)">
-                  <div class="rbody">
-                    <div class="t clamp4">@card.Title</div>
-                    @* R6 空字段纪律:值为「—」的行不上屏(部位/复查同规) *@
-                    @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
-                    {
-                      <div class="nxline"><span class="txt">@card.SiteAreaText</span></div>
-                    }
-                    <div class="meta">
-                      @if (card.SeverityText == "一般")
-                      {
-                        <span class="chip dim">一般</span>
-                      }
-                      else
-                      {
-                        <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
-                      }
-                      <span class="kind">@card.FoundDaysText</span>
-                      <span class="sp"></span>
-                      @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
-                      {
-                        <span class="duecol"><b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b></span>
-                      }
-                    </div>
-                  </div>
-                </div>
+                <span class="chip dim">一般</span>
               }
-            </div>
-          }
+              else
+              {
+                <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
+              }
+              @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
+              {
+                <span>·</span>
+                <span>@card.SiteAreaText</span>
+              }
+              <span>·</span>
+              <span>@card.FoundDaysText</span>
+            </span>
+          </div>
+          <span class="duecol">
+            @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
+            {
+              <b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b>
+            }
+          </span>
         </div>
       }
-    </div>
+    }
     @if (Vm.WallEmpty)
     {
       <div class="empty"><div>当前没有未闭环问题</div></div>
@@ -119,25 +117,7 @@
         <div class="foot">@Vm.AvgCloseSubText</div>
       </div>
 
-      <div class="statcard">
-        <div class="stathd">
-          <b>高频部位</b><span class="hint">按出现次数 · 前五</span>
-          <button type="button" class="qbtn" @onclick="() => AppThread.Post(() => Vm.TopAreaTable = !Vm.TopAreaTable)">切表格</button>
-        </div>
-        @if (!Vm.TopAreaTable)
-        {
-          @foreach (var row in AppThread.Snapshot(Vm.TopAreaRows)) { @BarRow(row, true) }
-        }
-        else
-        {
-          @foreach (var row in AppThread.Snapshot(Vm.TopAreaRows)) { @KvRow(row) }
-        }
-        @if (Vm.TopAreaRows.Count == 0)
-        {
-          <div class="empty"><div>暂无可统计的部位数据</div></div>
-        }
-      </div>
-
+      @* CR-098：「高频部位」卡已去掉——部位字段用户明确不用（生产 0/58），这张卡永远只能显示"暂无"。 *@
       <div class="statcard">
         <div class="stathd">
           <b>近 6 月趋势</b>

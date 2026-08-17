@@ -9,8 +9,8 @@
 <div class="shell @(IsDark ? "dark" : null)">
   <nav class="webnav">
     <button type="button" class="@(_pageKey == "workbench" ? "on" : null)" @onclick='() => Go("workbench")'>今日工作台</button>
+    <button type="button" class="@(_pageKey == "items" ? "on" : null)" @onclick='() => Go("items")'>待办事项</button>
     <button type="button" class="@(_pageKey == "stream" ? "on" : null)" @onclick='() => Go("stream")'>记录</button>
-    <button type="button" class="@(_pageKey == "items" ? "on" : null)" @onclick='() => Go("items")'>事项</button>
     <button type="button" class="@(_pageKey == "progress" ? "on" : null)" @onclick='() => Go("progress")'>工程进度</button>
     <button type="button" class="@(_pageKey == "settings" ? "on" : null)" @onclick='() => Go("settings")'>设置与同步</button>
   </nav>
