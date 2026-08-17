@@ -810,11 +810,11 @@ public sealed class B2SyncTests
 
         Assert.AreEqual(1, result.DailyLogsImported);
         Assert.AreEqual(0, result.FailedItems);
-        Assert.AreEqual(6, items.Count, "事实、问题、任务、工作记录、闭环和跟踪均必须被真实 Android grammar 提取。");
-        // CR-099：老日志里的【事实】段落仍要能读，但落库归到「记录」——三类之外不再有落点。
+        // CR-099：金标由新版 Android builder 重新生成，现场动态只剩【问题】。
+        Assert.AreEqual(5, items.Count, "问题、任务、工作记录、闭环和跟踪均必须被真实 Android grammar 提取。");
         Assert.AreEqual(2, items.Count(item => item.CanonicalType == "SITE_ISSUE"));
         Assert.AreEqual(2, items.Count(item => item.CanonicalType == "WORK_TASK"));
-        Assert.AreEqual(2, items.Count(item => item.CanonicalType == "WORK_NOTE"), "【事实】+【工作记录】都落在记录。");
+        Assert.AreEqual(1, items.Count(item => item.CanonicalType == "WORK_NOTE"));
         Assert.AreEqual(
             "2026-08-16/原图/issue-golden/01_bbbbbbbbbbbb.jpg",
             JsonDocument.Parse(items.Single(item => item.Text.Contains("临边防护缺失", StringComparison.Ordinal)).Photos)
