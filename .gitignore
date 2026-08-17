@@ -9,3 +9,7 @@
 # CR 中间产物（副本库、探针、TRX），不入库
 work/
 TestResults/
+
+# 门禁运行期产物（含生产库副本，绝不入库）
+tools/gates/state/
+tools/gates/tmp/
