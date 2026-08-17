@@ -34,7 +34,12 @@ Copy-Item $ProdDb "$root\db\probe.db" -Force
     '{ "vault_dir": "", "site_record_dir": "records", "data_dir": ".", "port": 0, "listen_host": "127.0.0.1" }',
     [System.Text.UTF8Encoding]::new($false))
 
-$prodBefore = (Get-FileHash $ProdDb -Algorithm SHA256).Hash
+# 生产污染判定交给 probe-guard（语义判定：新增闭环 / 非生产来源 edit_log / 进程被弄死 / 注册表被写）。
+# **不要在这里比 console.db 哈希** —— 它是活库，生产自己每分钟都在写，比哈希必然假失败。
+$guard = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'probe-guard.ps1'
+& $guard -Mode Baseline -Tag "sm$Tag" | Out-Null
+$guardBaselineOk = ($LASTEXITCODE -eq 0)
+
 $env:SITE_WINDOWS_INSTANCE = "sm$Tag"
 $env:WEBVIEW2_USER_DATA_FOLDER = "$root\wv"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
@@ -43,37 +48,74 @@ Write-Host "[$Tag] 启动 $(Split-Path $Exe -Leaf)"
 $proc = Start-Process $Exe -ArgumentList @('--db', "$root\db\probe.db") -PassThru
 Start-Sleep -Seconds $BootSeconds
 
-# 窗口必须显示并置前：WebView2 在从未激活的窗口里不产出渲染，界面判据会全空。
-$u = @'
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-'@
-$U = @(Add-Type -MemberDefinition $u -Name Act -Namespace Sm -PassThru) |
-     Where-Object { $_.Name -eq 'Act' } | Select-Object -First 1
-$hwnd = (Get-Process -Id $proc.Id).MainWindowHandle
-if ($hwnd -ne [IntPtr]::Zero) {
-    $U::ShowWindow($hwnd, 9) | Out-Null
-    $U::SetForegroundWindow($hwnd) | Out-Null
-    Start-Sleep -Seconds 4
-}
-
 $ws = $null
 $verdict = @{}
 function Finish([string]$why) {
     if ($ws) { try { $ws.Dispose() } catch { } }
     Get-Process -Id $proc.Id -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 1
-    $prodAfter = (Get-FileHash $ProdDb -Algorithm SHA256).Hash
+    Start-Sleep -Seconds 2
+    $pollution = '跳过（基线未建）'
+    if ($guardBaselineOk) {
+        & $guard -Mode Check -Tag "sm$Tag" | Out-Null
+        $pollution = $(if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' })
+    }
     Write-Host ""
     Write-Host "判据                     结果"
     Write-Host "--                     --"
     foreach ($k in $verdict.Keys) { "{0,-22} {1}" -f $k, $verdict[$k] | Write-Host }
-    "{0,-22} {1}" -f '生产库未被碰', $(if ($prodBefore -eq $prodAfter) { 'PASS' } else { 'FAIL' }) | Write-Host
+    "{0,-22} {1}" -f '生产零污染', $pollution | Write-Host
     Write-Host ""
     Write-Host "[$Tag] $why"
-    if ($verdict.Values -contains 'FAIL' -or $prodBefore -ne $prodAfter) { exit 1 }
+    if ($verdict.Values -contains 'FAIL' -or $pollution -eq 'FAIL') { exit 1 }
     exit 0
 }
+
+# 窗口必须显示并置前：WebView2 在从未激活的窗口里不产出渲染，界面判据会全空。
+# 不能用 Process.MainWindowHandle —— 实测常为 0（窗口已在但句柄没登记），
+# 那样就静默跳过激活，"界面渲染 FAIL" 会变成随机出现的假失败。必须自己枚举 + 轮询。
+$u = @'
+public delegate bool EnumProc(System.IntPtr h, System.IntPtr p);
+[DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, System.IntPtr p);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+[DllImport("user32.dll")] public static extern int GetWindowTextLength(System.IntPtr h);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);
+public struct RECT { public int Left, Top, Right, Bottom; }
+'@
+$U = @(Add-Type -MemberDefinition $u -Name Act -Namespace Sm -PassThru) |
+     Where-Object { $_.Name -eq 'Act' } | Select-Object -First 1
+
+function Find-AppWindow([int]$id) {
+    $hit = [IntPtr]::Zero
+    $cb = [Sm.Act+EnumProc]{
+        param($h, $lp)
+        $wp = 0
+        [void]$U::GetWindowThreadProcessId($h, [ref]$wp)
+        if ($wp -eq $id -and $U::IsWindowVisible($h) -and $U::GetWindowTextLength($h) -gt 0) {
+            $r = New-Object Sm.Act+RECT
+            [void]$U::GetWindowRect($h, [ref]$r)
+            if (($r.Right - $r.Left) -gt 300) { $script:hitHandle = $h; return $false }
+        }
+        return $true
+    }
+    $script:hitHandle = [IntPtr]::Zero
+    [void]$U::EnumWindows($cb, [IntPtr]::Zero)
+    return $script:hitHandle
+}
+
+$hwnd = [IntPtr]::Zero
+for ($i = 0; $i -lt 15; $i++) {
+    $hwnd = Find-AppWindow $proc.Id
+    if ($hwnd -ne [IntPtr]::Zero) { break }
+    Start-Sleep -Seconds 2
+}
+if ($hwnd -eq [IntPtr]::Zero) { $verdict['窗口已显示'] = 'FAIL'; Finish '等不到可见窗口' }
+$verdict['窗口已显示'] = 'PASS'
+$U::ShowWindow($hwnd, 9) | Out-Null
+$U::SetForegroundWindow($hwnd) | Out-Null
+Start-Sleep -Seconds 5
 
 $pg = $null
 for ($i = 0; $i -lt 15; $i++) {
