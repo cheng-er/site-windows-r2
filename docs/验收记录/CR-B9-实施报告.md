@@ -13,7 +13,24 @@
 | `desktop-smoke.ps1 -Tag b9ev` | PASS | 9 条判据全 PASS；点「推迟」→ 弹窗渲染 → 可关闭 → 渲染器存活 |
 | 生产零污染（probe-guard） | PASS | items 58→58、闭环 38→38、edit_log 新增 0 行、注册表未改 |
 | `probe-b9.ps1 -Tag ev`（本单专用） | PASS | **12 / 12**，见下 |
-| `verify.ps1` | **未跑** | 工作树仍脏（CR-B8 的实现与设计稿都未提交）。按 §92「先提交再 verify」，提交切分是设计方的决定，本单未擅自提交 |
+| `verify.ps1 -Baseline c8e388f` | **PASS** | 8 项判据全绿，原样贴在下方 |
+
+`verify.ps1 -Baseline c8e388f -Allow .\work\gates\allow-crb9.txt`（提交后跑，原样贴）：
+
+```
+判据                   结果   说明
+--                   --   --
+工作树干净                PASS 0 个未提交条目
+推送状态                 INFO ahead 4 / behind 0 / upstream github/master
+提交范围                 INFO c8e388f -> HEAD，共 2 个提交
+本轮无 amend            PASS 范围内 amend 条目 0 个
+改动面在白名单内             PASS 共 44 文件，越界 0
+Release -warnaserror PASS exit=0 警告=0
+Core 测试              PASS 629 通过 / 0 失败
+App 测试               PASS 226 通过 / 0 失败
+
+[verify] 总判定：PASS
+```
 
 `probe-b9.ps1` 12 条（UIA 驱动 WPF 侧栏 + CDP 读 DOM）：
 
@@ -81,19 +98,17 @@ work\b9\shots\tour-6-settings.png     设置页
 6. **`设计\101` 号段撞车。** `101-CR-100-批量处理与两处松绑.md`（我，v4.0）与
    `101-对标稿-ToDo方向.html`（设计方）同号。未擅自重命名他人文件，本单取 107。
 
-7. **`verify.ps1` 仍未跑通，原因未变。** 工作树里 CR-B8 的实现（15 个已跟踪文件）、设计稿
-   （`设计\100`–`106`、`assets\`）、壁纸（`wwwroot\images\`）、两份 B8 验收文档全部未提交。
-   门禁工作树不干净会拒跑，这是规范里的正确行为。提交切分是设计方的决定，我没有替 Luna / 设计方提交。
-
-   **实现层切不开**：B8 与 B9 改的是同一批文件（`MainViewModel.cs`、`app.css`、五个 `*Live.razor` …），
-   而 B8 那部分从未提交，要分成两个 commit 就得对别人未提交的工作做 hunk 手术。不建议。可行的切分是两刀：
+7. **提交与门禁：已按设计方指示代为入库。** CR-B8 的实现从未提交，且与 B9 改在同一批文件上
+   （`MainViewModel.cs`、`app.css`、五个 `*Live.razor` …），拆两个 commit 需对他人未提交的工作做
+   hunk 手术，故合并为一刀。实际两刀：
 
    | commit | 内容 |
    | --- | --- |
-   | 1 设计稿与素材 | `设计\100`–`107`、`设计\assets\`、`设计\README.md`、`wwwroot\images\washes\`、三份验收/实施文档 |
-   | 2 实现（B8 + B9） | 16 个已跟踪的 `src\` / `tests\` / `tools\` 改动 + 新增契约测试 |
+   | `24c1a15` | 设计稿与文档：`设计\100`–`107`、`设计\assets\`、`设计\README.md`、三份验收/实施报告（20 文件） |
+   | `eb51f2e` | 实现（B8 + B9）：`src\` / `tests\` / `tools\gates\` 共 24 文件，含六张 wash 与新增契约测试 |
 
-   两刀提完我可立刻跑 `verify.ps1`（白名单按 106 §五 文件所有权 + `tools\gates` + `docs\验收记录` + `设计\`）。
+   作者归属写在两条 commit message 与各文件抬头里，未冒名。**两条提交均未推送**（`ahead 4`）。
+   白名单 `work\gates\allow-crb9.txt`（`work\` 在 .gitignore 内，与既往各单一致）。
 
 8. **卷宗断点。** 停靠/抽屉的 1200px 断点吃的是 **WebView 宽度**：1440 窗口减 260 侧栏 = 1180，
    仍落窄屏分支，卷宗压在列表上（见 `p1-2-today-dossier.png`）。最大化时不触发。
