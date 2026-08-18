@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工程管理 · 背景三种方向</title>
+<style>
+@font-face{font-family:"Source Han Sans SC";font-weight:400;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Regular.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:500;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Medium.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:700;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Bold.otf") format("opentype")}
+:root{--accent:#2564CF;--crit:#C4311A;--side:#F3F2F1}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:#D4D8DE;color:#1B1B1B;
+  font-family:"Source Han Sans SC","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
+  font-size:14px;line-height:1.5;padding:32px 28px 90px;
+}
+.doc{max-width:1360px;margin:0 auto}
+h1{font-size:22px;font-weight:700;letter-spacing:-.03em}
+.lead{color:#5A5A5A;font-size:13.5px;margin-top:8px;max-width:820px;line-height:1.65}
+.pills{display:flex;gap:8px;margin:14px 0 18px;flex-wrap:wrap}
+.pill{font-size:12px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #D0D0D0}
+.pill.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.why{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:8px 0 28px}
+.why div{background:#fff;border-radius:12px;padding:14px 16px}
+.why b{display:block;font-size:13px;margin-bottom:6px}
+.why p{font-size:12.5px;color:#5A5A5A;line-height:1.6}
+.toc{position:sticky;top:0;z-index:20;background:#D4D8DEEE;backdrop-filter:blur(8px);padding:8px 0;display:flex;gap:6px}
+.toc a{background:#fff;border:1px solid #D0D0D0;border-radius:999px;padding:6px 14px;font-size:12.5px;color:#333;text-decoration:none}
+h2.sec{margin:36px 0 6px;font-size:17px;scroll-margin-top:52px}
+.secnote{color:#5A5A5A;font-size:13.5px;margin:0 0 12px;max-width:800px;line-height:1.65}
+.rec{display:inline-block;font-size:11.5px;background:#E8F1FC;color:var(--accent);border-radius:999px;padding:2px 8px;margin-left:8px;font-weight:600;vertical-align:middle}
+.stage{width:1280px;margin:0 auto 10px}
+.win{width:1280px;height:800px;display:flex;overflow:hidden;border-radius:10px;
+  box-shadow:0 1px 2px rgba(0,0,0,.06),0 18px 50px rgba(20,30,50,.18)}
+.side{width:260px;flex:none;background:var(--side);display:flex;flex-direction:column;padding:14px 12px 0}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px}
+.brand .mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(160deg,#3B7DE3,#1E56C4);display:grid;place-items:center}
+.brand b{font-size:14.5px;font-weight:600}
+.nav a{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:7px;color:#2A2A2A;text-decoration:none;font-size:14px}
+.nav a svg{opacity:.7}
+.nav a .cnt{margin-left:auto;font-size:12px;color:#8A8A8A}
+.nav a.sel{background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.nav a.sel svg{opacity:1;color:var(--accent)}
+.gap{height:14px}
+.foot{margin-top:auto;padding:14px 12px 16px;font-size:12px;color:#8A8A8A;display:flex;align-items:center;gap:8px}
+.foot i{width:6px;height:6px;border-radius:50%;background:#107C41;box-shadow:0 0 0 3px rgba(16,124,65,.16)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.cap{height:32px;display:flex;justify-content:flex-end;padding:4px 8px 0;color:rgba(0,0,0,.35);font-size:13px}
+.cap.light{color:rgba(255,255,255,.7)}
+.hero{padding:4px 40px 10px}
+.hero .hi{font-size:13.5px;color:rgba(27,27,27,.6);font-weight:500}
+.hero h2{font-size:40px;font-weight:700;letter-spacing:-.045em;line-height:1.1;margin-top:3px}
+.hero .sub{font-size:13.5px;color:rgba(27,27,27,.55);margin-top:6px}
+.hero .sub em{font-style:normal;color:var(--crit);font-weight:500}
+.hero.light .hi,.hero.light .sub{color:rgba(255,255,255,.78)}
+.hero.light h2{color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.18)}
+.hero.light .sub em{color:#FFD0C8}
+
+.rows{padding:4px 8px 8px}
+.sech{font-size:12px;font-weight:600;letter-spacing:.04em;color:rgba(27,27,27,.42);padding:14px 12px 6px}
+.sech.light{color:rgba(255,255,255,.62)}
+.row{display:flex;align-items:flex-start;gap:14px;padding:11px 12px;border-radius:10px}
+.row:hover{background:rgba(255,255,255,.4)}
+.ring{width:21px;height:21px;border-radius:50%;flex:none;margin-top:1px;border:1.7px solid rgba(0,0,0,.36);background:rgba(255,255,255,.4)}
+.ring.late{border-color:#C4311A}
+.ring.light{border-color:rgba(255,255,255,.75);background:rgba(255,255,255,.12)}
+.ring.light.late{border-color:#FFB4A8}
+.t{font-size:15.5px;line-height:1.4}
+.m{font-size:12px;margin-top:3px;color:rgba(27,27,27,.48)}
+.due{color:#C4311A;font-weight:500;background:rgba(196,49,26,.08);border-radius:999px;padding:1px 8px}
+.due.light{background:rgba(255,255,255,.16);color:#FFE4DE}
+.add{
+  margin:8px 18px 14px;height:46px;border-radius:10px;
+  background:rgba(255,255,255,.78);backdrop-filter:blur(12px);
+  display:flex;align-items:center;gap:12px;padding:0 16px;color:#5A5A5A;font-size:14.5px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,50,80,.06);border:1px solid rgba(255,255,255,.7)
+}
+.add .plus{width:22px;height:22px;border-radius:50%;border:1.6px solid var(--accent);color:var(--accent);display:grid;place-items:center;font-size:16px;line-height:1}
+.sug{margin:10px 12px 0;padding:11px 14px;border-radius:10px;background:rgba(255,255,255,.5);font-size:13px;display:flex;align-items:center;gap:8px}
+.sug em{margin-left:auto;font-style:normal;color:var(--accent);font-weight:500}
+
+/* A 分层 */
+.a .main{
+  background:#E7EEF4 url("assets/scene-dawn.jpg") center 42% / cover no-repeat;
+}
+.a .hero{padding:10px 40px 28px;min-height:188px}
+.sheet{
+  flex:1;min-height:0;margin:0 20px 16px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(16px);
+  border-radius:16px;
+  box-shadow:0 10px 32px rgba(20,35,60,.14);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sheet .rows{flex:1;overflow:auto}
+
+/* B 实景铺满 */
+.b .main{
+  background:#C9D4DE url("assets/scene-dawn.jpg") center top / cover no-repeat;
+}
+.b .list{flex:1;display:flex;flex-direction:column;min-height:0}
+.b .rows{flex:1}
+
+/* C 浓色场 */
+.c .main{
+  background:linear-gradient(180deg,#3E5A78 0%,#5A7594 42%,#7E93AA 100%);
+}
+.c .t{color:#fff}
+.c .m{color:rgba(255,255,255,.62)}
+.c .row:hover{background:rgba(255,255,255,.1)}
+.c .add{background:rgba(255,255,255,.92)}
+.c .sug{background:rgba(255,255,255,.12);color:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.14)}
+.c .sug em{color:#D6E6FF}
+
+.note{width:1280px;margin:0 auto 8px;background:#fff;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#5A5A5A;line-height:1.6}
+.note b{color:#1A1A1A}
+.end{margin-top:28px;font-size:12.5px;color:#8A8A8A;text-align:center}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>背景为什么别扭，以及三种改法</h1>
+  <p class="lead">
+    上一稿的水彩底太空，清单又只有四五条，空出来的一大块既不是风景也不是纸，像没画完。
+    下面同一屏「今日」，只换背景策略。我倾向甲。
+  </p>
+  <div class="pills">
+    <span class="pill on">只改背景策略</span>
+    <span class="pill">信息架构不动</span>
+  </div>
+  <div class="why">
+    <div>
+      <b>甲 · 上景下纸</b>
+      <p>气氛只给日期。清单坐进一张白纸。空处是纸，不是天空。最像做完的产品，也最不别扭。</p>
+    </div>
+    <div>
+      <b>乙 · 实景铺满</b>
+      <p>最像 To Do 的 My Day。换成有地平线的晨景，空处变成湖和山。好看，但工地软件铺风景会有一点「换了壁纸」。</p>
+    </div>
+    <div>
+      <b>丙 · 浓色场</b>
+      <p>不要图。用一层有深度的蓝灰，字改浅色。最干净、最 Fluent，也最不「装饰」。</p>
+    </div>
+  </div>
+  <nav class="toc">
+    <a href="#a">甲 · 上景下纸</a>
+    <a href="#b">乙 · 实景铺满</a>
+    <a href="#c">丙 · 浓色场</a>
+  </nav>
+
+  <h2 class="sec" id="a">甲 · 上景下纸 <span class="rec">建议</span></h2>
+  <p class="secnote">日期仍压在晨景上，清单整块落进白纸。空的是纸面，所以四五条待办也不会显得没画完。</p>
+  <div class="stage">
+    <div class="win a">
+      <aside class="side">
+        <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+        <nav class="nav">
+          <a class="sel" href="#a"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10M6.5 3.5v-1M9.5 3.5v-1"/></svg>今日</a>
+          <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2 3.4 12.5h9.2L8 3.2z"/></svg>问题 <span class="cnt">18</span></a>
+          <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.2"/></svg>待办 <span class="cnt">24</span></a>
+          <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2.8" width="8" height="10.4" rx="1.4"/></svg>记录</a>
+          <div class="gap"></div>
+          <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5 6.2 7l2.4 3.2L12.8 4"/><path d="M3 13h10"/></svg>工程进度</a>
+          <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/></svg>设置</a>
+        </nav>
+        <div class="foot"><i></i>已同步 · 2 分钟前</div>
+      </aside>
+      <div class="main">
+        <div class="cap">—　□　×</div>
+        <div class="hero">
+          <div class="hi">早上好</div>
+          <h2>8月17日</h2>
+          <div class="sub">星期一 · <em>4 件逾期</em></div>
+        </div>
+        <div class="sheet">
+          <div class="rows">
+            <div class="sech">已逾期</div>
+            <div class="row"><span class="ring late"></span><div><div class="t">蜗壳混凝土施工协同管理</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">副厂房装修质量提升和标准制定</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">引水发电系统摄像头位置调整</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">引水发电系统养护视频</div><div class="m"><span class="due">7月12日</span></div></div></div>
+            <div class="sug"><b>建议</b> 22 条待补全，缺截止日期或下一步<em>查看</em></div>
+          </div>
+          <div class="add"><span class="plus">+</span>添加任务</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>问题 / 待办也可以这样：</b>页头用浅很多的色带（问题偏暖、待办偏蓝），下面同一张白纸。气氛留给标题，清单永远在纸上。</div>
+
+  <h2 class="sec" id="b">乙 · 实景铺满</h2>
+  <p class="secnote">To Do 原味。水彩换成有山、有湖、有地平线的晨景，空处终于是风景。好看，但软件身份会往「个人待办」靠。</p>
+  <div class="stage">
+    <div class="win b">
+      <aside class="side">
+        <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+        <nav class="nav">
+          <a class="sel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10"/></svg>今日</a>
+          <a>问题 <span class="cnt">18</span></a>
+          <a>待办 <span class="cnt">24</span></a>
+          <a>记录</a>
+          <div class="gap"></div>
+          <a>工程进度</a>
+          <a>设置</a>
+        </nav>
+        <div class="foot"><i></i>已同步 · 2 分钟前</div>
+      </aside>
+      <div class="main">
+        <div class="cap">—　□　×</div>
+        <div class="hero">
+          <div class="hi">早上好</div>
+          <h2>8月17日</h2>
+          <div class="sub">星期一 · <em>4 件逾期</em></div>
+        </div>
+        <div class="list">
+          <div class="rows">
+            <div class="sech">已逾期</div>
+            <div class="row"><span class="ring late"></span><div><div class="t">蜗壳混凝土施工协同管理</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">副厂房装修质量提升和标准制定</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">引水发电系统摄像头位置调整</div><div class="m"><span class="due">6月30日</span></div></div></div>
+            <div class="row"><span class="ring late"></span><div><div class="t">引水发电系统养护视频</div><div class="m"><span class="due">7月12日</span></div></div></div>
+            <div class="sug"><b>建议</b> 22 条待补全，缺截止日期或下一步<em>查看</em></div>
+          </div>
+          <div class="add"><span class="plus">+</span>添加任务</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>如果选乙：</b>问题用暖调山谷，待办用冷调湖面，记录用素纸，不要四页四张风景。</div>
+
+  <h2 class="sec" id="c">丙 · 浓色场</h2>
+  <p class="secnote">不要图。一层有深度的蓝灰，字改浅。空处是颜色，不是没画完的画。最克制，也最像系统软件。</p>
+  <div class="stage">
+    <div class="win c">
+      <aside class="side">
+        <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+        <nav class="nav">
+          <a class="sel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10"/></svg>今日</a>
+          <a>问题 <span class="cnt">18</span></a>
+          <a>待办 <span class="cnt">24</span></a>
+          <a>记录</a>
+          <div class="gap"></div>
+          <a>工程进度</a>
+          <a>设置</a>
+        </nav>
+        <div class="foot"><i></i>已同步 · 2 分钟前</div>
+      </aside>
+      <div class="main">
+        <div class="cap light">—　□　×</div>
+        <div class="hero light">
+          <div class="hi">早上好</div>
+          <h2>8月17日</h2>
+          <div class="sub">星期一 · <em>4 件逾期</em></div>
+        </div>
+        <div class="list" style="flex:1;display:flex;flex-direction:column;min-height:0">
+          <div class="rows" style="flex:1">
+            <div class="sech light">已逾期</div>
+            <div class="row"><span class="ring light late"></span><div><div class="t">蜗壳混凝土施工协同管理</div><div class="m"><span class="due light">6月30日</span></div></div></div>
+            <div class="row"><span class="ring light late"></span><div><div class="t">副厂房装修质量提升和标准制定</div><div class="m"><span class="due light">6月30日</span></div></div></div>
+            <div class="row"><span class="ring light late"></span><div><div class="t">引水发电系统摄像头位置调整</div><div class="m"><span class="due light">6月30日</span></div></div></div>
+            <div class="row"><span class="ring light late"></span><div><div class="t">引水发电系统养护视频</div><div class="m"><span class="due light">7月12日</span></div></div></div>
+            <div class="sug"><b>建议</b> 22 条待补全，缺截止日期或下一步<em>查看</em></div>
+          </div>
+          <div class="add"><span class="plus">+</span>添加任务</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><b>如果选丙：</b>今日蓝灰、问题暖赭、待办青石，全是色，不是图。实施最省事，也最不容易过时。</div>
+
+  <p class="end">设计\103-背景三种方向.html · 回我甲 / 乙 / 丙，或甲+某页用乙</p>
+</div>
+</body>
+</html>
