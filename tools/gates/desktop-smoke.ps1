@@ -154,15 +154,17 @@ function Eval([string]$js, [int]$timeoutMs = 8000) {
 #    必须重试：WebView2 不给未激活的窗口产出渲染，而 SetForegroundWindow 在调用方不是前台进程时
 #    经常静默失败（生产也在跑、会抢焦点）。一次不成不代表产品坏了——2026-08-17 实测同一 exe
 #    手动跑渲染正常、脚本里却判 FAIL，就是这个原因。
+# CR-B9：判据从 .tile 改成纸内的行 —— CR-B8 按金标删掉了今日页四张指标瓷砖，
+#         再判 .tile 就是判一个已被设计裁掉的东西，每次必假失败。
 $tiles = 0
 for ($k = 0; $k -lt 6; $k++) {
-    $tiles = [int](Eval "document.querySelectorAll('.tile').length")
+    $tiles = [int](Eval "document.querySelectorAll('.main .row, .main .rcard').length")
     if ($tiles -ge 1) { break }
     $U::ShowWindow($hwnd, 9) | Out-Null
     $U::SetForegroundWindow($hwnd) | Out-Null
     Start-Sleep -Seconds 4
 }
-Write-Host "[$Tag] 瓦片数 = $tiles（第 $($k + 1) 次尝试）"
+Write-Host "[$Tag] 首屏行数 = $tiles（第 $($k + 1) 次尝试）"
 $verdict['界面渲染'] = $(if ($tiles -ge 1) { 'PASS' } else { 'FAIL' })
 if ($verdict['界面渲染'] -eq 'FAIL') { Finish '界面没渲染出数据，后续判据无意义（检查 <库父目录>\app\config.json，或窗口未能置前）' }
 

@@ -1,4 +1,4 @@
-@font-face{font-family:"Source Han Sans SC";font-weight:400;src:url("../fonts/SourceHanSansCN-Regular.otf") format("opentype")}
+﻿@font-face{font-family:"Source Han Sans SC";font-weight:400;src:url("../fonts/SourceHanSansCN-Regular.otf") format("opentype")}
 @font-face{font-family:"Source Han Sans SC";font-weight:500;src:url("../fonts/SourceHanSansCN-Medium.otf") format("opentype")}
 @font-face{font-family:"Source Han Sans SC";font-weight:700;src:url("../fonts/SourceHanSansCN-Bold.otf") format("opentype")}
 /* R7 世界B tokens — 唯一取值来源：site-windows\设计\R7-定稿-世界B.html */
@@ -128,7 +128,6 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .softbtn.danger:hover{background:var(--crit);color:#fff}
 
 /* B2 记录页：从 R7 §④ 搬 rcard/nxline/photos/seg/dayhead/fsearch/selectbox/empty；月历格 R7 无稿，用同令牌按 §4 描边/填充补。 */
-.recbar{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px}
 .filters{display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap}
 .fsearch{height:40px;flex:1;min-width:160px;max-width:280px;border-radius:var(--r-ctl);background:var(--input-bg);border:1px solid var(--hair3);
   display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--ink4);font-size:13.5px}
@@ -334,8 +333,6 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .rtbl.row{min-height:58px;padding:0 8px;border-bottom:1px solid var(--hair2)}
 .sug{background:var(--side);border:1px solid var(--hair);border-radius:8px;padding:14px 10px;margin:0 0 16px;display:flex;gap:12px;align-items:center}
 .acts-inline{display:flex;gap:8px;flex-wrap:wrap}
-.scrim{position:fixed;inset:0;background:var(--scrim);z-index:40}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:480px;background:var(--panel);box-shadow:var(--sh-pop);border-radius:14px 0 0 14px;overflow-y:auto;z-index:41}
 .dhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--hair)}
 .dhead-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dbody{padding:18px 20px 32px}
@@ -402,11 +399,170 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
    改成与记录页「月历/列表」同一套 .seg 分段控件（本仓既有视觉词汇），
    摆在内容区顶栏左侧：左侧留白归零、选中态是白卡+粗体，显眼且与全局一致。 */
 .items-hub{display:flex;flex-direction:column;height:100%}
-.items-topbar{display:flex;align-items:center;gap:12px;padding:12px 32px 0;flex:none}
-.items-topbar .seg button{display:inline-flex;align-items:center;gap:7px;padding:7px 20px;font-size:14.5px}
-.items-topbar .seg button .cnt{font-style:normal;font-size:12px;min-width:20px;height:20px;display:inline-grid;place-items:center;padding:0 6px;border-radius:var(--r-pill);background:var(--cnt-bg);color:var(--cnt-ink)}
-.items-topbar .seg button.on .cnt{background:var(--accent-soft);color:var(--accent)}
 .items-body{flex:1 1 auto;min-height:0}
-.items-body > .page{padding-top:2px}
 /* 问题行的圈是指示不是按钮（闭环在卷宗里做），占位宽度与任务页的 .ringbtn 一致以对齐。 */
 .ringpad{width:40px;height:40px;display:grid;place-items:center;flex:none;margin-left:-9px}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CR-B8 P0：甲 · 上景下纸基础壳（追加在 R7 之后，旧令牌不动）
+   ═══════════════════════════════════════════════════════════════════════════ */
+.main{position:relative;display:flex;flex-direction:column;min-height:100%;height:100%;overflow:hidden;
+  background-color:var(--canvas);background-repeat:no-repeat;background-position:center 0;background-size:cover}
+.main.page-workbench{background-image:url('/images/washes/scene-dawn.jpg');background-position:center 40%}
+.main.page-issues{background-image:url('/images/washes/wash-issues.jpg');background-position:center 30%}
+.main.page-tasks{background-image:url('/images/washes/wash-tasks.jpg');background-position:center 20%}
+.main.page-records{background-image:url('/images/washes/wash-records.jpg');background-position:center 28%}
+.main.page-progress{background-image:url('/images/washes/wash-progress.jpg');background-position:center 35%}
+.main.page-settings{background-image:url('/images/washes/wash-settings.jpg');background-position:center 30%}
+.main.dark{background-color:rgba(0,0,0,.35);background-blend-mode:multiply}
+/* CR-B9 §四-5：金标（设计\105）页头是**深墨**不是白字 —— 六张 wash 都是浅色水彩，
+   白字在记录的亚麻底上几乎读不出来。深色主题的 wash 上压了 rgba(0,0,0,.35)，那时才反过来给浅字。 */
+.main .hero{position:relative;z-index:1;flex:none;min-height:140px;padding:28px 40px 26px;color:#1B1B1B;
+  display:flex;align-items:flex-end}
+.main.page-workbench .hero{min-height:168px}
+.main.dark .hero{color:#F2F4F8;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.main > * > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;gap:12px;padding:0 18px 16px}
+.main .sheet{display:flex;flex:1 1 auto;min-width:0;min-height:0;flex-direction:column;overflow:hidden;
+  background:#F2F3F5;border-radius:16px;box-shadow:0 10px 32px rgba(20,35,60,.13)}
+.main.dark .sheet{background:var(--panel)}
+.main .rows{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 14px 0}
+/* CR-B9 §四-6：金标是纸内一颗白底虚线描边药丸，不是"纸底一条居中虚线"。 */
+.main .add{flex:none;display:flex;align-items:center;gap:12px;margin:8px 14px 14px;height:44px;padding:0 16px;
+  border:1px dashed #C9CDD4;border-radius:12px;background:#fff;color:#6A6A6A;font-size:14.5px;text-align:left}
+.main .add:hover{border-color:var(--accent);color:var(--ink2)}
+.main .add:disabled{opacity:.5}
+.main .add .plus{flex:none;width:22px;height:22px;border-radius:50%;border:1.6px solid var(--accent);color:var(--accent);
+  display:grid;place-items:center;font-size:16px;line-height:1}
+.main.dark .add{background:var(--panel);border-color:var(--hair);color:var(--ink3)}
+.main .row{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;
+  box-shadow:0 1px 2px rgba(20,35,60,.05);padding:13px 14px;margin:0 0 8px}
+.main .row + .row{margin-top:0}
+.main .row:hover{border-color:rgba(20,35,60,.12);box-shadow:0 4px 14px rgba(20,35,60,.08)}
+.main .row.on{border-color:rgba(37,100,207,.28);background:#FBFCFE}
+.main .row .body{padding:0}
+.main.dark .row{background:var(--panel);border-color:var(--hair);box-shadow:none}
+.main > * > .body > .detail{position:relative;inset:auto;width:368px;flex:0 0 368px;z-index:1;
+  background:#fff;border-radius:16px;box-shadow:0 10px 32px rgba(20,35,60,.13);overflow-y:auto}
+.main.dark > * > .body > .detail{background:var(--panel)}
+.main .btn{height:36px;border-radius:8px;gap:7px}
+.main .webnav{flex:none;z-index:2;align-items:center}
+.main .webnav button{display:inline-flex;align-items:center;gap:7px}
+.webnav .nav-glyph{width:16px;height:16px;display:inline-grid;place-items:center;flex:none}
+.webnav .nav-glyph svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.45;
+  stroke-linecap:round;stroke-linejoin:round}
+
+@media (max-width:1199px){
+  .main > * > .body > .detail{width:min(368px,42vw);flex-basis:min(368px,42vw)}
+}
+
+/* CR-B8 P1：今日页只保留逾期 / 今日到期与收起的待补全建议。 */
+.workbench-view{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.workbench-view > .hero{flex:none}
+.workbench-hero .hero-copy{max-width:680px}
+/* 字号 / 字色照抄 105：kicker 13.5、今日大标 40、其余页 34、副行 13.5，逾期数砖红。 */
+.hero-kicker{font-size:13.5px;font-weight:500;color:rgba(27,27,27,.62)}
+.hero h1{margin:3px 0 0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.045em}
+.main.page-workbench .hero h1{font-size:40px}
+.hero-sub{font-size:13.5px;color:rgba(27,27,27,.55);margin-top:6px}
+.hero-sub .crit{color:var(--crit);font-weight:500}
+.main.dark .hero-kicker,.main.dark .hero-sub{color:rgba(242,244,248,.72)}
+.workbench-view > .body{flex:1 1 auto}
+.suggestion{margin:16px 0 8px;background:#F0F5FC;border:1px solid rgba(37,100,207,.16);border-radius:12px;color:var(--ink2)}
+.suggestion summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;cursor:pointer;list-style:none}
+.suggestion summary::-webkit-details-marker{display:none}
+.suggestion summary::after{content:'⌄';color:var(--accent);font-size:16px;line-height:1;order:3}
+.suggestion[open] summary::after{content:'⌃'}
+.suggestion-copy{display:flex;align-items:center;gap:10px;min-width:0}
+.suggestion-copy b{font-size:14px;white-space:nowrap}
+.suggestion-copy span{font-size:12.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggestion-action{margin-left:auto;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.suggestion-rows{padding:0 12px 8px}
+.suggestion-rows .row{margin-top:8px}
+.suggestion-rows .row:first-child{margin-top:0}
+.main.dark .suggestion{background:var(--accent-soft);border-color:var(--hair)}
+
+/* CR-B8 P2：问题 / 待办独立入口；行默认只保留完成圈，批量选择悬停后进入。 */
+.items-hub{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
+.items-body{display:flex;flex:1 1 auto;min-height:0}
+.task-page,.issue-page{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
+.main .task-page > .body,.main .issue-page > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;gap:12px;padding:0 18px 16px}
+.page-hero{min-height:140px}
+.task-page .hero-copy,.issue-page .hero-copy{max-width:680px}
+.main .row{position:relative}
+.select-row{position:absolute;left:8px;top:12px;z-index:2;width:38px;height:28px;padding:0;border:1px solid var(--hair3);border-radius:7px;
+  background:var(--panel);color:var(--ink3);font:inherit;font-size:12px;cursor:pointer;opacity:0;pointer-events:none}
+.main .row:hover .select-row,.main .row:focus-within .select-row{opacity:1;pointer-events:auto}
+.main .row:has(.select-row:hover) .ringbtn{opacity:.2}
+.task-page .add,.issue-page .add{width:100%;border:0;border-top:1px dashed rgba(20,35,60,.18);text-align:left;cursor:pointer;font:inherit}
+.main.dark .task-page .add,.main.dark .issue-page .add{border-color:var(--hair)}
+
+/* CR-B8 P3：卷宗宽屏停靠，不遮罩清单；窄屏只退化为轻量右侧纸。 */
+.main.dossier-open{flex-direction:row;gap:12px;padding:0 18px 16px}
+.main.desktop-shell.dossier-open > :not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
+.main.remote-shell.dossier-open{flex-wrap:wrap;align-content:stretch}
+.main.remote-shell.dossier-open > .webnav{flex:0 0 100%;width:100%}
+.main.remote-shell.dossier-open > :not(.webnav):not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
+.main .dossier-detail{position:relative;inset:auto;z-index:20;display:flex;flex:0 0 368px;width:368px;min-height:0;flex-direction:column;
+  background:#fff;border-radius:16px;box-shadow:0 10px 32px rgba(20,35,60,.13);overflow:hidden}
+.main.dark .dossier-detail{background:var(--panel)}
+.dossier-detail .dhead{display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 18px 12px}
+.dossier-title{min-width:0;flex:1}
+.dossier-title h3{margin:0;font-size:18px;line-height:1.4;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.dossier-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
+.dossier-detail .icon-close{width:32px;height:32px;flex:none;border:0;border-radius:8px;background:transparent;color:var(--ink3);font:inherit;font-size:24px;line-height:1;cursor:pointer}
+.dossier-detail .icon-close:hover{background:var(--panel-hover);color:var(--ink)}
+.dossier-detail .dbody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 18px 18px}
+.dossier-detail .dcard{background:var(--side);border:1px solid var(--hair);border-radius:12px;padding:13px 12px;margin-top:12px}
+.dossier-detail .dcard .set-row{margin:0}
+.dossier-detail .next{width:100%;justify-content:center;margin-top:10px;background:#F0F5FC;color:var(--accent)}
+.dossier-detail .dossier-footnote{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair2)}
+.footnote-label{font-size:12.5px;font-weight:600;color:var(--ink3)}
+.dossier-detail .dtext{margin-top:7px;font-size:14px;line-height:1.65}
+.dossier-detail .dossier-footer{display:flex;flex:none;align-items:center;gap:7px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--hair);background:inherit}
+.dossier-footer .btn{flex:1 1 auto;justify-content:center;padding:0 10px}
+.dossier-footer .action-icon{font-size:16px;line-height:1}
+.dossier-footer .footer-hint{flex:0 0 100%;font-size:12px}
+
+@media (max-width:1199px){
+  .main.dossier-open{position:relative;display:flex;flex-direction:column;padding:0;gap:0}
+  .main.dossier-open > .dossier-detail{position:absolute;top:0;right:0;bottom:0;width:min(368px,90vw);border-radius:16px 0 0 16px}
+  .main.remote-shell.dossier-open > .dossier-detail{flex:none}
+}
+
+/* CR-B8 P4：记录 / 工程进度 / 设置套同一张纸；指标收为四块。 */
+.main.page-stream{background-image:url('/images/washes/wash-records.jpg');background-position:center 28%}
+.record-page,.progress-page,.settings-page{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
+.main .record-page > .body,.main .progress-page > .body,.main .settings-page > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;gap:12px;padding:0 18px 16px}
+.record-page .hero-copy,.progress-page .hero-copy,.settings-page .hero-copy{max-width:680px}
+/* CR-B9 §四-4：页头右下角的轻量工具区。控件坐在 wash 上，所以自己带白底 + 发丝边；
+   高度收到 32，别在页头里又长出一条工具条。 */
+.main .record-page > .hero{justify-content:space-between;gap:20px}
+.hero-tools{display:flex;flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;align-items:flex-end;gap:8px}
+.hero-tools .seg{background:rgba(255,255,255,.62);padding:2px;border-radius:9px}
+.hero-tools .seg button{padding:5px 14px;font-size:12.5px;border-radius:7px}
+.hero-tools .filters{margin-top:0;gap:8px;justify-content:flex-end}
+.hero-tools .selectbox,.hero-tools .fsearch{height:32px;font-size:12.5px;background:#fff;border-color:rgba(20,35,60,.10);
+  box-shadow:0 1px 2px rgba(20,35,60,.05)}
+.hero-tools .fsearch{flex:0 1 200px;min-width:132px}
+.main.dark .hero-tools .seg{background:rgba(255,255,255,.12)}
+.main.dark .hero-tools .selectbox,.main.dark .hero-tools .fsearch{background:var(--panel);border-color:var(--hair)}
+.main .record-page .rcard{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;box-shadow:0 1px 2px rgba(20,35,60,.05)}
+.main .record-page .rcard:hover{border-color:rgba(20,35,60,.12);box-shadow:0 4px 14px rgba(20,35,60,.08)}
+.main.dark .record-page .rcard{background:var(--panel);border-color:var(--hair);box-shadow:none}
+.progress-page .metrics{grid-template-columns:repeat(4,1fr);background:transparent;box-shadow:none;gap:10px}
+.progress-page .metrics > div{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;box-shadow:0 1px 2px rgba(20,35,60,.05);padding:13px 14px}
+.progress-page .metrics > div:first-child{border-left:1px solid rgba(20,35,60,.07)}
+.main.dark .progress-page .metrics > div{background:var(--panel);border-color:var(--hair);box-shadow:none}
+.settings-intro{padding:2px 2px 6px}
+.settings-intro h2{margin:0;font-size:20px;font-weight:650}
+.settings-intro .lead{margin:5px 0 0}
+.settings-page .set-card{background:transparent;box-shadow:none;padding:0;margin-top:12px}
+.settings-page .set-card .set-row{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;padding:13px 14px;margin-bottom:8px}
+.settings-page .set-card .set-row:last-child{border-bottom:1px solid rgba(20,35,60,.07)}
+.settings-page .set-card .set-grid{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;padding:12px 14px;margin-top:8px}
+.settings-page .set-card .rel{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px}
+.main.dark .settings-page .set-card .set-row,.main.dark .settings-page .set-card .set-grid,.main.dark .settings-page .set-card .rel{background:var(--panel);border-color:var(--hair)}
+.conflict-entry{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:12px 14px;border:1px solid rgba(196,49,26,.2);border-radius:12px;background:#fff8f6;color:var(--ink2);font:inherit;text-align:left;cursor:pointer}
+.conflict-entry-icon{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--crit);color:#fff;font-weight:700}
+.conflict-entry b,.conflict-entry small{display:block}.conflict-entry small{margin-top:2px;color:var(--ink3);font-size:12px}.conflict-entry-arrow{margin-left:auto;font-size:22px;color:var(--crit)}
+.main.dark .conflict-entry{background:var(--crit-bg);border-color:var(--crit);color:var(--ink)}

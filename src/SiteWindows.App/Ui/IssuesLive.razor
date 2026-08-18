@@ -6,13 +6,23 @@
 @using System.Windows.Media
 @implements IDisposable
 
-<div class="page">
+<div class="issue-page">
   @if (Vm is null)
   {
     <div class="loading">正在载入问题库…</div>
   }
   else
   {
+    <div class="hero page-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">问题库</div>
+        <h1>问题</h1>
+        <div class="hero-sub">@Vm.OpenCount 条未闭环 · 按分类分节</div>
+      </div>
+    </div>
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
     @if (!string.IsNullOrEmpty(Vm.ErrorText))
     {
       <div class="err">@Vm.ErrorText</div>
@@ -220,6 +230,10 @@
     {
       <div class="empty"><div>没有匹配的已闭环问题</div></div>
     }
+        </div>
+        <button type="button" class="add" @onclick="() => Exec(Context.App.NewItemCommand)"><span class="plus">+</span>添加问题</button>
+      </section>
+    </div>
   }
 </div>
 

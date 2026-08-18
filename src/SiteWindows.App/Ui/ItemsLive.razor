@@ -4,26 +4,8 @@
 @implements IDisposable
 @inject BlazorAppContext Context
 
-@* CR-098（设计\97）：「事项」= 待办 + 问题库合成一页。左栏切 任务 / 问题，右侧原样复用两个既有组件。
-   切换是导航（裁定 2：per-circuit），所以 _mode 是本组件私有状态：桌面与每个浏览器窗口各切各的。 *@
+@* B8：待办与问题是两个侧栏入口。组件仍复用两套既有页面，但不再渲染页内分段导航。 *@
 <div class="items-hub">
-  @* 与记录页「月历/列表」同一套 .seg 分段控件；放顶栏而非左栏，左侧不再留白。 *@
-  <div class="items-topbar">
-    <div class="seg" role="tablist" aria-label="事项类型">
-      <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeTasks)"
-              class="@(_mode == ItemsHubViewModel.ModeTasks ? "on" : null)"
-              @onclick="() => _mode = ItemsHubViewModel.ModeTasks">
-        <span>待办</span>
-        @if (Hub?.Todo.OpenCount > 0) { <em class="cnt">@Hub.Todo.OpenCount</em> }
-      </button>
-      <button type="button" role="tab" aria-selected="@(_mode == ItemsHubViewModel.ModeIssues)"
-              class="@(_mode == ItemsHubViewModel.ModeIssues ? "on" : null)"
-              @onclick="() => _mode = ItemsHubViewModel.ModeIssues">
-        <span>问题</span>
-        @if (Hub?.Issues.OpenCount > 0) { <em class="cnt">@Hub.Issues.OpenCount</em> }
-      </button>
-    </div>
-  </div>
   <div class="items-body">
     @if (_mode == ItemsHubViewModel.ModeIssues)
     {
@@ -37,6 +19,17 @@
 </div>
 
 @code {
+    /// <summary>
+    /// CR-B9 §四-7：远程电路自己就知道点了哪一栏，直接传进来。
+    /// <para>
+    /// 之前远程也走 <c>Hub.RequestedMode</c>：<c>WebShell.Go</c> 把 RequestedMode 的赋值 <c>AppThread.Post</c>
+    /// 到应用线程，而 <c>_pageKey</c> 立刻变、本组件立刻按新 key 重建 —— 重建往往早于那次赋值到达，
+    /// 于是点「问题」渲染出待办。远程本就"各窗口自己导航"（裁定 2），不该绕共享 VM 拿导航意图。
+    /// 桌面不传本参数，仍按 Hub 预选 + 订阅切换。
+    /// </para>
+    /// </summary>
+    [Parameter] public string? Mode { get; set; }
+
     private ItemsHubViewModel? Hub => Context.App.ItemsHub;
     private string _mode = ItemsHubViewModel.ModeTasks;
     private INotifyPropertyChanged? _todo, _issues;
@@ -44,7 +37,8 @@
     protected override void OnInitialized()
     {
         // 只在创建时读一次"预选"（桌面从卡片"到所在页"进来时按类型选边）；之后本电路自己切。
-        _mode = Hub?.RequestedMode ?? ItemsHubViewModel.ModeTasks;
+        _mode = Mode ?? Hub?.RequestedMode ?? ItemsHubViewModel.ModeTasks;
+        if (_mode != ItemsHubViewModel.ModeIssues) _mode = ItemsHubViewModel.ModeTasks;
         AppThread.Post(Hook);
     }
 

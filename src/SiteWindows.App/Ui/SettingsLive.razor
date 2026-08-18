@@ -5,15 +5,36 @@
 @using System.Windows.Input
 @implements IDisposable
 
-<div class="page">
+<div class="settings-page">
   @if (Vm is null)
   {
     <div class="loading">正在载入设置…</div>
   }
   else
   {
-    <h2>设置与同步</h2>
-    <div class="lead">状态来自本机实际同步轮次、注册表与 Core 备份服务。</div>
+    <div class="hero page-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">系统偏好</div>
+        <h1>设置</h1>
+        <div class="hero-sub">本机同步、主题与运行状态</div>
+      </div>
+    </div>
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
+          <div class="settings-intro">
+            <h2>设置与同步</h2>
+            <div class="lead">状态来自本机实际同步轮次、注册表与 Core 备份服务。</div>
+          </div>
+
+          @if (Context.App.SyncConflicts is not null)
+          {
+            <button type="button" class="conflict-entry" @onclick="OpenConflicts">
+              <span class="conflict-entry-icon" aria-hidden="true">!</span>
+              <span><b>同步冲突</b><small>进入冲突处理页</small></span>
+              <span class="conflict-entry-arrow" aria-hidden="true">›</span>
+            </button>
+          }
 
     <div class="set-card" style="margin-top:0">
       <div class="set-row">
@@ -267,6 +288,9 @@
         <div class="err">@Vm.SystemMessage</div>
       }
     </div>
+        </div>
+      </section>
+    </div>
   }
 </div>
 
@@ -354,6 +378,8 @@
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
+
+    private void OpenConflicts() => AppThread.Post(() => Context.App.SelectPage("conflicts"));
 
     private static bool Has(string? s) =>
         !string.IsNullOrWhiteSpace(s) && s.Trim() != "—";

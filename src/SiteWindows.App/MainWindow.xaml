@@ -10,7 +10,7 @@
         TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="76" ResizeBorderThickness="6"
+        <WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
                       GlassFrameThickness="-1" CornerRadius="0"
                       UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
@@ -35,7 +35,7 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- ══ 左侧导航（R7 aside，248px） ══ -->
+        <!-- ══ 左侧导航（B8 aside，260px） ══ -->
         <Border Grid.Column="0" Background="{DynamicResource NavBrush}"
                 BorderBrush="{DynamicResource NavHairBrush}" BorderThickness="0,0,1,0">
             <Grid>
@@ -60,32 +60,10 @@
                                Foreground="{DynamicResource NavInkBrush}"/>
                 </StackPanel>
 
-                <!-- 三组八项（R5：容器内边距 10，条目贴 8 栅格） -->
+                <!-- 六项主导航（固定顺序；同步冲突从设置页进入） -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10,0">
-                        <ItemsControl ItemsSource="{Binding WorkNav}" Margin="0,0,0,18">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
-                                                 Content="{Binding}"
-                                                 IsChecked="{Binding IsSelected, Mode=OneWay}" Checked="OnNavItemChecked"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="工程" Style="{StaticResource NavGroupLabel}"/>
-                        <ItemsControl ItemsSource="{Binding ProjectNav}" Margin="0,0,0,18">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
-                                                 Content="{Binding}"
-                                                 IsChecked="{Binding IsSelected, Mode=OneWay}" Checked="OnNavItemChecked"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="系统" Style="{StaticResource NavGroupLabel}"/>
-                        <ItemsControl ItemsSource="{Binding SystemNav}">
+                        <ItemsControl ItemsSource="{Binding WorkNav}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <RadioButton Style="{StaticResource NavItem}" GroupName="MainNav"
@@ -120,44 +98,13 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 顶栏（R7：固定 76 高，主标题压日期双行） -->
+            <!-- 顶栏只保留窗口按钮（CaptionHeight 36） -->
             <Border Grid.Row="0" Background="{DynamicResource TopbarBrush}"
                     BorderThickness="0"
-                    Padding="28,0" Height="76">
+                    Padding="0,0,4,0" Height="36">
                 <Grid>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding PageTitle}" FontSize="{StaticResource FontPageTitle}"
-                                   FontWeight="Bold" LineHeight="{StaticResource LineTitle}"/>
-                        <TextBlock Text="{Binding TodayText}" Margin="0,4,0,0"
-                                   FontSize="{StaticResource FontCaption}"
-                                   Foreground="{DynamicResource Ink3Brush}"
-                                   Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
-                        <Button Style="{StaticResource Btn}" Command="{Binding SyncNowCommand}"
-                                IsEnabled="{Binding CanSyncNow}" Margin="0,0,10,0"
-                                WindowChrome.IsHitTestVisibleInChrome="True">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconSync}" Width="13" Height="13" Stretch="Uniform"
-                                      Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.5"
-                                      VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding SyncButtonText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource BtnPrimary}" Command="{Binding NewItemCommand}"
-                                WindowChrome.IsHitTestVisibleInChrome="True">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconPlus}" Width="13" Height="13" Stretch="Uniform"
-                                       Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6"
-                                      VerticalAlignment="Center"/>
-                                <!-- BtnPrimary 内容里的显式 TextBlock 必须自带 Foreground，否则命中全局
-                                     隐式样式在蓝底上画黑字（见 C2Theme.xaml BtnPrimary 注释）。 -->
-                                <TextBlock Text="新建事项" Margin="6,0,0,0" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource OnAccentBrush}"/>
-                            </StackPanel>
-                        </Button>
-                        <Border Width="1" Height="18" Background="{DynamicResource Hair2Brush}" Margin="12,0,4,0"/>
                         <Button Style="{StaticResource BtnIcon}" Width="36" Height="36" Click="OnMinimizeClick"
                                 WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="最小化">
                             <Path Data="{StaticResource IconMinimize}" Width="12" Height="12" Stretch="Uniform"
@@ -245,7 +192,7 @@
             <Grid Grid.Row="4">
                 <ContentControl x:Name="PageHost" Content="{Binding CurrentPage}" Margin="32,24,32,32"
                                 Visibility="{Binding IsBlazorPage, Converter={StaticResource BoolToVisibilityInvert}}"/>
-                <views:BlazorShellHost Margin="32,24,32,32"
+                <views:BlazorShellHost Margin="0"
                                        Visibility="{Binding IsBlazorPage, Converter={StaticResource BoolToVisibility}}"/>
 
                 <!-- 写成功轻提示回执（01 U10；右下角，2.8s 自动消隐） -->

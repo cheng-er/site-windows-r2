@@ -62,7 +62,7 @@ public sealed class PlaceholderPageViewModel
 }
 
 /// <summary>
-/// 主窗骨架（U1）：三组八项导航 + 顶栏（页名/日期/立即同步/新建）+ 页切换 +
+/// 主窗骨架（U1）：六项导航 + 页切换 +
 /// 卷宗抽屉宿主 + 栏底同步状态点。Core 只读查询的唯一消费方；
 /// F3 起兼作 IWriteHost：唯一写入口门面 + 写后整站刷新 + 回执 Toast + 双轨防撞探测。
 /// </summary>
@@ -94,14 +94,14 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     {
         _navByKey = [];
         WorkNav = BuildGroup(null,
-            ("workbench", "今日工作台", "IconHome"),
-            ("items", "待办事项", "IconTodo"),
-            ("stream", "记录", "IconClock"));
-        ProjectNav = BuildGroup("工程",
-            ("progress", "工程进度", "IconProgress"));
-        SystemNav = BuildGroup("系统",
-            ("conflicts", "同步冲突", "IconIssue"),
-            ("settings", "设置与同步", "IconSettings"));
+            ("workbench", "今日", "IconHome"),
+            ("issues", "问题", "IconIssue"),
+            ("tasks", "待办", "IconTodo"),
+            ("stream", "记录", "IconNote"),
+            ("progress", "工程进度", "IconProgress"),
+            ("settings", "设置", "IconSettings"));
+        ProjectNav = BuildGroup(null);
+        SystemNav = BuildGroup(null);
 
         Dossier = new DossierViewModel();
 
@@ -216,6 +216,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         or SettingsViewModel;
 
     private string _pageTitle = "";
+    /// <summary>
+    /// CR-B8 删掉顶栏之后已无界面消费它（留着给窗口标题 / 诊断用）。
+    /// **不要**再让任何东西依赖"它变了顺带发一次通知"——外壳换页头 wash 靠 <see cref="CurrentPage"/>，见 ShowPage。
+    /// </summary>
     public string PageTitle
     {
         get => _pageTitle;
@@ -448,19 +452,41 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         }
     }
 
-    private void OnNavSelected(NavItemViewModel item) => ShowPage(item.Key);
+    private void OnNavSelected(NavItemViewModel item)
+    {
+        if (item.Key is "issues" or "tasks" && ItemsHub is not null)
+        {
+            ItemsHub.RequestedMode = item.Key == "issues"
+                ? ItemsHubViewModel.ModeIssues
+                : ItemsHubViewModel.ModeTasks;
+        }
+        ShowPage(item.Key);
+    }
 
     public void SelectPage(string key)
     {
-        // CR-098：待办 / 问题库已合并为「事项」。旧键（含 --page todo/issues、卡片"到所在页"）
-        // 映射到 items 并预选左侧模式；不再各占一页。
-        if (key is "todo" or "issues")
+        // 兼容旧入口：待办 / 问题现在是两个侧栏 key，共用两个既有页面组件，
+        // 不再在内容区用顶部分段把两页合成一个入口。
+        if (key is "todo" or "items")
+        {
+            if (ItemsHub is not null)
+                ItemsHub.RequestedMode = ItemsHubViewModel.ModeTasks;
+            key = "tasks";
+        }
+        else if (key is "issues" or "tasks")
         {
             if (ItemsHub is not null)
                 ItemsHub.RequestedMode = key == "issues" ? ItemsHubViewModel.ModeIssues : ItemsHubViewModel.ModeTasks;
-            key = "items";
         }
-        if (_navByKey.TryGetValue(key, out var nav)) nav.Select();
+        if (_navByKey.TryGetValue(key, out var nav))
+        {
+            nav.Select();
+        }
+        else if (key == "conflicts")
+        {
+            // 同步冲突保留为设置页内的隐藏入口，不占主六栏。
+            ShowPage(key);
+        }
     }
 
     private void ShowPage(string key)
@@ -470,16 +496,21 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         {
             nav.IsSelected = nav.Key == key;
         }
+        // CR-B9 P1-1：问题 / 待办是两个侧栏 key，但共用同一个 ItemsHubViewModel 实例 ——
+        // 引用没变，Set 就不发通知，外壳（AppShell.PageClass）算不出新的 page-issues / page-tasks，
+        // 页头 wash 卡在上一页。这里显式补一次通知：切页永远等于"外壳重算一次"。
+        var samePageInstance = ReferenceEquals(CurrentPage, page);
         CurrentPage = page;
-        PageTitle = page switch
+        if (samePageInstance) Raise(nameof(CurrentPage));
+        PageTitle = key switch
         {
-            PlaceholderPageViewModel p => p.Title,
-            WorkbenchViewModel => "今日工作台",
-            TimeStreamViewModel => "记录",
-            ItemsHubViewModel => "待办事项",
-            ProgressViewModel => "工程进度",
-            SyncConflictViewModel => "同步冲突",
-            SettingsViewModel => "设置与同步",
+            "workbench" => "今日",
+            "issues" => "问题",
+            "tasks" => "待办",
+            "stream" => "记录",
+            "progress" => "工程进度",
+            "conflicts" => "同步冲突",
+            "settings" => "设置",
             _ => "",
         };
         if (page is SettingsViewModel settings) settings.RefreshRegistryState();
@@ -598,6 +629,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             _pages["workbench"] = Workbench;
             ItemsHub = new ItemsHubViewModel(Todo, Issues);
             _pages["items"] = ItemsHub;
+            _pages["tasks"] = ItemsHub;
+            _pages["issues"] = ItemsHub;
             _pages["progress"] = Progress;
             _pages["conflicts"] = SyncConflicts;
             var peerDeviceService = factory.OpenPeerDeviceService(AppEnvironment.DatabasePath);
@@ -962,13 +995,16 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         var openItems = items.Count(i =>
             ItemTypeSemantics.IsTodo(i) && !ItemTypeSemantics.IsClosed(i));
 
-        // CR-098：一个「事项」入口。角标 = 我欠多少（未闭环任务 + 问题），有逾期就标红。
-        _navByKey["items"].CountText = openItems > 0 ? openItems.ToString() : "";
-        _navByKey["items"].IsHot = overdue > 0;
+        var openIssues = items.Count(i =>
+            ItemTypeSemantics.IsSiteIssue(i) && !ItemTypeSemantics.IsClosed(i));
 
-        var nodes = await _query.GetProgressNodesAsync(cancellationToken);
-        var leaves = nodes.Count(n => n.IsLeaf == 1);
-        _navByKey["progress"].CountText = leaves > 0 ? leaves.ToString() : "";
+        _navByKey["tasks"].CountText = openItems > 0 ? openItems.ToString() : "";
+        _navByKey["tasks"].IsHot = overdue > 0;
+        _navByKey["issues"].CountText = openIssues > 0 ? openIssues.ToString() : "";
+        _navByKey["issues"].IsHot = false;
+
+        // 主六栏只给问题 / 待办显示角标；今日无数字，工程进度不挂节点总数。
+        _navByKey["progress"].CountText = "";
         await _dailyHost.RefreshTrayAttentionAsync();
     }
 }

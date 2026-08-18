@@ -15,51 +15,31 @@
 else
 {
   <div class="dhead">
-    <div class="dhead-l">
-      <span class="chip dim" style="border:1px solid @BrushCss(Vm.Item!.TypeBrush)">@Vm.Item.TypeLabel</span>
-      @if (!string.IsNullOrEmpty(Vm.Item.StatusText))
-      {
-        <span class="kind"><i style="background:@BrushCss(Vm.Item.StatusDot)"></i>@Vm.Item.StatusText</span>
-      }
-      @if (!string.IsNullOrEmpty(Vm.Item.SourceText))
-      {
-        <span class="hint">@Vm.Item.SourceText</span>
-      }
+    <div class="dossier-title">
+      <h3>@Vm.TitleText</h3>
+      <div class="dossier-meta">
+        <span class="chip dim" style="border:1px solid @BrushCss(Vm.Item!.TypeBrush)">@Vm.Item.TypeLabel</span>
+        @if (!string.IsNullOrEmpty(Vm.Item.StatusText))
+        {
+          <span class="kind"><i style="background:@BrushCss(Vm.Item.StatusDot)"></i>@Vm.Item.StatusText</span>
+        }
+        @if (!string.IsNullOrEmpty(Vm.Item.SourceText))
+        {
+          <span class="hint">@Vm.Item.SourceText</span>
+        }
+      </div>
     </div>
     <div class="acts-inline">
       <button type="button" class="qbtn" @onclick="() => Exec(Vm.EditCommand)">编辑</button>
-      <button type="button" class="qbtn" @onclick="() => Exec(Context.App.CloseDrawerCommand)">关闭</button>
+      <button type="button" class="icon-close" title="关闭卷宗" aria-label="关闭卷宗"
+              @onclick="() => Exec(Context.App.CloseDrawerCommand)">×</button>
     </div>
   </div>
 
   <div class="dbody">
-    <h3>@Vm.TitleText</h3>
     @if (!string.IsNullOrEmpty(Vm.ErrorText))
     {
       <div class="err">@Vm.ErrorText</div>
-    }
-    <div class="dtext">@BodyText(Vm.Item.Text, Vm.TitleText)</div>
-
-    @if (Vm.HasPhotos)
-    {
-      <div class="dphotos">
-        @foreach (var photo in AppThread.Snapshot(Vm.Item.Photos))
-        {
-          var src = Context.Photos.ImgSrc(photo);
-          if (src is not null)
-          {
-            <img src="@src" alt="" @onclick="() => OpenPhoto(photo)" />
-          }
-          else if (photo.Exists)
-          {
-            <i class="ph-cap" title="超出内联上限" @onclick="() => OpenPhoto(photo)"></i>
-          }
-          else
-          {
-            <i class="ph-miss">照片缺失</i>
-          }
-        }
-      </div>
     }
 
     @if (Vm.HasChecklist)
@@ -81,6 +61,21 @@ else
         }
       </div>
     }
+    else
+    {
+      <div class="dcard next-card">
+        <div class="set-row" style="border:0;padding:0">
+          <b>下一步</b><span class="hint">尚未填写</span>
+        </div>
+      </div>
+    }
+
+    @if (Vm.CanClose)
+    {
+      <button type="button" class="btn next" @onclick="() => Exec(Vm.EditCommand)">
+        <span aria-hidden="true">＋</span>下一步
+      </button>
+    }
 
     <div class="dcard">
       @foreach (var row in AppThread.Snapshot(Vm.InfoRows))
@@ -92,34 +87,61 @@ else
       }
     </div>
 
-    <h4 style="margin-top:16px">时间线</h4>
-    @if (Vm.TimelineEmpty)
-    {
-      <div class="hint" style="margin-top:8px">暂无时间线记录</div>
-    }
-    @foreach (var sec in AppThread.Snapshot(Vm.TimelineSections))
-    {
-      <div class="tl-sec">
-        <b>@sec.Header</b>
-        @foreach (var e in AppThread.Snapshot(sec.Entries))
-        {
-          <div class="tl-row">
-            <span class="tl-t">@e.TimeText</span>
-            <div>
-              <span class="chip dim">@e.ActionLabel</span>
-              @if (!string.IsNullOrEmpty(e.ByText))
-              {
-                <span class="hint">@e.ByText</span>
-              }
-              @if (!string.IsNullOrEmpty(e.Content))
-              {
-                <div class="tl-c">@e.Content</div>
-              }
+    <div class="dossier-footnote">
+      <div class="footnote-label">记录脚注</div>
+      <div class="dtext">@BodyText(Vm.Item.Text, Vm.TitleText)</div>
+
+      @if (Vm.HasPhotos)
+      {
+        <div class="dphotos">
+          @foreach (var photo in AppThread.Snapshot(Vm.Item.Photos))
+          {
+            var src = Context.Photos.ImgSrc(photo);
+            if (src is not null)
+            {
+              <img src="@src" alt="" @onclick="() => OpenPhoto(photo)" />
+            }
+            else if (photo.Exists)
+            {
+              <i class="ph-cap" title="超出内联上限" @onclick="() => OpenPhoto(photo)"></i>
+            }
+            else
+            {
+              <i class="ph-miss">照片缺失</i>
+            }
+          }
+        </div>
+      }
+
+      <h4 style="margin-top:16px">时间线</h4>
+      @if (Vm.TimelineEmpty)
+      {
+        <div class="hint" style="margin-top:8px">暂无时间线记录</div>
+      }
+      @foreach (var sec in AppThread.Snapshot(Vm.TimelineSections))
+      {
+        <div class="tl-sec">
+          <b>@sec.Header</b>
+          @foreach (var e in AppThread.Snapshot(sec.Entries))
+          {
+            <div class="tl-row">
+              <span class="tl-t">@e.TimeText</span>
+              <div>
+                <span class="chip dim">@e.ActionLabel</span>
+                @if (!string.IsNullOrEmpty(e.ByText))
+                {
+                  <span class="hint">@e.ByText</span>
+                }
+                @if (!string.IsNullOrEmpty(e.Content))
+                {
+                  <div class="tl-c">@e.Content</div>
+                }
+              </div>
             </div>
-          </div>
-        }
-      </div>
-    }
+          }
+        </div>
+      }
+    </div>
 
     @* CR-100：待补全豁免的唯一撤销入口——队列里按了「不补全」之后，回到这里可以反悔。 *@
     @if (Vm.CanToggleCompletionIgnored)
@@ -134,17 +156,26 @@ else
       </div>
     }
 
-    @if (Vm.CanClose)
-    {
-      <div class="set-row" style="margin-top:20px">
-        <div class="acts-inline">
-          <button type="button" class="btn primary" @onclick="() => Exec(Vm.CloseCommand)">完成闭环</button>
-          <button type="button" class="btn danger" @onclick="() => Exec(Vm.TerminateCommand)">终止闭环</button>
-        </div>
-        <span class="hint">@Vm.IncompleteStepText</span>
-      </div>
-    }
   </div>
+
+  @if (Vm.CanClose)
+  {
+    <div class="dossier-footer">
+      <button type="button" class="btn second" @onclick="Postpone">
+        <span class="action-icon" aria-hidden="true">◷</span>推迟
+      </button>
+      <button type="button" class="btn primary" @onclick="() => Exec(Vm.CloseCommand)">
+        <span class="action-icon" aria-hidden="true">✓</span>完成闭环
+      </button>
+      <button type="button" class="btn danger" @onclick="() => Exec(Vm.TerminateCommand)">
+        <span class="action-icon" aria-hidden="true">×</span>终止
+      </button>
+      @if (!string.IsNullOrEmpty(Vm.IncompleteStepText))
+      {
+        <span class="hint footer-hint">@Vm.IncompleteStepText</span>
+      }
+    </div>
+  }
 }
 
 @code {
@@ -152,7 +183,17 @@ else
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
 
-    protected override void OnInitialized() => AppThread.Post(HookAll);
+    // CR-B9 P1-2：这里必须**就地**订阅，不能 Post。
+    //
+    // MainViewModel.OpenDossier 的顺序是「IsDrawerOpen = true」→「Dossier.LoadAsync(card)」。
+    // 前一句在应用线程上同步触发一次渲染，本组件就在那一刻被创建；若把 HookAll 投递到队列里，
+    // 紧随其后的 LoadAsync（Item = card、BuildChecklist、库查询若同步完成则连 BuildInfoRows /
+    // 时间线一并跑完）就全部发生在订阅之前 —— 所有 PropertyChanged / CollectionChanged 全丢，
+    // 之后再没人通知，卷宗永远停在「正在载入卷宗…」。今日页首条必现，记录页因为库查询真异步而侥幸躲过。
+    //
+    // HookAll 只挂/摘事件，不执行命令、不开模态，正是 AppThread.RunOrPost 注释里点名的那类收尾动作
+    // （Dispose 早就这么用）；不触碰 R1「命令一律投递」的那条纪律。
+    protected override void OnInitialized() => AppThread.RunOrPost(HookAll);
 
     private void HookAll()
     {
@@ -201,6 +242,18 @@ else
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
+
+    private void Postpone()
+    {
+        if (Vm?.Item is not { } item || Context.App.Workbench is not { } workbench) return;
+        var reminder = new ReminderItemViewModel
+        {
+            Card = item,
+            Title = Vm.TitleText,
+            TimeText = "",
+        };
+        Exec(workbench.PostponeCommand, reminder);
+    }
 
     /// <summary>P7：第一行 trim 后与标题完全相等则跳过该行；只做字符串相等。</summary>
     private static string BodyText(string? text, string title)

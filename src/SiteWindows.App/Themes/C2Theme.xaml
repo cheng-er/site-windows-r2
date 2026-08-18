@@ -26,7 +26,7 @@
     <sys:Double x:Key="LineHeading" xmlns:sys="clr-namespace:System;assembly=mscorlib">24</sys:Double>
     <sys:Double x:Key="LineBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">22</sys:Double>
     <FontFamily x:Key="AppFont">Segoe UI, Microsoft YaHei UI</FontFamily>
-    <GridLength x:Key="SideWidth">248</GridLength>
+    <GridLength x:Key="SideWidth">260</GridLength>
 
     <!-- ══ 转换器 ══ -->
     <app:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -36,6 +36,7 @@
     <!-- ══ 图标（C2 内联 SVG → StreamGeometry，16×16，描边 1.5） ══ -->
     <StreamGeometry x:Key="IconHome">M2,8 L8,3 L14,8 V14 A1,1 0 0 1 13,15 H3 A1,1 0 0 1 2,14 V8 Z</StreamGeometry>
     <StreamGeometry x:Key="IconClock">M14,8 A6,6 0 1 0 2,8 A6,6 0 1 0 14,8 Z M8,4.5 V8 L10.5,9.5</StreamGeometry>
+    <StreamGeometry x:Key="IconNote">M4,2.5 H12 A1.5,1.5 0 0 1 13.5,4 V12 A1.5,1.5 0 0 1 12,13.5 H4 A1.5,1.5 0 0 1 2.5,12 V4 A1.5,1.5 0 0 1 4,2.5 Z M5,6 H11 M5,8.5 H11 M5,11 H9</StreamGeometry>
     <StreamGeometry x:Key="IconTodo">M5.5,8.5 L7.5,10.5 L11.5,6 M5,2 H11 A3,3 0 0 1 14,5 V11 A3,3 0 0 1 11,14 H5 A3,3 0 0 1 2,11 V5 A3,3 0 0 1 5,2 Z</StreamGeometry>
     <StreamGeometry x:Key="IconIssue">M8,2.5 L14,13.5 H2 Z M8,6.5 V9.5 M8,11.5 V11.51</StreamGeometry>
     <StreamGeometry x:Key="IconProgress">M2,12 H14 M2,8 H10 M2,4 H7</StreamGeometry>
@@ -264,15 +265,17 @@
         </Setter>
     </Style>
 
-    <!-- ══ 左侧导航项（R7：高 46 / 圆角 10 / 左右 14 / 图标文字间距 12；选中态用描边模拟浮起） ══ -->
+    <DropShadowEffect x:Key="NavSelectedShadow" x:Shared="False" Color="{DynamicResource ShadowColor}" BlurRadius="5" ShadowDepth="1" Opacity="0.06" Direction="270"/>
+
+    <!-- ══ 左侧导航项（B8：高 40 / 圆角 7 / 图标 16 / 字 14） ══ -->
     <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="MinHeight" Value="46"/>
+        <Setter Property="MinHeight" Value="40"/>
         <Setter Property="Margin" Value="0"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="10" MinHeight="46" Padding="14,0"
+                    <Border x:Name="Bg" CornerRadius="7" MinHeight="40" Padding="12,0"
                             Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -280,13 +283,13 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Path x:Name="Icon" Data="{Binding Icon}" Width="20" Height="20"
+                            <Path x:Name="Icon" Data="{Binding Icon}" Width="16" Height="16"
                                   Stretch="Uniform"
                                   Stroke="{DynamicResource NavInkDimBrush}" StrokeThickness="1.7"
                                   VerticalAlignment="Center"/>
                             <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Title}"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="{StaticResource FontBody}"
+                                       Margin="10,0,0,0" VerticalAlignment="Center"
+                                       FontSize="14"
                                        Foreground="{DynamicResource NavInkBrush}"/>
                             <Border Grid.Column="2" CornerRadius="9"
                                     Padding="6,0" VerticalAlignment="Center"
@@ -295,7 +298,7 @@
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{DynamicResource NavCountBgBrush}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Title}" Value="待办管理">
+                                            <DataTrigger Binding="{Binding IsHot}" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource CritBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -309,7 +312,7 @@
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                             <Setter Property="Foreground" Value="{DynamicResource NavCountInkBrush}"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Title}" Value="待办管理">
+                                                <DataTrigger Binding="{Binding IsHot}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource SwitchThumbBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -325,8 +328,9 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NavSelBrush}"/>
-                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource NavCountBgBrush}"/>
-                            <Setter TargetName="Bg" Property="BorderThickness" Value="1"/>
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="Transparent"/>
+                            <Setter TargetName="Bg" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="Bg" Property="Effect" Value="{StaticResource NavSelectedShadow}"/>
                             <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource NavSelInkBrush}"/>
                             <Setter TargetName="Icon" Property="StrokeThickness" Value="1.95"/>
                             <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource NavSelInkBrush}"/>

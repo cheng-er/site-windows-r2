@@ -5,7 +5,7 @@
 @implements IDisposable
 @inject BlazorAppContext Context
 
-<div class="shell @(IsDark ? "dark" : null)">
+<div class="shell main desktop-shell @PageClass @(IsDark ? "dark" : null) @(Context.App.IsDrawerOpen ? "dossier-open" : null)">
   @if (Context.App.CurrentPage is WorkbenchViewModel)
   {
     <WorkbenchLive @key="Context.App.CurrentPage" />
@@ -29,8 +29,7 @@
 
   @if (Context.App.IsDrawerOpen)
   {
-    <div class="scrim" @onclick="() => Exec(Context.App.CloseDrawerCommand)"></div>
-    <aside class="drawer">
+    <aside class="detail dossier-detail">
       <DossierLive />
     </aside>
   }
@@ -40,6 +39,17 @@
 
 @code {
     private bool IsDark;
+
+    private string PageClass => Context.App.CurrentPage switch
+    {
+        WorkbenchViewModel => "page-workbench",
+        TimeStreamViewModel => "page-records",
+        ItemsHubViewModel hub when hub.RequestedMode == ItemsHubViewModel.ModeIssues => "page-issues",
+        ItemsHubViewModel => "page-tasks",
+        ProgressViewModel => "page-progress",
+        SettingsViewModel => "page-settings",
+        _ => "page-workbench",
+    };
 
     protected override void OnInitialized()
     {

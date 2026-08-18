@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Windows;
@@ -113,7 +113,7 @@ public sealed class XamlRenderSmokeTests
     private static IEnumerable<(string Theme, bool SidebarDark, Color ExpectedNav)> SidebarCombos()
     {
         yield return (ThemeService.Light, true, Color.FromRgb(0x10, 0x13, 0x17));
-        yield return (ThemeService.Light, false, Color.FromRgb(0xE9, 0xEE, 0xF7));
+        yield return (ThemeService.Light, false, Color.FromRgb(0xF3, 0xF2, 0xF1));
         yield return (ThemeService.Dark, true, Color.FromRgb(0x10, 0x13, 0x17));
         yield return (ThemeService.Dark, false, Color.FromRgb(0x10, 0x13, 0x17));
     }

@@ -7,22 +7,61 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
-<div class="page">
+<div class="record-page">
   @if (Vm is null)
   {
     <div class="loading">正在载入记录…</div>
   }
   else
   {
-    <div class="recbar">
-      <span class="fcount">@Vm.SummaryText</span>
-      <div class="seg">
-        <button type="button" class="@(Vm.IsCalendarMode ? "on" : null)" @onclick="() => AppThread.Post(() => Vm.IsCalendarMode = true)">月历</button>
-        <button type="button" class="@(Vm.IsListMode ? "on" : null)" @onclick="() => AppThread.Post(() => Vm.IsListMode = true)">列表</button>
+    @* CR-B9 §四-4：视图分段与筛选从纸顶挪到页头右侧 —— 金标（设计\105）的纸里第一行就是记录本身，
+       原先四个控件横在列表上方，等于用工具条把内容顶下去半屏。 *@
+    <div class="hero page-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">工程记录</div>
+        <h1>记录</h1>
+        <div class="hero-sub">@Vm.SummaryText · 按天，点开进卷宗</div>
+      </div>
+      <div class="hero-tools">
+        <div class="seg">
+          <button type="button" class="@(ShowCalendar ? "on" : null)" @onclick="SelectCalendarView">月历</button>
+          <button type="button" class="@(ShowList ? "on" : null)" @onclick="SelectListView">列表</button>
+        </div>
+        @if (ShowList)
+        {
+          <div class="filters">
+            <label class="selectbox"><b>类型</b>
+              <select value="@Vm.TypeFilter"
+                      @onchange="e => AppThread.Post(() => Vm.TypeFilter = e.Value as string ?? Vm.TypeFilter)">
+                @foreach (var o in AppThread.Snapshot(Vm.TypeOptions)) { <option value="@o">@o</option> }
+              </select>
+            </label>
+            <label class="selectbox"><b>类别</b>
+              <select value="@Vm.CategoryFilter"
+                      @onchange="e => AppThread.Post(() => Vm.CategoryFilter = e.Value as string ?? Vm.CategoryFilter)">
+                @foreach (var o in AppThread.Snapshot(Vm.CategoryOptions)) { <option value="@o">@o</option> }
+              </select>
+            </label>
+            @* CR-098（用户 08-17 目验）：「部位」筛选去掉——该字段生产 0/58 从未填过，下拉里只有「全部」。 *@
+            <label class="selectbox"><b>标签</b>
+              <select value="@Vm.TagFilter"
+                      @onchange="e => AppThread.Post(() => Vm.TagFilter = e.Value as string ?? Vm.TagFilter)">
+                @foreach (var o in AppThread.Snapshot(Vm.TagOptions)) { <option value="@o">@o</option> }
+              </select>
+            </label>
+            <label class="fsearch">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
+              <input value="@_seed" placeholder="搜索原文 / 下一步"
+                     @oninput="e => AppThread.Post(() => Vm.SearchText = e.Value as string ?? string.Empty)" />
+            </label>
+          </div>
+        }
       </div>
     </div>
-
-    @if (Vm.IsCalendarMode)
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
+    @if (ShowCalendar)
     {
       <div class="calbar">
         <div>
@@ -37,42 +76,12 @@
       </div>
     }
 
-    @if (Vm.IsListMode)
-    {
-      <div class="filters">
-        <label class="selectbox"><b>类型</b>
-          <select value="@Vm.TypeFilter"
-                  @onchange="e => AppThread.Post(() => Vm.TypeFilter = e.Value as string ?? Vm.TypeFilter)">
-            @foreach (var o in AppThread.Snapshot(Vm.TypeOptions)) { <option value="@o">@o</option> }
-          </select>
-        </label>
-        <label class="selectbox"><b>类别</b>
-          <select value="@Vm.CategoryFilter"
-                  @onchange="e => AppThread.Post(() => Vm.CategoryFilter = e.Value as string ?? Vm.CategoryFilter)">
-            @foreach (var o in AppThread.Snapshot(Vm.CategoryOptions)) { <option value="@o">@o</option> }
-          </select>
-        </label>
-        @* CR-098（用户 08-17 目验）：「部位」筛选去掉——该字段生产 0/58 从未填过，下拉里只有「全部」。 *@
-        <label class="selectbox"><b>标签</b>
-          <select value="@Vm.TagFilter"
-                  @onchange="e => AppThread.Post(() => Vm.TagFilter = e.Value as string ?? Vm.TagFilter)">
-            @foreach (var o in AppThread.Snapshot(Vm.TagOptions)) { <option value="@o">@o</option> }
-          </select>
-        </label>
-        <label class="fsearch">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-          <input value="@_seed" placeholder="搜索原文 / 下一步"
-                 @oninput="e => AppThread.Post(() => Vm.SearchText = e.Value as string ?? string.Empty)" />
-        </label>
-      </div>
-    }
-
     @if (!string.IsNullOrEmpty(Vm.ErrorText))
     {
       <div class="err">@Vm.ErrorText</div>
     }
 
-    @if (Vm.IsCalendarMode)
+    @if (ShowCalendar)
     {
       <div class="calweek">
         <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span>
@@ -95,7 +104,7 @@
       </div>
     }
 
-    @if (Vm.IsListMode)
+    @if (ShowList)
     {
       @foreach (var section in AppThread.Snapshot(Vm.Sections))
       {
@@ -191,6 +200,10 @@
         </div>
       }
     }
+        </div>
+        <button type="button" class="add" @onclick="() => Exec(Context.App.NewItemCommand)"><span class="plus">+</span>添加记录</button>
+      </section>
+    </div>
   }
 </div>
 
@@ -199,6 +212,9 @@
     private TimeStreamViewModel? Vm => Context.App.Stream;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
+    private bool _showCalendar;
+    private bool ShowCalendar => _showCalendar;
+    private bool ShowList => !_showCalendar;
     // CR-093H A 组：_seed 仅在 OnInitialized 取一次 VM 值（含启动期 InitialSearch），永不再赋值。
     // 渲染树里 value 恒等于上一帧 → diff 无差异 → 框架永不回写 DOM value。
     private string _seed = "";
@@ -246,7 +262,12 @@
         _cols.Clear();
     }
 
-    private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+    private void OnVmChanged(object? s, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TimeStreamViewModel.IsListMode) && Vm?.IsListMode is true)
+            _showCalendar = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
     {
@@ -264,6 +285,18 @@
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
+
+    private void SelectCalendarView()
+    {
+        _showCalendar = true;
+        AppThread.Post(() => Vm?.IsCalendarMode = true);
+    }
+
+    private void SelectListView()
+    {
+        _showCalendar = false;
+        AppThread.Post(() => Vm?.IsListMode = true);
+    }
 
     private static string TypeMeta(ItemCardViewModel item) =>
         string.IsNullOrWhiteSpace(item.CategoryText) ? item.TypeLabel : $"{item.TypeLabel} · {item.CategoryText}";

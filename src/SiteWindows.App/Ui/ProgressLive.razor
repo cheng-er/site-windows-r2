@@ -5,13 +5,23 @@
 @using System.Windows.Input
 @implements IDisposable
 
-<div class="page">
+<div class="progress-page">
   @if (Vm is null)
   {
     <div class="loading">正在载入工程进度…</div>
   }
   else
   {
+    <div class="hero page-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">工程全景</div>
+        <h1>工程进度</h1>
+        <div class="hero-sub">叶子节点完成率 @Vm.CompletionRateText</div>
+      </div>
+    </div>
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
     <div class="set-row" style="border:0;padding:0">
       <div class="tx">
         <b>工程节点全景</b>
@@ -31,10 +41,8 @@
 
     <div class="metrics">
       <div><div class="n">@Vm.TotalCountText</div><div class="l">全部节点</div></div>
-      <div><div class="n">@Vm.LeafCountText</div><div class="l">叶子节点</div></div>
       <div><div class="n good">@Vm.CompletedCountText</div><div class="l">已完成</div></div>
       <div><div class="n">@Vm.ActiveCountText</div><div class="l">正常推进</div></div>
-      <div><div class="n">@Vm.NotStartedCountText</div><div class="l">未开始</div></div>
       <div><div class="n crit">@Vm.LateCountText</div><div class="l">滞后节点</div></div>
     </div>
 
@@ -207,6 +215,11 @@
           </div>
         </div>
       }
+    </div>
+        </div>
+        <button type="button" class="add" disabled="@(!Vm.AddNodeCommand.CanExecute(null))"
+                @onclick="() => Exec(Vm.AddNodeCommand)"><span class="plus">+</span>添加节点</button>
+      </section>
     </div>
   }
 </div>

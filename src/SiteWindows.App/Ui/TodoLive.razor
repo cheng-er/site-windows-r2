@@ -5,13 +5,23 @@
 @using System.Windows.Input
 @implements IDisposable
 
-<div class="page">
+<div class="task-page">
   @if (Vm is null)
   {
     <div class="loading">正在载入待办…</div>
   }
   else
   {
+    <div class="hero page-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">任务清单</div>
+        <h1>待办</h1>
+        <div class="hero-sub">@Vm.SummaryText · 按截止分节</div>
+      </div>
+    </div>
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
     <div class="filters">
       <label class="selectbox"><b>状态</b>
         <select value="@Vm.StatusFilter"
@@ -98,9 +108,18 @@
       @foreach (var row in AppThread.Snapshot(group.Rows))
       {
         <div class="row @(row.IsChecklistExpanded ? "expanded" : null)" @onclick="() => Exec(row.OpenCommand, row)">
-          <input type="checkbox" class="cbx" checked="@row.IsChecked"
-                 @onchange="e => AppThread.Post(() => row.IsChecked = e.Value is true)"
-                 @onclick:stopPropagation="true" />
+          @if (row.ShowBatchCheck)
+          {
+            <input type="checkbox" class="cbx" checked="@row.IsChecked"
+                   @onchange="e => AppThread.Post(() => row.IsChecked = e.Value is true)"
+                   @onclick:stopPropagation="true" />
+          }
+          else
+          {
+            <button type="button" class="select-row" title="加入批量选择"
+                    @onclick="() => AppThread.Post(() => row.IsChecked = true)"
+                    @onclick:stopPropagation="true">选择</button>
+          }
           <button type="button" class="ringbtn" title="完成"
                   @onclick="() => Exec(row.RingCommand, row)" @onclick:stopPropagation="true">
             <span class="ring @(row.Card.IsClosed ? "done" : row.IsLate ? "crit" : row.IsDueToday ? "warn" : null)"></span>
@@ -143,30 +162,6 @@
               </div>
             }
           </div>
-          <select class="selectbox rowsel" value="@row.SelectedStatus" title="状态（选择即保存）"
-                  @onchange="e => AppThread.Post(() => row.SelectedStatus = e.Value as string ?? row.SelectedStatus)"
-                  @onclick:stopPropagation="true">
-            @if (!IsListed(TodoRowViewModel.StatusChoices, row.SelectedStatus))
-            {
-              <option value="@row.SelectedStatus" selected disabled>@row.SelectedStatus</option>
-            }
-            @foreach (var opt in AppThread.Snapshot(TodoRowViewModel.StatusChoices))
-            {
-              <option value="@opt" selected="@(opt == row.SelectedStatus)">@opt</option>
-            }
-          </select>
-          <select class="selectbox rowsel" value="@row.SelectedPriority" title="优先级（督办/跟进/记录，选择即保存）"
-                  @onchange="e => AppThread.Post(() => row.SelectedPriority = e.Value as string ?? row.SelectedPriority)"
-                  @onclick:stopPropagation="true">
-            @if (!IsListed(TodoRowViewModel.PriorityChoices, row.SelectedPriority))
-            {
-              <option value="@row.SelectedPriority" selected disabled>@row.SelectedPriority</option>
-            }
-            @foreach (var opt in AppThread.Snapshot(TodoRowViewModel.PriorityChoices))
-            {
-              <option value="@opt" selected="@(opt == row.SelectedPriority)">@opt</option>
-            }
-          </select>
           <span class="duecol">
             @if (row.HasDue)
             {
@@ -207,6 +202,10 @@
         </div>
       }
     }
+        </div>
+        <button type="button" class="add" @onclick="() => Exec(Context.App.NewItemCommand)"><span class="plus">+</span>添加待办</button>
+      </section>
+    </div>
   }
 </div>
 
@@ -280,16 +279,6 @@
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
-
-    private static bool IsListed(IReadOnlyList<string> choices, string? value)
-    {
-        if (value is null) return false;
-        foreach (var choice in choices)
-        {
-            if (choice == value) return true;
-        }
-        return false;
-    }
 
     public void Dispose() => AppThread.RunOrPost(ClearHooks);
 }

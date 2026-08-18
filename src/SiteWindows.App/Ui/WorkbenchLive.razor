@@ -5,74 +5,102 @@
 @using System.Windows.Input
 @implements IDisposable
 
-<div class="page">
+<div class="workbench-view">
   @if (Vm is null)
   {
     <div class="loading">正在载入工作台…</div>
   }
   else
   {
-    <div class="tiles">
-      @foreach (var tile in AppThread.Snapshot(Vm.StatTiles))
-      {
-        <div class="tile">
-          <div class="lab"><i style="background:@TileCap(tile.Label)"></i>@tile.Label</div>
-          <div class="num @(tile.IsCrit ? "crit" : null)">@tile.NumberText</div>
-          <div class="foot">@tile.FootText</div>
+    <div class="hero workbench-hero">
+      <div class="hero-copy">
+        <div class="hero-kicker">早上好</div>
+        <h1>@Context.App.TodayText</h1>
+        @* CR-B9 §四-2：h1 已经写了「8月18日 周二」，副行别再写一遍星期，只留逾期句。 *@
+        <div class="hero-sub">
+          @if (OverdueCount > 0)
+          {
+            <span class="crit">@OverdueCount 件逾期</span>
+          }
+          else
+          {
+            <span>今天没有逾期事项</span>
+          }
         </div>
-      }
+      </div>
     </div>
 
-    @foreach (var group in AppThread.Snapshot(Vm.ReminderGroups))
-    {
-      <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.Count</span>
-        <span class="hint">行点开卷宗 · 悬停出操作</span></div>
-      @foreach (var item in AppThread.Snapshot(group.Items))
-      {
-        <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
-          <button class="ringbtn" title="完成"
-                  @onclick="() => Exec(Vm.CompleteCommand, item)" @onclick:stopPropagation="true">
-            <span class="ring @(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)"></span>
-          </button>
-          <span class="body">
-            <span class="t">@item.Title</span>
-            <span class="m"><span class="kind"><i class="@(item.Card.IsSiteIssue ? "crit" : "acc")"></i>@item.Card.TypeLabel</span></span>
-          </span>
-          <span class="acts">
-            <button class="qbtn" @onclick="() => Exec(Vm.PostponeCommand, item)" @onclick:stopPropagation="true">推迟</button>
-          </span>
-          <span class="duecol">
-            <b class="@(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)">@item.DueMainText</b>
-            @if (!string.IsNullOrEmpty(item.DueSubText)) { <span>@item.DueSubText</span> }
-          </span>
-        </div>
-      }
-    }
-
-    @if (Vm.CompletionQueue.Count > 0)
-    {
-      <div class="sechead"><h4>待补全</h4><span class="cnt">@Vm.CompletionQueue.Count</span>
-        <span class="hint">缺字段，补完才好推进</span></div>
-      @foreach (var item in AppThread.Snapshot(Vm.CompletionQueue))
-      {
-        <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
-          <span class="body">
-            <span class="t">@item.Title</span>
-            <span class="m">
-              <span class="kind"><i class="@(item.TypeLabel == "问题" ? "crit" : "acc")"></i>@item.TypeLabel</span>
-              @if (!string.IsNullOrEmpty(item.SuggestText))
+    <div class="body">
+      <section class="sheet">
+        <div class="rows">
+          @foreach (var group in AppThread.Snapshot(Vm.ReminderGroups))
+          {
+            @if (group.IsLateGroup || group.Title == "今天到期")
+            {
+              @* CR-B9 §四-3：金标节头只有标题 + 计数，说明性小字删掉。 *@
+              <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.Count</span></div>
+              @foreach (var item in AppThread.Snapshot(group.Items))
               {
-                <span>·</span><span>@item.SuggestionSourceLabel</span><span>@item.SuggestText</span>
+                <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
+                  <button class="ringbtn" title="完成闭环"
+                          @onclick="() => Exec(Vm.CompleteCommand, item)" @onclick:stopPropagation="true">
+                    <span class="ring @(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)"></span>
+                  </button>
+                  <span class="body">
+                    <span class="t">@item.Title</span>
+                    <span class="m"><span class="kind"><i class="@(item.Card.IsSiteIssue ? "crit" : "acc")"></i>@item.Card.TypeLabel</span></span>
+                  </span>
+                  <span class="acts">
+                    <button class="qbtn" @onclick="() => Exec(Vm.PostponeCommand, item)" @onclick:stopPropagation="true">推迟</button>
+                  </span>
+                  <span class="duecol">
+                    <b class="@(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)">@item.DueMainText</b>
+                    @if (!string.IsNullOrEmpty(item.DueSubText)) { <span>@item.DueSubText</span> }
+                  </span>
+                </div>
               }
-            </span>
-          </span>
-          <span class="chip">@item.MissingText</span>
-          @* CR-100：不是每条都值得补。「不补全」永久移出队列，事项本身不受影响，可在卷宗撤销。 *@
-          <button class="softbtn quiet" @onclick="() => Exec(item.IgnoreCommand, item)" @onclick:stopPropagation="true">不补全</button>
-          <button class="softbtn" @onclick="() => Exec(Vm.ConfirmCommand, item)" @onclick:stopPropagation="true">确认入账</button>
+            }
+          }
+
+          @if (!Vm.ReminderGroups.Any(group => group.IsLateGroup || group.Title == "今天到期"))
+          {
+            <div class="empty"><div>今天没有逾期或到期事项</div></div>
+          }
+
+          @if (Vm.CompletionQueue.Count > 0)
+          {
+            <details class="suggestion">
+              <summary>
+                <span class="suggestion-copy"><b>待补全建议</b><span>有 @Vm.CompletionQueue.Count 条事项缺少字段，先收在这里</span></span>
+                <span class="suggestion-action">查看</span>
+              </summary>
+              <div class="suggestion-rows">
+                @foreach (var item in AppThread.Snapshot(Vm.CompletionQueue))
+                {
+                  <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
+                    <span class="body">
+                      <span class="t">@item.Title</span>
+                      <span class="m">
+                        <span class="kind"><i class="@(item.TypeLabel == "问题" ? "crit" : "acc")"></i>@item.TypeLabel</span>
+                        @if (!string.IsNullOrEmpty(item.SuggestText))
+                        {
+                          <span>·</span><span>@item.SuggestionSourceLabel</span><span>@item.SuggestText</span>
+                        }
+                      </span>
+                    </span>
+                    <span class="chip">@item.MissingText</span>
+                    @* CR-100：不是每条都值得补。「不补全」永久移出队列，事项本身不受影响，可在卷宗撤销。 *@
+                    <button class="softbtn quiet" @onclick="() => Exec(item.IgnoreCommand, item)" @onclick:stopPropagation="true">不补全</button>
+                    <button class="softbtn" @onclick="() => Exec(Vm.ConfirmCommand, item)" @onclick:stopPropagation="true">确认入账</button>
+                  </div>
+                }
+              </div>
+            </details>
+          }
         </div>
-      }
-    }
+        <button type="button" class="add" @onclick="() => Exec(Context.App.NewItemCommand)"><span class="plus">+</span>添加事项</button>
+      </section>
+    </div>
   }
 </div>
 
@@ -93,7 +121,6 @@
         ClearHooks();
         if (Vm is null) return;
         HookInpc(Vm);
-        HookCol(Vm.StatTiles);
         HookCol(Vm.ReminderGroups);
         HookCol(Vm.CompletionQueue);
     }
@@ -121,13 +148,11 @@
     private void OnVmChanged(object? s, PropertyChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
     private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
 
-    private static string TileCap(string label) => label switch
-    {
-        "已逾期" => "var(--crit)",
-        "今天到期" => "var(--warn)",
-        "在办事项" => "var(--accent)",
-        _ => "var(--good)",
-    };
+    private int OverdueCount => Vm is null
+        ? 0
+        : AppThread.Snapshot(Vm.ReminderGroups)
+            .Where(group => group.IsLateGroup)
+            .Sum(group => group.Count);
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
