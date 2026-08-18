@@ -47,6 +47,10 @@ public sealed class DossierViewModel : ViewModelBase
                 Raise(nameof(CanClose));
                 Raise(nameof(CanTerminate));
                 Raise(nameof(IncompleteStepText));
+                Raise(nameof(CompletionIgnored));
+                Raise(nameof(CanToggleCompletionIgnored));
+                Raise(nameof(CompletionIgnoreToggleText));
+                Raise(nameof(CompletionIgnoreHint));
             }
         }
     }
@@ -74,6 +78,31 @@ public sealed class DossierViewModel : ViewModelBase
     public string IncompleteStepText => Item is { IncompleteNextStepCount: > 0 } c
         ? $"还有 {c.IncompleteNextStepCount} 条未完成"
         : "";
+
+    // ══ CR-100 待补全豁免（本地状态，不同步） ══
+
+    /// <summary>已被标记为「不补全」。</summary>
+    public bool CompletionIgnored => Item?.Model.CompletionIgnored != 0;
+
+    /// <summary>只有能进待补全队列的类型（问题 / 待办）且未闭环时，这个开关才有意义。</summary>
+    public bool CanToggleCompletionIgnored =>
+        Host is not null && Item is { CanClose: true, IsClosed: false };
+
+    public string CompletionIgnoreToggleText => CompletionIgnored ? "重新纳入待补全" : "不补全";
+
+    public string CompletionIgnoreHint => CompletionIgnored
+        ? "已移出待补全队列"
+        : "把这条移出工作台的待补全队列";
+
+    private ICommand? _toggleCompletionIgnoredCommand;
+    public ICommand ToggleCompletionIgnoredCommand => _toggleCompletionIgnoredCommand ??= new RelayCommand(
+        async _ =>
+        {
+            if (Host is null || Item is null || !CanToggleCompletionIgnored) return;
+            var updated = await Host.Writer.SetCompletionIgnoredAsync(Item.Id, !CompletionIgnored);
+            await Host.RefreshAfterItemWriteAsync(updated);
+        },
+        onError: ex => AppInteraction.Current.Alert("操作失败", ex.Message));
 
     private ICommand? _closeCommand;
     public ICommand CloseCommand => _closeCommand ??= new RelayCommand(_ =>

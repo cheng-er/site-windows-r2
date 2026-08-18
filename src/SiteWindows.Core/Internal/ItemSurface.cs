@@ -22,6 +22,8 @@ internal static class ItemSurface
         "promoted_from", "pending_decision", "origin_ref", "sync_rev",
         "canonical_type", "canonical_status", "business_date", "created_at_ms", "updated_at_ms", "status_updated_at_ms",
         "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
+        // CR-100：「不补全」是电脑端待补全队列的本地状态，手机端无此概念，故不进复制面。
+        "completion_ignored",
     ];
 
     private static readonly string[] ReplicatedFieldList =
@@ -88,6 +90,7 @@ internal static class ItemSurface
         DueUpdatedAtMillis = GetInt64(reader, 42),
         RemindUpdatedAtMillis = GetInt64(reader, 43),
         ClosedAtMillis = GetInt64(reader, 44),
+        CompletionIgnored = GetInt32(reader, 45),
     };
 
     public static Dictionary<string, object> ToValues(SiteItem item) => new(StringComparer.Ordinal)
@@ -137,6 +140,7 @@ internal static class ItemSurface
         ["due_updated_at_ms"] = item.DueUpdatedAtMillis,
         ["remind_updated_at_ms"] = item.RemindUpdatedAtMillis,
         ["closed_at_ms"] = item.ClosedAtMillis,
+        ["completion_ignored"] = item.CompletionIgnored,
     };
 
     private static string GetString(SqliteDataReader reader, int ordinal) =>

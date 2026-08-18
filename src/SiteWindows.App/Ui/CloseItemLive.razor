@@ -10,7 +10,7 @@
     <button class="dlg-close" type="button" aria-label="关闭" @onclick="() => AppThread.Post(() => Host.Cancel())">×</button>
   </div>
   <div class="dlg-subtitle">@Vm.Subtitle</div>
-  <label class="dlg-label" for="close-result">结果如何？</label>
+  <label class="dlg-label" for="close-result">结果如何？<span class="lab">（选填）</span></label>
   <SeedArea Id="close-result" Class="input dlg-textarea" Value="@Vm.ResultText" OnCommit="v => Vm.ResultText = v"
             Placeholder="@Vm.ResultHint" autofocus="autofocus" />
   <div class="dlg-hint">@Vm.ResultHint</div>

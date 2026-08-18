@@ -59,7 +59,6 @@ public sealed class PhotoViewModel
 /// 时间流 / 日历 / 卷宗共用的事项卡片视图模型。
 /// 状态口径（02 数据字典）：全库仅 未处理/跟进中/已闭环 三值；
 /// 闭环判定 = status=="已闭环" 或 closed_at 非空；跟进中给活跃色、未处理中性色、已闭环绿色。
-/// 待补全 = 未闭环且（现场问题缺 category|site_area|下一步，工作任务缺 due_at|下一步）；
 /// CR-009 后「下一步」由 next_action 或 next_steps 任一承载。
 /// </summary>
 public sealed class ItemCardViewModel : ViewModelBase
@@ -107,10 +106,6 @@ public sealed class ItemCardViewModel : ViewModelBase
                 ? item.NextAction
                 : IsClosed ? "—" : "未填写 —— 写清由谁、在何时、完成什么";
         NextActionIsWarning = !HasNextAction && !IsClosed && CanClose;
-
-        NeedsCompletion = !IsClosed && (IsSiteIssue
-            ? string.IsNullOrWhiteSpace(item.Category) || string.IsNullOrWhiteSpace(item.SiteArea) || !HasNextAction
-            : IsWorkTask && (string.IsNullOrWhiteSpace(item.DueAt) || !HasNextAction));
 
         StatusText = ItemTypeSemantics.StatusLabel(CanonicalStatus);
         StatusDot = CanonicalStatus switch
@@ -173,7 +168,6 @@ public sealed class ItemCardViewModel : ViewModelBase
     public string NextActionText { get; }
     /// <summary>下一步（单条/分条）均空且未闭环时警示。</summary>
     public bool NextActionIsWarning { get; }
-    public bool NeedsCompletion { get; }
     public string StatusText { get; }
     public Brush StatusDot { get; }
     public string CategoryText { get; }

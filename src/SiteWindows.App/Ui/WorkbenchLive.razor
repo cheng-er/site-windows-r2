@@ -67,6 +67,8 @@
             </span>
           </span>
           <span class="chip">@item.MissingText</span>
+          @* CR-100：不是每条都值得补。「不补全」永久移出队列，事项本身不受影响，可在卷宗撤销。 *@
+          <button class="softbtn quiet" @onclick="() => Exec(item.IgnoreCommand, item)" @onclick:stopPropagation="true">不补全</button>
           <button class="softbtn" @onclick="() => Exec(Vm.ConfirmCommand, item)" @onclick:stopPropagation="true">确认入账</button>
         </div>
       }

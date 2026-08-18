@@ -1409,6 +1409,8 @@ internal sealed class SqliteSyncService(
             ["closed_at_ms"] = incoming.ClosedAtMillis > 0
                 ? incoming.ClosedAtMillis
                 : (closing ? ParseEpochMillis(string.IsNullOrWhiteSpace(incoming.ClosedAt) ? incoming.CreatedAt : incoming.ClosedAt) : 0L),
+            // CR-100：本地列，手机端不认识它；新行一律从 0（未忽略）起步。
+            ["completion_ignored"] = 0,
         };
 
         await InsertItemAsync(connection, transaction, values, cancellationToken);

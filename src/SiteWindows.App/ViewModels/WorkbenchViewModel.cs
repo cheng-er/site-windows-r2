@@ -71,6 +71,8 @@ public sealed class CompletionItemViewModel : ViewModelBase
     public AiPrefillSuggestion? Suggestion { get; private set; }
     public ICommand? OpenCommand { get; set; }
     public ICommand? ConfirmCommand { get; set; }
+    /// <summary>CR-100：「不补全」——把这条永久移出队列，事项本身不受影响。</summary>
+    public ICommand? IgnoreCommand { get; set; }
 
     public void ApplySuggestion(AiPrefillSuggestion suggestion)
     {
@@ -289,6 +291,29 @@ public sealed class WorkbenchViewModel : ViewModelBase
         if (p is CompletionItemViewModel c) AppInteraction.Current.ShowCompleteItem(_host, c.Card, c.Suggestion);
     });
 
+    /// <summary>
+    /// CR-100（用户 2026-08-17：「待补全那块也加一个可以不补全的选项」）：
+    /// 永久把这条移出队列。事项本身不变——照样能改、能闭环、照样进日报；
+    /// 只是不再每天被追着补字段。想反悔在卷宗里点「重新纳入待补全」。
+    /// </summary>
+    private ICommand? _ignoreCompletionCommand;
+    public ICommand IgnoreCompletionCommand => _ignoreCompletionCommand ??= new RelayCommand(async p =>
+    {
+        if (p is not CompletionItemViewModel c) return;
+        try
+        {
+            var updated = await _host.Writer.SetCompletionIgnoredAsync(c.Card.Id, true);
+            CompletionQueue.Remove(c);
+            HasCompletionQueue = CompletionQueue.Count > 0;
+            QueueCountText = $"{CompletionQueue.Count} 条";
+            await _host.RefreshAfterItemWriteAsync(updated);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"操作失败：{ex.Message}";
+        }
+    });
+
     public async Task LoadAsync(
         CancellationToken cancellationToken = default,
         bool includeSuggestions = true)
@@ -477,10 +502,12 @@ public sealed class WorkbenchViewModel : ViewModelBase
 
         BuildStatTiles(items, open, openTodos, openIssues, today, doneLeaves, leaves.Count, pct);
 
-        // ③ 待补全队列（仅未闭环；现场问题缺分类|部位|下一步，工作任务缺截止|下一步）
+        // ③ 待补全队列（仅未闭环；问题缺分类|下一步，待办缺截止|下一步）
+        // CR-100：按过「不补全」的条目永久不再进队列。
         CompletionQueue.Clear();
         foreach (var i in open)
         {
+            if (i.CompletionIgnored != 0) continue;
             var missing = MissingFields(i);
             if (missing.Count == 0) continue;
             var realSuggests = missing
@@ -496,6 +523,7 @@ public sealed class WorkbenchViewModel : ViewModelBase
                 SuggestText = string.Join("；", realSuggests),
                 OpenCommand = OpenCommand,
                 ConfirmCommand = ConfirmCommand,
+                IgnoreCommand = IgnoreCompletionCommand,
             });
         }
         HasCompletionQueue = CompletionQueue.Count > 0;

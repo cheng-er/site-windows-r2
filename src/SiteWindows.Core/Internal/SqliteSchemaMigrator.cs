@@ -84,7 +84,7 @@ internal sealed class SqliteConnectionFactory
 
 internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, string databasePath) : ISchemaMigrator
 {
-    internal const string TargetSchemaVersion = "2.3";
+    internal const string TargetSchemaVersion = "2.4";
 
     public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
@@ -105,10 +105,11 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
             {
                 var currentVersion = await GetSchemaVersionAsync(connection, transaction, cancellationToken);
                 if (currentVersion is not "1.0" and not "1.1" and not "1.2" and not "1.3" and not "1.4"
-                    and not "1.5" and not "1.6" and not "1.7" and not "1.8" and not "1.9" and not "2.0" and not "2.1" and not "2.2" and not TargetSchemaVersion)
+                    and not "1.5" and not "1.6" and not "1.7" and not "1.8" and not "1.9" and not "2.0" and not "2.1"
+                    and not "2.2" and not "2.3" and not TargetSchemaVersion)
                 {
                     throw new InvalidOperationException(
-                        $"Unsupported schema version '{currentVersion}'. Expected 1.0 through 2.2, or {TargetSchemaVersion}.");
+                        $"Unsupported schema version '{currentVersion}'. Expected 1.0 through 2.3, or {TargetSchemaVersion}.");
                 }
 
                 var columns = await GetItemColumnsAsync(connection, transaction, cancellationToken);
@@ -744,6 +745,19 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                         + "迁移器不允许猜测或重建已有列；请人工修正后重试。");
                 }
 
+                // 2.4（CR-100）：「不补全」标记。待补全队列是**电脑端本地的 UI 概念**，手机端没有它，
+                // 所以这一列不进复制面（ItemSurface.ReplicatedFields），只 add-only 加列、默认 0。
+                var completionIgnoredAdded = false;
+                if (!columns.Contains("completion_ignored"))
+                {
+                    await ExecuteNonQueryAsync(
+                        connection,
+                        transaction,
+                        "ALTER TABLE items ADD COLUMN completion_ignored INTEGER NOT NULL DEFAULT 0",
+                        cancellationToken);
+                    completionIgnoredAdded = true;
+                }
+
                 // CR-031：固定本地激活态 meta。CR-035 之前只允许 shadow。
                 await ExecuteNonQueryAsync(
                     connection,
@@ -812,7 +826,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                     + Convert.ToInt32(canonicalModelColumnsAdded)
                     + Convert.ToInt32(mobileTombstonesTableCreated)
                     + Convert.ToInt32(statusUpdatedAtMillisAdded)
-                    + Convert.ToInt32(mobileCounterpartsTableCreated);
+                    + Convert.ToInt32(mobileCounterpartsTableCreated)
+                    + Convert.ToInt32(completionIgnoredAdded);
                 // R3：具名构造 —— 位置布尔串位即编译期防呆，错位不再能悄悄编成假迁移报告。
                 return new MigrationResult(
                     SchemaVersion: TargetSchemaVersion,
@@ -836,7 +851,8 @@ internal sealed class SqliteSchemaMigrator(SqliteConnectionFactory connections, 
                     CanonicalModelColumnsAdded: canonicalModelColumnsAdded,
                     MobileTombstonesTableCreated: mobileTombstonesTableCreated,
                     StatusUpdatedAtMillisAdded: statusUpdatedAtMillisAdded,
-                    MobileCounterpartsTableCreated: mobileCounterpartsTableCreated);
+                    MobileCounterpartsTableCreated: mobileCounterpartsTableCreated,
+                    CompletionIgnoredAdded: completionIgnoredAdded);
             }
             catch
             {

@@ -716,7 +716,7 @@ public sealed class ProgressImportServiceTests
 
         await OpenImport(database).ImportYearlyPlanAsync(jsonPath);
 
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual("shadow", await database.GetMetaAsync("replication_v2_mode"));
         await using var connection = new SqliteConnection($"Data Source={database.Path};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();

@@ -34,9 +34,10 @@ public sealed class CloseItemDialogViewModel : ViewModelBase
     /// <summary>副标题：事项首行（超 40 字截断）。</summary>
     public string Subtitle { get; }
     public string DialogTitle => _mode == CloseMode.Terminate ? "终止闭环" : "完成闭环";
+    // CR-100（用户 2026-08-17：「闭环也不必必须输入闭环情况」）：说明改为选填。
     public string ResultHint => _mode == CloseMode.Terminate
-        ? "请说明终止原因，例如「不办了」"
-        : "「已协调解决」「不办了」都合法";
+        ? "可留空；要写就写清为什么不办了"
+        : "可留空；要写就写清怎么解决的";
     public string ConfirmationText => _mode == CloseMode.Terminate
         ? "终止后不可重开，确认终止闭环？"
         : "闭环后不可重开，确认闭环？";
@@ -78,7 +79,8 @@ public sealed class CloseItemDialogViewModel : ViewModelBase
         }
     }
 
-    public bool CanSubmit => !IsBusy && !string.IsNullOrWhiteSpace(ResultText);
+    // CR-100：说明选填，留空时由 Core 落默认文案「已闭环」。
+    public bool CanSubmit => !IsBusy;
 
     public ICommand RequestCloseCommand { get; }
     public ICommand ConfirmCommand { get; }

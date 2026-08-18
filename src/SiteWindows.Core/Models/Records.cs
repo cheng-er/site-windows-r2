@@ -53,6 +53,12 @@ public sealed record SiteItem
     [JsonPropertyName("due_updated_at_ms")] public long DueUpdatedAtMillis { get; init; }
     [JsonPropertyName("remind_updated_at_ms")] public long RemindUpdatedAtMillis { get; init; }
     [JsonPropertyName("closed_at_ms")] public long ClosedAtMillis { get; init; }
+
+    /// <summary>
+    /// CR-100：1 = 用户在待补全队列里按过「不补全」，此后这条永不再进队列。
+    /// 电脑端本地状态，不参与同步（不在 <c>ItemSurface.ReplicatedFields</c> 里）。
+    /// </summary>
+    [JsonPropertyName("completion_ignored")] public int CompletionIgnored { get; init; }
 }
 
 public sealed record TimelineEntry
@@ -373,7 +379,9 @@ public sealed record MigrationResult(
     bool CanonicalModelColumnsAdded = false,
     bool MobileTombstonesTableCreated = false,
     bool StatusUpdatedAtMillisAdded = false,
-    bool MobileCounterpartsTableCreated = false);
+    bool MobileCounterpartsTableCreated = false,
+    /// <summary>CR-100 schema 2.4：待补全「不补全」标记列（电脑端本地，不进复制面）。</summary>
+    bool CompletionIgnoredAdded = false);
 
 /// <summary>Reminder kinds stored in the computer-local fired ledger.</summary>
 public enum ReminderKind

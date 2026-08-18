@@ -43,6 +43,14 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         "一般", "较大", "重大",
     };
 
+    /// <summary>
+    /// CR-100（用户 2026-08-17：「闭环也不必必须输入闭环情况」）：闭环说明留空时的默认文案。
+    /// 与同步侧的「手机端已闭环（未填写说明）」同一思路——写入口负责补，
+    /// 这样 <c>ValidateValues</c>「已闭环行必须有 result」这条不变量仍然成立，
+    /// 档案页与日报也不会出现没有措辞的空行。
+    /// </summary>
+    internal const string DefaultClosureResult = "已闭环";
+
     private static readonly HashSet<string> PatchableFields = new(StringComparer.Ordinal)
     {
         // 04 §四通用层
@@ -279,9 +287,11 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             var pendingDecisionCleared = false;
             if (closing)
             {
+                // CR-100：闭环说明不再必填，留空落默认文案（ValidateValues 的"已闭环必须有 result"
+                // 仍是安全网，只是现在由写入口负责把它填上，而不是把用户拦下来）。
                 if (string.IsNullOrWhiteSpace(GetString(values, "result")))
                 {
-                    throw new ArgumentException("闭环必须写结果");
+                    values["result"] = DefaultClosureResult;
                 }
 
                 var incompleteSteps = CountIncompleteSteps(values);
@@ -510,6 +520,55 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// CR-100：待补全队列的「不补全」。只动本地列 <c>completion_ignored</c>，
+    /// 不碰 sync_rev / updated_at_ms，也不进 outbox —— 手机端没有这个概念，
+    /// 让它抬高同步版本只会制造无意义的上行。审计仍然记一笔，便于回溯谁按的。
+    /// </summary>
+    public Task<SiteItem> SetCompletionIgnoredAsync(
+        string itemId,
+        bool ignored,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+
+        return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
+        {
+            var existing = await ReadItemAsync(connection, transaction, itemId, token);
+            var next = ignored ? 1 : 0;
+            if (existing.CompletionIgnored == next)
+            {
+                return existing;
+            }
+
+            var at = Now();
+            var values = ToValues(existing);
+            values["completion_ignored"] = next;
+            await UpdateItemAsync(connection, transaction, itemId, values, ["completion_ignored"], token);
+            await InsertEditLogAsync(
+                connection,
+                transaction,
+                at,
+                "items",
+                itemId,
+                "completion_ignored",
+                "update",
+                existing.CompletionIgnored.ToString(CultureInfo.InvariantCulture),
+                next.ToString(CultureInfo.InvariantCulture),
+                token);
+            await InsertTimelineAsync(
+                connection,
+                transaction,
+                collector,
+                itemId,
+                at,
+                "note",
+                ignored ? "标记为不需要补全" : "重新纳入待补全",
+                token);
+            return await ReadItemAsync(connection, transaction, itemId, token);
+        }, cancellationToken);
+    }
+
     public Task<SiteItem> SetLifecycleStatusAsync(
         string itemId,
         string canonicalStatus,
@@ -625,10 +684,9 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        if (string.IsNullOrWhiteSpace(result))
-        {
-            throw new ArgumentException("闭环必须写结果");
-        }
+        // CR-100（用户 2026-08-17）：闭环说明不再必填。留空落一句默认文案，
+        // 与同步侧既有的「手机端已闭环（未填写说明）」同一写法，避免档案/日报出现空白行。
+        var closureResult = string.IsNullOrWhiteSpace(result) ? DefaultClosureResult : result;
 
         return ExecuteWriteAsync(async (connection, transaction, collector, token) =>
         {
@@ -657,7 +715,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             // CR-099（契约 v2）：状态定版三值，「终止」不是一个状态而是**闭环模式**——它的实质是
             // 绕过"还有 N 条下一步未完成"这条硬拦。两种模式都落 DONE；终止这件事记在时间线与 result 里。
             values["canonical_status"] = "DONE";
-            values["result"] = result;
+            values["result"] = closureResult;
             values["closed_at"] = at;
             values["closed_at_ms"] = statusUpdatedAtMillis;
             values["closed_by"] = "pc";
@@ -721,7 +779,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
                 "result",
                 "update",
                 existing.Result,
-                result,
+                closureResult,
                 token);
             if (pendingDecisionCleared)
             {
@@ -1232,6 +1290,8 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             ["due_updated_at_ms"] = EpochMillis(at),
             ["remind_updated_at_ms"] = EpochMillis(at),
             ["closed_at_ms"] = CanonicalItemContract.IsTerminal(canonicalStatus) ? EpochMillis(at) : 0L,
+            // CR-100：待补全豁免是事后由用户按出来的，新建时恒为 0。
+            ["completion_ignored"] = 0,
         };
         ValidateValues(values);
         return values;

@@ -81,7 +81,8 @@ public sealed class DataContractTests
             "rectify_photos", "biz_type", "source_kind", "planned_date", "archived", "promoted_to",
             "promoted_from", "pending_decision", "origin_ref", "sync_rev",
             "canonical_type", "canonical_status", "business_date", "created_at_ms", "updated_at_ms",
-            "status_updated_at_ms", "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms");
+            "status_updated_at_ms", "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
+            "completion_ignored");
         AssertJsonFields<TimelineEntry>("id", "item_id", "at", "by_end", "action", "content");
         AssertJsonFields<ProgressNode>(
             "id", "sequence", "title", "level1", "unit", "workface", "hierarchy", "is_summary",

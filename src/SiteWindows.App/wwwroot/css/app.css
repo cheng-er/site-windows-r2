@@ -119,6 +119,13 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .softbtn{height:34px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;
   font:inherit;font-size:13.5px;font-weight:500;flex:none;background:var(--accent-soft);color:var(--accent)}
 .softbtn:hover{background:var(--accent-soft-hover)}
+/* CR-100：次要动作（如「不补全」）——描边而非实底，不与主动作抢视觉。 */
+.softbtn.quiet{background:transparent;color:var(--ink3);border:1px solid var(--hair3)}
+.softbtn.quiet:hover{background:var(--side);color:var(--ink2)}
+/* CR-100：批量条里的删除是不可逆动作，用 crit 令牌与其余动作拉开（红色纪律：仅此一处例外，
+   它不是状态而是危险动作）。 */
+.softbtn.danger{background:var(--crit-bg);color:var(--crit)}
+.softbtn.danger:hover{background:var(--crit);color:#fff}
 
 /* B2 记录页：从 R7 §④ 搬 rcard/nxline/photos/seg/dayhead/fsearch/selectbox/empty；月历格 R7 无稿，用同令牌按 §4 描边/填充补。 */
 .recbar{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px}

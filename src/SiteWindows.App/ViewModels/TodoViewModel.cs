@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Media;
 using SiteWindows.App.Services;
@@ -338,8 +339,39 @@ public sealed class TodoViewModel : ViewModelBase
         private set => Set(ref _completedCountText, value);
     }
 
-    // ══ 批量改优先级（勾选行后出现批量条） ══
+    // ══ 批量处理（勾选行后出现批量条）══
+    // CR-100（用户 2026-08-17：「能不能给待办加一个批量处理功能」）：
+    // 原来只有「批量改优先级」，现在补上 闭环 / 改状态 / 推迟 / 删除。
     public ObservableCollection<string> BatchPriorityOptions { get; } = ["督办", "跟进", "记录"];
+
+    /// <summary>批量状态只给非终态；闭环走专用按钮，不混进下拉（否则又绕过闭环契约）。</summary>
+    public ObservableCollection<string> BatchStatusOptions { get; } =
+        [.. ItemTypeSemantics.NonTerminalLifecycleChoices.Select(choice => choice.Label)];
+
+    public ObservableCollection<string> BatchPostponeOptions { get; } = ["明天", "后天", "下周一"];
+
+    private string? _selectedBatchStatus;
+    public string? SelectedBatchStatus
+    {
+        get => _selectedBatchStatus;
+        set
+        {
+            if (Set(ref _selectedBatchStatus, value)) Raise(nameof(CanApplyBatchStatus));
+        }
+    }
+
+    private string? _selectedBatchPostpone;
+    public string? SelectedBatchPostpone
+    {
+        get => _selectedBatchPostpone;
+        set
+        {
+            if (Set(ref _selectedBatchPostpone, value)) Raise(nameof(CanApplyBatchPostpone));
+        }
+    }
+
+    public bool CanApplyBatchStatus => HasSelection && !string.IsNullOrEmpty(SelectedBatchStatus);
+    public bool CanApplyBatchPostpone => HasSelection && !string.IsNullOrEmpty(SelectedBatchPostpone);
 
     private string? _selectedBatchPriority;
     public string? SelectedBatchPriority
@@ -362,6 +394,8 @@ public sealed class TodoViewModel : ViewModelBase
                 Raise(nameof(HasSelection));
                 Raise(nameof(SelectedCountText));
                 Raise(nameof(CanApplyBatch));
+                Raise(nameof(CanApplyBatchStatus));
+                Raise(nameof(CanApplyBatchPostpone));
             }
         }
     }
@@ -392,6 +426,18 @@ public sealed class TodoViewModel : ViewModelBase
 
     private ICommand? _applyBatchCommand;
     public ICommand ApplyBatchCommand => _applyBatchCommand ??= new RelayCommand(async _ => await ApplyBatchAsync());
+
+    private ICommand? _batchCloseCommand;
+    public ICommand BatchCloseCommand => _batchCloseCommand ??= new RelayCommand(async _ => await BatchCloseAsync());
+
+    private ICommand? _batchStatusCommand;
+    public ICommand BatchStatusCommand => _batchStatusCommand ??= new RelayCommand(async _ => await BatchStatusAsync());
+
+    private ICommand? _batchPostponeCommand;
+    public ICommand BatchPostponeCommand => _batchPostponeCommand ??= new RelayCommand(async _ => await BatchPostponeAsync());
+
+    private ICommand? _batchDeleteCommand;
+    public ICommand BatchDeleteCommand => _batchDeleteCommand ??= new RelayCommand(async _ => await BatchDeleteAsync());
 
     private ICommand? _clearSelectionCommand;
     public ICommand ClearSelectionCommand => _clearSelectionCommand ??= new RelayCommand(_ =>
@@ -516,6 +562,125 @@ public sealed class TodoViewModel : ViewModelBase
             ApplyFilters(); // 就地重筛刷新各行
             await _host.RefreshAfterItemWritesAsync(writtenItems);
         }
+    }
+
+    /// <summary>
+    /// 批量闭环。闭环说明留空（CR-100 后 Core 会落默认文案「已闭环」）。
+    /// 有未完成下一步的走 <see cref="CloseMode.Terminate"/>——那条硬拦本来就是给单条精修用的，
+    /// 批量场景下把人拦在半路只会逼他一条条点开；终止的事实照样进时间线，可回溯。
+    /// </summary>
+    public async Task BatchCloseAsync()
+    {
+        var targets = AllRows().Where(row => row.IsChecked && row.Card.CanClose && !row.Card.IsClosed).ToList();
+        if (targets.Count == 0) return;
+        if (!AppInteraction.Current.Confirm($"确认闭环选中的 {targets.Count} 条？闭环后不可重开。", "批量闭环"))
+        {
+            return;
+        }
+
+        await RunBatchAsync(
+            targets,
+            row => _host.Writer.CloseAsync(
+                row.Card.Id,
+                "",
+                row.Card.IncompleteNextStepCount > 0 ? CloseMode.Terminate : CloseMode.Normal),
+            count => $"已闭环 {count} 条");
+    }
+
+    public async Task BatchStatusAsync()
+    {
+        if (SelectedBatchStatus is not { } label) return;
+        var canonicalStatus = ItemTypeSemantics.NormalizeStatus(label);
+        var targets = AllRows()
+            .Where(row => row.IsChecked && !row.Card.IsClosed
+                && !string.Equals(row.Card.CanonicalStatus, canonicalStatus, StringComparison.Ordinal))
+            .ToList();
+        if (targets.Count == 0) return;
+
+        await RunBatchAsync(
+            targets,
+            row => _host.Writer.SetLifecycleStatusAsync(row.Card.Id, canonicalStatus),
+            count => $"已将 {count} 条状态改为「{label}」");
+    }
+
+    public async Task BatchPostponeAsync()
+    {
+        if (SelectedBatchPostpone is not { } label) return;
+        var due = PostponeTarget(label);
+        if (due is null) return;
+        var dueText = due.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        var targets = AllRows().Where(row => row.IsChecked && row.Card.CanSchedule && !row.Card.IsClosed).ToList();
+        if (targets.Count == 0) return;
+
+        await RunBatchAsync(
+            targets,
+            row => _host.Writer.PatchAsync(
+                row.Card.Id,
+                new ItemPatch(new Dictionary<string, object?> { ["due_at"] = dueText })),
+            count => $"已把 {count} 条截止改到{label}");
+    }
+
+    public async Task BatchDeleteAsync()
+    {
+        var targets = AllRows().Where(row => row.IsChecked).ToList();
+        if (targets.Count == 0) return;
+        if (!AppInteraction.Current.Confirm(
+                $"确认删除选中的 {targets.Count} 条？不可撤销，且会同步删除手机端对应记录。",
+                "批量删除"))
+        {
+            return;
+        }
+
+        await RunBatchAsync(
+            targets,
+            row => _host.Writer.DeleteAsync(row.Card.Id),
+            count => $"已删除 {count} 条");
+    }
+
+    /// <summary>
+    /// 批量执行的公共骨架：逐条写、首个失败即停并原样透出 Core 文案（不吞、不继续祸害后面的），
+    /// 最后统一刷新一次。与既有的 <see cref="ApplyBatchAsync"/> 同一口径。
+    /// </summary>
+    private async Task RunBatchAsync(
+        IReadOnlyList<TodoRowViewModel> targets,
+        Func<TodoRowViewModel, Task<SiteItem>> write,
+        Func<int, string> toast)
+    {
+        var written = new List<SiteItem>();
+        foreach (var row in targets)
+        {
+            try
+            {
+                var item = await write(row);
+                ReplaceOpen(item);
+                written.Add(item);
+                row.IsChecked = false;
+            }
+            catch (Exception ex)
+            {
+                AppInteraction.Current.Alert("操作失败", ex.Message);
+                break;
+            }
+        }
+
+        if (written.Count == 0) return;
+        _host.ShowToast(toast(written.Count));
+        ApplyFilters();
+        await _host.RefreshAfterItemWritesAsync(written);
+    }
+
+    /// <summary>推迟目标时刻：统一落在当天 18:00，与「今天到期」的口径一致。</summary>
+    private static DateTime? PostponeTarget(string label)
+    {
+        var today = DateTime.Now.Date;
+        var day = label switch
+        {
+            "明天" => today.AddDays(1),
+            "后天" => today.AddDays(2),
+            "下周一" => today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is var d && d == 0 ? 7 : d),
+            _ => (DateTime?)null,
+        };
+        return day?.AddHours(18);
     }
 
     private void ReplaceOpen(SiteItem written)

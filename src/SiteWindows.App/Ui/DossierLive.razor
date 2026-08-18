@@ -121,6 +121,19 @@ else
       </div>
     }
 
+    @* CR-100：待补全豁免的唯一撤销入口——队列里按了「不补全」之后，回到这里可以反悔。 *@
+    @if (Vm.CanToggleCompletionIgnored)
+    {
+      <div class="set-row" style="margin-top:16px">
+        <div class="acts-inline">
+          <button type="button" class="btn second" @onclick="() => Exec(Vm.ToggleCompletionIgnoredCommand)">
+            @Vm.CompletionIgnoreToggleText
+          </button>
+        </div>
+        <span class="hint">@Vm.CompletionIgnoreHint</span>
+      </div>
+    }
+
     @if (Vm.CanClose)
     {
       <div class="set-row" style="margin-top:20px">

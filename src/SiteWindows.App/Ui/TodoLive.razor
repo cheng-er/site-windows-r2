@@ -30,13 +30,47 @@
 
     @if (Vm.HasSelection)
     {
+      @* CR-100：批量条从「只能改优先级」扩到 闭环 / 状态 / 推迟 / 优先级 / 删除。
+         闭环与删除是不可逆动作，各自二次确认；其余三项走下拉+应用。 *@
       <div class="batch">
         <span>@Vm.SelectedCountText</span>
-        <span>批量改优先级</span>
-        <label class="selectbox rowsel"><b>设为</b>
+
+        <button type="button" class="softbtn" @onclick="() => Exec(Vm.BatchCloseCommand)"
+                @onclick:stopPropagation="true">闭环</button>
+
+        <label class="selectbox rowsel"><b>状态</b>
+          <select value="@Vm.SelectedBatchStatus"
+                  @onchange="e => AppThread.Post(() => Vm.SelectedBatchStatus = e.Value as string)"
+                  @onclick:stopPropagation="true">
+            <option value="">—</option>
+            @foreach (var opt in AppThread.Snapshot(Vm.BatchStatusOptions))
+            {
+              <option value="@opt" selected="@(opt == Vm.SelectedBatchStatus)">@opt</option>
+            }
+          </select>
+        </label>
+        <button type="button" class="softbtn" disabled="@(!Vm.CanApplyBatchStatus)"
+                @onclick="() => Exec(Vm.BatchStatusCommand)" @onclick:stopPropagation="true">应用</button>
+
+        <label class="selectbox rowsel"><b>推迟到</b>
+          <select value="@Vm.SelectedBatchPostpone"
+                  @onchange="e => AppThread.Post(() => Vm.SelectedBatchPostpone = e.Value as string)"
+                  @onclick:stopPropagation="true">
+            <option value="">—</option>
+            @foreach (var opt in AppThread.Snapshot(Vm.BatchPostponeOptions))
+            {
+              <option value="@opt" selected="@(opt == Vm.SelectedBatchPostpone)">@opt</option>
+            }
+          </select>
+        </label>
+        <button type="button" class="softbtn" disabled="@(!Vm.CanApplyBatchPostpone)"
+                @onclick="() => Exec(Vm.BatchPostponeCommand)" @onclick:stopPropagation="true">应用</button>
+
+        <label class="selectbox rowsel"><b>优先级</b>
           <select value="@Vm.SelectedBatchPriority"
                   @onchange="e => AppThread.Post(() => Vm.SelectedBatchPriority = e.Value as string)"
                   @onclick:stopPropagation="true">
+            <option value="">—</option>
             @foreach (var opt in AppThread.Snapshot(Vm.BatchPriorityOptions))
             {
               <option value="@opt" selected="@(opt == Vm.SelectedBatchPriority)">@opt</option>
@@ -45,6 +79,9 @@
         </label>
         <button type="button" class="softbtn" disabled="@(!Vm.CanApplyBatch)"
                 @onclick="() => Exec(Vm.ApplyBatchCommand)" @onclick:stopPropagation="true">应用</button>
+
+        <button type="button" class="softbtn danger" @onclick="() => Exec(Vm.BatchDeleteCommand)"
+                @onclick:stopPropagation="true">删除</button>
         <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearSelectionCommand)"
                 @onclick:stopPropagation="true">清除选择</button>
       </div>
@@ -195,6 +232,8 @@
         HookCol(Vm.StatusOptions);
         HookCol(Vm.PriorityOptions);
         HookCol(Vm.BatchPriorityOptions);
+        HookCol(Vm.BatchStatusOptions);
+        HookCol(Vm.BatchPostponeOptions);
         HookRows();
     }
 

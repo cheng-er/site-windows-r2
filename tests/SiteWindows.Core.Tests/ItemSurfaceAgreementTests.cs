@@ -22,8 +22,8 @@ public sealed class ItemSurfaceAgreementTests
             "updated_at_ms", "status_updated_at_ms", "due_updated_at_ms", "remind_updated_at_ms", "closed_at_ms",
         };
 
-        Assert.AreEqual(45, ItemSurface.AllColumns.Count,
-            "items 冻结列数必须是原 36 列加 canonical/毫秒九列（含独立状态版本）。");
+        Assert.AreEqual(46, ItemSurface.AllColumns.Count,
+            "items 冻结列数 = 原 36 列 + canonical/毫秒九列 + CR-100 的本地列 completion_ignored。");
         Assert.AreEqual(40, ItemSurface.ReplicatedFields.Count,
             "items 冻结复制面必须包含 canonical/毫秒九列（含独立状态版本）。");
 
@@ -37,7 +37,12 @@ public sealed class ItemSurfaceAgreementTests
             canonicalAndMillisecondFields.Where(ItemSurface.ReplicatedFields.Contains).ToArray(),
             "canonical 类型、业务日期和毫秒版本必须全部进入复制面。");
 
-        var expectedLocalFields = new[] { "id", "updated_at", "due_updated_at", "remind_updated_at", "sync_rev" };
+        // CR-100：completion_ignored 是电脑端「待补全」队列的本地豁免标记，手机端没有这个概念，
+        // 故与 id/派生时间戳/sync_rev 一样留在复制面之外。
+        var expectedLocalFields = new[]
+        {
+            "id", "updated_at", "due_updated_at", "remind_updated_at", "sync_rev", "completion_ignored",
+        };
         Assert.IsTrue(
             all.SetEquals(ItemSurface.ReplicatedFields.Concat(expectedLocalFields)),
             "全列 = 复制面 + 五个派生/本地字段，不得多不得少。");

@@ -82,6 +82,15 @@ public interface IItemWriter
         string canonicalStatus,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// CR-100：把一条事项永久移出「待补全」队列（或撤销）。这是电脑端本地的 UI 状态，
+    /// 不参与同步，也不改变事项本身的可闭环性——它只是说"这条不用补了"。
+    /// </summary>
+    Task<SiteItem> SetCompletionIgnoredAsync(
+        string itemId,
+        bool ignored,
+        CancellationToken cancellationToken = default);
+
     Task<SiteItem> CloseAsync(
         string itemId,
         string result,

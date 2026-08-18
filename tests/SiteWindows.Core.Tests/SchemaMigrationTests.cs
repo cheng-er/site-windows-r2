@@ -85,7 +85,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(first.CanonicalModelColumnsAdded);
         Assert.IsFalse(second.CanonicalModelColumnsAdded);
         Assert.AreEqual(0, second.AppliedChangeCount, "canonical 迁移必须幂等。");
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(countsBefore.Items, await database.GetCountAsync("items"));
         Assert.AreEqual(countsBefore.Timeline, await database.GetCountAsync("timeline"));
         Assert.AreEqual(countsBefore.Outbox, await database.GetCountAsync("sync_outbox"));
@@ -160,13 +160,13 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", first.SchemaVersion);
+        Assert.AreEqual("2.4", first.SchemaVersion);
         Assert.IsTrue(first.SchemaVersionUpdated);
         Assert.IsTrue(first.MobileTombstonesTableCreated);
         Assert.IsTrue(first.StatusUpdatedAtMillisAdded);
         Assert.IsTrue(first.MobileCounterpartsTableCreated);
         Assert.AreEqual(3, first.AppliedChangeCount, "2.0 -> 2.3 只能 add-only 创建两个 mobile side table 与独立 lifecycle 版本列。");
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(itemsBefore, await database.GetCountAsync("items"));
         Assert.AreEqual(timelineBefore, await database.GetCountAsync("timeline"));
         Assert.AreEqual(c2cTombstonesBefore, await database.GetCountAsync("tombstones"));
@@ -228,7 +228,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_mobile_tombstone_v23_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -293,12 +293,12 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", first.SchemaVersion);
+        Assert.AreEqual("2.4", first.SchemaVersion);
         Assert.IsTrue(first.SchemaVersionUpdated);
         Assert.IsTrue(first.StatusUpdatedAtMillisAdded);
         Assert.IsTrue(first.MobileCounterpartsTableCreated);
         Assert.AreEqual(2, first.AppliedChangeCount, "2.1 -> 2.3 只允许 add-only 加入独立 lifecycle 版本列与 counterpart side table。");
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.StatusUpdatedAtMillisAdded);
         Assert.IsFalse(second.MobileCounterpartsTableCreated);
@@ -347,7 +347,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_status_version_v23_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -394,12 +394,12 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", first.SchemaVersion);
+        Assert.AreEqual("2.4", first.SchemaVersion);
         Assert.IsTrue(first.MobileCounterpartsTableCreated);
         Assert.AreEqual(1, first.AppliedChangeCount, "2.2 -> 2.3 只能新增 counterpart side table；业务行不得重写。");
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.MobileCounterpartsTableCreated);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(2L, await ScalarCountAsync(
             database.Path,
             "SELECT COUNT(*) FROM mobile_counterparts"));
@@ -434,7 +434,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_mobile_counterpart_v23_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -462,7 +462,7 @@ public sealed class SchemaMigrationTests
         var second = await migrator.MigrateAsync();
         var columns = await database.GetColumnsAsync("items");
 
-        Assert.AreEqual(19, first.AppliedChangeCount,
+        Assert.AreEqual(20, first.AppliedChangeCount,
             "完整迁移新增既有结构特征、canonical/毫秒特征组、mobile tombstone、counterpart 表及独立 lifecycle 版本列。");
         Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.IsTrue(first.CanonicalModelColumnsAdded);
@@ -521,7 +521,7 @@ public sealed class SchemaMigrationTests
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_at");
         CollectionAssert.Contains(progressNodeColumns.ToList(), "locked_by");
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(1L, await database.GetCountAsync("items"));
         Assert.IsTrue(result.RemindAtAdded);
         Assert.IsTrue(result.RemindUpdatedAtAdded);
@@ -531,7 +531,7 @@ public sealed class SchemaMigrationTests
         Assert.IsTrue(result.TombstonesTableCreated);
         Assert.IsTrue(result.ProgressNodesLockedAdded);
         Assert.IsTrue(result.EditLogBatchIdAdded);
-        Assert.AreEqual(19, result.AppliedChangeCount);
+        Assert.AreEqual(20, result.AppliedChangeCount);
         Assert.IsTrue(result.CanonicalModelColumnsAdded);
         Assert.IsTrue(result.StatusUpdatedAtMillisAdded);
         Assert.IsTrue(result.MobileCounterpartsTableCreated);
@@ -552,7 +552,7 @@ public sealed class SchemaMigrationTests
         var result = await migrator.MigrateAsync();
 
         CollectionAssert.Contains((await database.GetColumnsAsync("items")).ToList(), "next_steps");
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.NextStepsAdded);
         Assert.IsTrue(result.ReminderFiredTableCreated);
         Assert.IsTrue(result.TombstonesTableCreated);
@@ -561,7 +561,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(result.RemindUpdatedAtAdded);
         Assert.IsFalse(result.RecurrencesTableCreated);
         Assert.IsTrue(result.EditLogBatchIdAdded);
-        Assert.AreEqual(16, result.AppliedChangeCount);
+        Assert.AreEqual(17, result.AppliedChangeCount);
         Assert.IsTrue(result.CanonicalModelColumnsAdded);
         Assert.IsTrue(result.StatusUpdatedAtMillisAdded);
         Assert.IsTrue(result.MobileCounterpartsTableCreated);
@@ -584,15 +584,15 @@ public sealed class SchemaMigrationTests
         var reminderLedgerCount = await database.GetCountAsync("reminder_fired");
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", first.SchemaVersion);
+        Assert.AreEqual("2.4", first.SchemaVersion);
         Assert.IsTrue(first.ReminderFiredTableCreated);
         Assert.IsTrue(first.TombstonesTableCreated);
         Assert.IsTrue(first.ProgressNodesLockedAdded);
         Assert.IsTrue(first.EditLogBatchIdAdded);
-        Assert.AreEqual(15, first.AppliedChangeCount);
+        Assert.AreEqual(16, first.AppliedChangeCount);
         Assert.IsTrue(first.CanonicalModelColumnsAdded);
         Assert.IsTrue(first.StatusUpdatedAtMillisAdded);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         await AssertCanonicalItemContractAsync(database);
         Assert.AreEqual(0L, reminderLedgerCount);
         Assert.IsFalse(second.ReminderFiredTableCreated);
@@ -611,8 +611,8 @@ public sealed class SchemaMigrationTests
 
         var results = await Task.WhenAll(migrator.MigrateAsync(), migrator.MigrateAsync());
 
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
-        Assert.AreEqual(19, results.Sum(result => result.AppliedChangeCount));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual(20, results.Sum(result => result.AppliedChangeCount));
         Assert.AreEqual(1, results.Count(result => result.ReminderFiredTableCreated));
         Assert.AreEqual(1, results.Count(result => result.TombstonesTableCreated));
         Assert.AreEqual(1, results.Count(result => result.ProgressNodesLockedAdded));
@@ -738,7 +738,7 @@ public sealed class SchemaMigrationTests
             new[] { "tbl", "id" },
             (await database.GetPrimaryKeyColumnsAsync("tombstones")).ToList());
         Assert.IsTrue(result.EditLogBatchIdAdded);
-        Assert.AreEqual(19, result.AppliedChangeCount);
+        Assert.AreEqual(20, result.AppliedChangeCount);
         Assert.IsTrue(result.CanonicalModelColumnsAdded);
         Assert.IsTrue(result.StatusUpdatedAtMillisAdded);
         Assert.IsTrue(result.MobileCounterpartsTableCreated);
@@ -847,7 +847,7 @@ public sealed class SchemaMigrationTests
         Assert.IsFalse(second.TombstonesPrimaryKeyRebuilt);
         Assert.IsTrue(second.SchemaVersionUpdated);
         Assert.IsFalse(second.EditLogBatchIdAdded);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(3L, await database.GetCountAsync("tombstones"));
         CollectionAssert.AreEqual(
             new[] { "tbl", "id" },
@@ -890,8 +890,8 @@ public sealed class SchemaMigrationTests
 
         var result = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", result.SchemaVersion);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", result.SchemaVersion);
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.SyncConflictsTableCreated, "1.6 -> 1.9 必须创建 sync_conflicts。");
         Assert.IsTrue(result.EditLogBatchIdAdded);
         Assert.IsTrue(result.CanonicalModelColumnsAdded);
@@ -1031,7 +1031,7 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.SyncConflictsTableCreated);
         Assert.IsFalse(second.EditLogBatchIdAdded);
@@ -1051,7 +1051,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_inject_v19_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -1215,7 +1215,7 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", first.SchemaVersion);
+        Assert.AreEqual("2.4", first.SchemaVersion);
         Assert.AreEqual(3, first.AppliedChangeCount);
         Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.IsTrue(first.CanonicalModelColumnsAdded);
@@ -1223,7 +1223,7 @@ public sealed class SchemaMigrationTests
         Assert.AreEqual(0, second.AppliedChangeCount);
         Assert.IsFalse(second.EditLogBatchIdAdded);
         Assert.IsFalse(second.CanonicalModelColumnsAdded);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         await AssertCanonicalItemContractAsync(database);
 
         var batchColumn = await ReadEditLogBatchColumnInfoAsync(database.Path);
@@ -1274,7 +1274,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_inject_v19_batch_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -1298,8 +1298,8 @@ public sealed class SchemaMigrationTests
 
         var result = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", result.SchemaVersion);
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", result.SchemaVersion);
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(result.ProgressNodesPlanGenerationAdded, "1.7 -> 1.9 必须新增代际列。");
         Assert.IsTrue(result.EditLogBatchIdAdded);
         Assert.IsTrue(result.CanonicalModelColumnsAdded);
@@ -1344,7 +1344,7 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.AreEqual(4, first.AppliedChangeCount);
         Assert.IsTrue(first.ProgressNodesPlanGenerationAdded);
         Assert.IsTrue(first.EditLogBatchIdAdded);
@@ -1417,7 +1417,7 @@ public sealed class SchemaMigrationTests
             """
             CREATE TRIGGER trg_inject_v19_plan_fail
             BEFORE UPDATE OF v ON meta
-            WHEN NEW.k='schema_version' AND NEW.v='2.3'
+            WHEN NEW.k='schema_version' AND NEW.v='2.4'
             BEGIN
               SELECT RAISE(ABORT, 'injected');
             END
@@ -1503,7 +1503,7 @@ public sealed class SchemaMigrationTests
         var first = await migrator.MigrateAsync();
         var second = await migrator.MigrateAsync();
 
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
         Assert.IsTrue(first.ProgressNodesPlanGenerationAdded, "只缺索引时补齐索引也必须计入代际 feature。");
         Assert.IsTrue(first.EditLogBatchIdAdded);
         Assert.IsTrue(first.CanonicalModelColumnsAdded);

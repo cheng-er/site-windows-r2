@@ -22,7 +22,7 @@ public sealed class ReplicationShadowWriterTests
         await using var database = await CreateLegacyDatabaseAsync();
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
-        Assert.AreEqual("2.3", result.SchemaVersion);
+        Assert.AreEqual("2.4", result.SchemaVersion);
         Assert.IsTrue(result.ReplicationOpsTableCreated);
         Assert.IsTrue(result.ReplicationFieldVersionsTableCreated);
         Assert.IsTrue(result.ReplicationPeerCursorsTableCreated);
@@ -105,7 +105,7 @@ public sealed class ReplicationShadowWriterTests
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
         Assert.AreEqual("pc-fixed00", await database.GetMetaAsync("device_id"));
-        Assert.AreEqual("2.3", result.SchemaVersion);
+        Assert.AreEqual("2.4", result.SchemaVersion);
         var eventIds = await ReadTimelineEventIdsAsync(database.Path);
         Assert.IsTrue(eventIds.All(id => id.StartsWith("legacy:pc-fixed00:", StringComparison.Ordinal)));
     }
@@ -156,7 +156,7 @@ public sealed class ReplicationShadowWriterTests
         Assert.IsFalse(second.SchemaVersionUpdated);
         Assert.AreEqual(metaCount, await database.GetCountAsync("meta"));
         CollectionAssert.AreEqual(eventIdsAfterFirst, await ReadTimelineEventIdsAsync(database.Path));
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class ReplicationShadowWriterTests
 
         Assert.AreEqual(1, results.Count(result => result.ReplicationOpsTableCreated));
         Assert.AreEqual(1, results.Count(result => result.SchemaVersionUpdated));
-        Assert.AreEqual("2.3", await database.GetMetaAsync("schema_version"));
+        Assert.AreEqual("2.4", await database.GetMetaAsync("schema_version"));
     }
 
     [TestMethod]
@@ -230,7 +230,7 @@ public sealed class ReplicationShadowWriterTests
 
         var result = await new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync();
 
-        Assert.AreEqual("2.3", result.SchemaVersion);
+        Assert.AreEqual("2.4", result.SchemaVersion);
         await using var connection = await OpenReadOnlyAsync(database.Path);
         Assert.AreEqual(
             0L,
@@ -244,7 +244,7 @@ public sealed class ReplicationShadowWriterTests
     public async Task Migrate_RejectsUnsupportedFutureVersions()
     {
         await using var database = await CreateMigratedDatabaseAsync();
-        await database.ExecuteAsync("UPDATE meta SET v='2.4' WHERE k='schema_version'");
+        await database.ExecuteAsync("UPDATE meta SET v='2.5' WHERE k='schema_version'");
 
         await Assert.ThrowsExceptionAsync<InvalidOperationException>(
             () => new SiteWindowsCoreFactory().CreateMigrator(database.Path).MigrateAsync());

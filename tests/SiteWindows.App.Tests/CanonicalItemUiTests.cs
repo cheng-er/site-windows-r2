@@ -368,6 +368,7 @@ public sealed class CanonicalItemUiTests
         public List<string> ClosedItemIds { get; } = [];
         public List<string> PromotedItemIds { get; } = [];
         public List<(string ItemId, string CanonicalStatus)> LifecycleChanges { get; } = [];
+        public List<(string ItemId, bool Ignored)> CompletionIgnoreCalls { get; } = [];
         public int PatchCalls { get; private set; }
         public Task<SiteItem> CreateAsync(ItemDraft draft, CancellationToken cancellationToken = default)
         {
@@ -388,6 +389,12 @@ public sealed class CanonicalItemUiTests
             throw new NotSupportedException();
         }
         public Task<SiteItem> SetStepDoneAsync(string itemId, int stepIndex, bool done, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SiteItem> SetCompletionIgnoredAsync(string itemId, bool ignored, CancellationToken cancellationToken = default)
+        {
+            CompletionIgnoreCalls.Add((itemId, ignored));
+            return Task.FromResult(new SiteItem { Id = itemId, CompletionIgnored = ignored ? 1 : 0 });
+        }
+
         public Task<SiteItem> SetLifecycleStatusAsync(string itemId, string canonicalStatus, CancellationToken cancellationToken = default)
         {
             LifecycleChanges.Add((itemId, canonicalStatus));

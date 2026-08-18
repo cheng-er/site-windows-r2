@@ -95,11 +95,13 @@ public sealed class NextStepWriteTests
         var writer = OpenWriter(database);
         var queries = OpenQueries(database);
         var task = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "close" });
-        var resultException = await Assert.ThrowsExceptionAsync<ArgumentException>(() => writer.CloseAsync(
-            task.Id,
-            "",
-            CloseMode.Terminate));
-        Assert.AreEqual("闭环必须写结果", resultException.Message);
+        // CR-100（用户 2026-08-17）：闭环说明不再必填。留空不再抛错，落默认文案「已闭环」，
+        // 「已闭环行必须有 result」这条不变量由写入口补上而不是把人拦下来。
+        var blankResultClose = await writer.CloseAsync(task.Id, "", CloseMode.Terminate);
+        Assert.AreEqual("已闭环", blankResultClose.Result);
+        Assert.AreEqual("已闭环", blankResultClose.Status);
+
+        task = await writer.CreateAsync(new ItemDraft { ItemType = "task", Text = "close" });
         await writer.PatchAsync(task.Id, new ItemPatch(new Dictionary<string, object?>
         {
             ["next_steps"] = "[{\"text\":\"done\",\"done\":1,\"done_at\":\"2026-08-08T09:00:00+08:00\"},{\"text\":\"open\",\"done\":0,\"done_at\":\"\"}]",
