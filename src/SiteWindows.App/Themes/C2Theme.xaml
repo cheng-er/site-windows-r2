@@ -1,4 +1,4 @@
-<!--
+﻿<!--
   C2 视觉稿 → XAML 资源字典（全局唯一 token 来源）
   翻译自 site-console/参考/视觉稿-C2.html 的 :root 变量与控件规则；
   R1 质感层增量：页底加深、卡片投影化、按钮色块化、tag 药丸化、输入框获焦环。
@@ -16,6 +16,8 @@
     <!-- 2026-08-13：按滴答清单 + To Do 的中文可读性重定档。雅黑小于 12px 发虚；辅文与正文必须拉开。 -->
     <sys:Double x:Key="FontBody" xmlns:sys="clr-namespace:System;assembly=mscorlib">15.5</sys:Double>
     <sys:Double x:Key="FontTitle" xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
+    <!-- CR-B9 三轮：金标的品牌名与设置项标题都是 14.5，既有档位里没有，新增一档。 -->
+    <sys:Double x:Key="FontBrand" xmlns:sys="clr-namespace:System;assembly=mscorlib">14.5</sys:Double>
     <sys:Double x:Key="FontTopbar" xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
     <sys:Double x:Key="FontSmall" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
     <sys:Double x:Key="FontCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
@@ -34,13 +36,13 @@
     <app:EmptyToVisibilityConverter x:Key="EmptyToCollapsed"/>
 
     <!-- ══ 图标（C2 内联 SVG → StreamGeometry，16×16，描边 1.5） ══ -->
-    <StreamGeometry x:Key="IconHome">M2,8 L8,3 L14,8 V14 A1,1 0 0 1 13,15 H3 A1,1 0 0 1 2,14 V8 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconHome">M5,3.5 H11 A2,2 0 0 1 13,5.5 V11.5 A2,2 0 0 1 11,13.5 H5 A2,2 0 0 1 3,11.5 V5.5 A2,2 0 0 1 5,3.5 Z M3,6.5 H13 M6.5,3.5 V2.5 M9.5,3.5 V2.5</StreamGeometry>
     <StreamGeometry x:Key="IconClock">M14,8 A6,6 0 1 0 2,8 A6,6 0 1 0 14,8 Z M8,4.5 V8 L10.5,9.5</StreamGeometry>
-    <StreamGeometry x:Key="IconNote">M4,2.5 H12 A1.5,1.5 0 0 1 13.5,4 V12 A1.5,1.5 0 0 1 12,13.5 H4 A1.5,1.5 0 0 1 2.5,12 V4 A1.5,1.5 0 0 1 4,2.5 Z M5,6 H11 M5,8.5 H11 M5,11 H9</StreamGeometry>
-    <StreamGeometry x:Key="IconTodo">M5.5,8.5 L7.5,10.5 L11.5,6 M5,2 H11 A3,3 0 0 1 14,5 V11 A3,3 0 0 1 11,14 H5 A3,3 0 0 1 2,11 V5 A3,3 0 0 1 5,2 Z</StreamGeometry>
-    <StreamGeometry x:Key="IconIssue">M8,2.5 L14,13.5 H2 Z M8,6.5 V9.5 M8,11.5 V11.51</StreamGeometry>
-    <StreamGeometry x:Key="IconProgress">M2,12 H14 M2,8 H10 M2,4 H7</StreamGeometry>
-    <StreamGeometry x:Key="IconSettings">M13,6.5 A5,5 0 0 0 3.5,4.5 M3,9.5 A5,5 0 0 0 12.5,11.5 M13,2.5 V6.5 H9 M3,13.5 V9.5 H7</StreamGeometry>
+    <StreamGeometry x:Key="IconNote">M5.4,2.8 H10.6 A1.4,1.4 0 0 1 12,4.2 V11.8 A1.4,1.4 0 0 1 10.6,13.2 H5.4 A1.4,1.4 0 0 1 4,11.8 V4.2 A1.4,1.4 0 0 1 5.4,2.8 Z M6,6 H10 M6,8.2 H10 M6,10.4 H8.4</StreamGeometry>
+    <StreamGeometry x:Key="IconTodo">M2.8,8 A5.2,5.2 0 1 1 13.2,8 A5.2,5.2 0 1 1 2.8,8 Z M5.8,8.2 L7.4,9.8 L10.2,6.6</StreamGeometry>
+    <StreamGeometry x:Key="IconIssue">M8,3.2 L3.4,12.5 H12.6 Z M8,7 V9.4 M8,11.2 V11.21</StreamGeometry>
+    <StreamGeometry x:Key="IconProgress">M3,12.5 L6.2,7 L8.6,10.2 L12.8,4 M3,13 H13</StreamGeometry>
+    <StreamGeometry x:Key="IconSettings">M5.8,8 A2.2,2.2 0 1 1 10.2,8 A2.2,2.2 0 1 1 5.8,8 Z M8,2.8 V4.2 M8,11.8 V13.2 M2.8,8 H4.2 M11.8,8 H13.2 M4.2,4.2 L5.2,5.2 M10.8,10.8 L11.8,11.8 M11.8,4.2 L10.8,5.2 M5.2,10.8 L4.2,11.8</StreamGeometry>
     <StreamGeometry x:Key="IconSync">M13.3,6 A5.5,5.5 0 0 0 2.7,6 M2.7,10 A5.5,5.5 0 0 0 13.3,10 M13.5,2.5 V6 H10 M2.5,13.5 V10 H6</StreamGeometry>
     <StreamGeometry x:Key="IconPlus">M8,3.5 V12.5 M3.5,8 H12.5</StreamGeometry>
     <StreamGeometry x:Key="IconClose">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
@@ -283,43 +285,30 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
+                            <!-- CR-B9 三轮：金标六个图标都画在 16×16 里，Stretch=None 才是一比一；
+                                 Uniform 会把各自包围盒撑满 16，粗细与留白全乱。描边 1.5，圆头圆角。 -->
                             <Path x:Name="Icon" Data="{Binding Icon}" Width="16" Height="16"
-                                  Stretch="Uniform"
-                                  Stroke="{DynamicResource NavInkDimBrush}" StrokeThickness="1.7"
+                                  Stretch="None"
+                                  Stroke="{DynamicResource NavInkDimBrush}" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   VerticalAlignment="Center"/>
                             <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Title}"
                                        Margin="10,0,0,0" VerticalAlignment="Center"
                                        FontSize="14"
                                        Foreground="{DynamicResource NavInkBrush}"/>
-                            <Border Grid.Column="2" CornerRadius="9"
-                                    Padding="6,0" VerticalAlignment="Center"
-                                    Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{DynamicResource NavCountBgBrush}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsHot}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource CritBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- CR-B9：金标 设计\105 的角标是一串灰数字（12px，用 NavCountInkBrush），不是药丸、更不是红底徽章。
+                                     逾期单独用一颗红点表达（106 §三：逾期红点只挂在「待办」上），两者可并存。 -->
+                                <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center"
+                                         Fill="{DynamicResource CritBrush}"
+                                         Visibility="{Binding IsHot, Converter={StaticResource BoolToVisibility}}"/>
                                 <TextBlock Text="{Binding CountText}"
                                            VerticalAlignment="Center"
                                            FontSize="{StaticResource FontLabel}"
-                                           Typography.NumeralAlignment="Tabular">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                            <Setter Property="Foreground" Value="{DynamicResource NavCountInkBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsHot}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource SwitchThumbBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Border>
+                                           Foreground="{DynamicResource NavCountInkBrush}"
+                                           Typography.NumeralAlignment="Tabular"
+                                           Visibility="{Binding CountText, Converter={StaticResource EmptyToCollapsed}}"/>
+                            </StackPanel>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -332,14 +321,20 @@
                             <Setter TargetName="Bg" Property="BorderThickness" Value="0"/>
                             <Setter TargetName="Bg" Property="Effect" Value="{StaticResource NavSelectedShadow}"/>
                             <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource NavSelInkBrush}"/>
-                            <Setter TargetName="Icon" Property="StrokeThickness" Value="1.95"/>
-                            <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource NavSelInkBrush}"/>
+                            <Setter TargetName="Icon" Property="StrokeThickness" Value="1.7"/>
+                            <!-- CR-B9：金标选中态只有"白底 + 字加粗 + 图标转强调色"，标题不变蓝。 -->
                             <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <!-- CR-B9：金标在「记录」与「工程进度」之间留 14px 组间距（前四项天天看，后两项偶尔进）。 -->
+            <DataTrigger Binding="{Binding StartsNewGroup}" Value="True">
+                <Setter Property="Margin" Value="0,14,0,0"/>
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
     <!-- 分组小标题（C2 .navgroup .lbl） -->
     <Style x:Key="NavGroupLabel" TargetType="TextBlock">

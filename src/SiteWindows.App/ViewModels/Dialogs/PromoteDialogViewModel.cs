@@ -1,11 +1,12 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 using SiteWindows.App.Services;
 using SiteWindows.Core.Models;
 
 namespace SiteWindows.App.ViewModels.Dialogs;
 
 /// <summary>
-/// F3「升格为任务」弹窗 VM（WPF 无关）。
+/// F3「转为待办」弹窗 VM（WPF 无关）。CR-B10 改名：原叫「升格为任务」——
+/// 「任务」是 CR-099 已退役的词，「升格」也不说来源与去向。Core 侧的历史文案不动（见实施报告）。
 /// 原文与发现照片由 Core 从源「记录」承接；此处只补待办字段。
 /// 确认态提示：源记录将归档并关联新任务，操作不可逆。
 /// </summary>
@@ -91,14 +92,14 @@ public sealed class PromoteDialogViewModel : ViewModelBase
     public ICommand ConfirmCommand { get; }
     public ICommand BackCommand { get; }
 
-    /// <summary>确认升格：PromotionDraft 只带可补字段；失败红条原样显示并退回编辑态。</summary>
+    /// <summary>确认转换：PromotionDraft 只带可补字段；失败红条原样显示并退回编辑态。</summary>
     public async Task<bool> SubmitAsync()
     {
         if (IsBusy) return false;
         ErrorText = "";
         if (!_card.CanPromote)
         {
-            ErrorText = "仅记录可升格为待办";
+            ErrorText = "仅记录可转为待办";
             return false;
         }
 
@@ -127,7 +128,7 @@ public sealed class PromoteDialogViewModel : ViewModelBase
                 NextAction = NextAction.Trim(),
             };
             await _host.Writer.PromoteAsync(_card.Id, draft);
-            _host.ShowToast("已升格为任务");
+            _host.ShowToast("已转为待办");
             await _host.RefreshAllAsync();
             _dismiss(true);
             return true;

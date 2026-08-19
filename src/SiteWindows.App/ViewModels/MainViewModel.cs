@@ -35,6 +35,9 @@ public sealed class NavItemViewModel : ViewModelBase
         set => Set(ref _countText, value);
     }
 
+    /// <summary>CR-B9：金标（设计\105）在「记录」与「工程进度」之间留一段组间距；本项为该组第一项。</summary>
+    public bool StartsNewGroup { get; internal set; }
+
     private bool _isHot;
     public bool IsHot
     {
@@ -102,6 +105,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
             ("settings", "设置", "IconSettings"));
         ProjectNav = BuildGroup(null);
         SystemNav = BuildGroup(null);
+        // 金标的分组断点：前四项是每天要看的，后两项是偶尔进的。
+        _navByKey["progress"].StartsNewGroup = true;
 
         Dossier = new DossierViewModel();
 
@@ -404,6 +409,10 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         _dirtyPages.Add("counts");
         _dirtyPages.Add("workbench");
         _dirtyPages.Add("stream");
+        // CR-B10：待办页此前**从来没有**被写后刷新过。TodoViewModel 自己的操作会就地 ApplyFilters，
+        // 所以看不出来；但凡从外部写入（新建弹窗、列表底部行内新建、卷宗里改截止/优先级），
+        // 待办列表就一直是旧的，要切页或等一次同步才更新。与 counts/workbench/stream 同级，无条件刷。
+        _dirtyPages.Add("todo");
         if (ItemTypeSemantics.IsSiteIssue(written)) _dirtyPages.Add("issues");
         _dirtyDossierIds.Add(written.Id);
     }
@@ -418,6 +427,8 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 await Workbench.LoadAsync(CancellationToken.None, includeSuggestions: false);
             if (_dirtyPages.Remove("stream") && Stream is not null)
                 await Stream.LoadAsync(CancellationToken.None);
+            if (_dirtyPages.Remove("todo") && Todo is not null)
+                await Todo.LoadAsync(CancellationToken.None);
             if (_dirtyPages.Remove("issues") && Issues is not null)
                 await Issues.LoadAsync(CancellationToken.None, includeAiReview: false);
             _dirtyPages.Clear();
@@ -565,6 +576,38 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
         Dossier.ShowUnfinishedStepsError(incompleteCount);
     }
 
+    /// <summary>
+    /// CR-B10：列表底部输入行的写入口。只建"一行字就够"的两类；
+    /// 缺的字段（截止 / 下一步 / 问题分类）由工作台的待补全建议接着追，这正是那条队列的用处。
+    /// </summary>
+    public async Task QuickCreateAsync(string canonicalType, string text)
+    {
+        var trimmed = (text ?? "").Trim();
+        if (_writer is null || trimmed.Length == 0) return;
+        if (canonicalType is not (ItemTypeSemantics.WorkTask or ItemTypeSemantics.WorkNote))
+            throw new ArgumentException($"行内新建不支持 {canonicalType}；问题必须选分类，走新建弹窗。", nameof(canonicalType));
+
+        var draft = new ItemDraft
+        {
+            CanonicalType = canonicalType,
+            ItemType = ItemTypeSemantics.LegacyTypeProjection(canonicalType),
+            Text = trimmed,
+        };
+        if (canonicalType is ItemTypeSemantics.WorkTask)
+        {
+            draft = draft with
+            {
+                CanonicalStatus = ItemTypeSemantics.Open,
+                Status = ItemTypeSemantics.LegacyStatusProjection(ItemTypeSemantics.Open),
+                Priority = "跟进",
+            };
+        }
+
+        var created = await _writer.CreateAsync(draft);
+        ShowToast(canonicalType is ItemTypeSemantics.WorkTask ? "已添加待办" : "已添加记录");
+        await RefreshAfterItemWriteAsync(created);
+    }
+
     /// <summary>启动：迁移/查询 → W3-B 提醒、备份、同步调度 → 页面与托盘状态。</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -609,6 +652,7 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 await _aiHost.EnsureDisabledClientAfterFailureAsync(factory, cancellationToken);
             }
             Dossier.Host = this;
+            Dossier.RequestClose = () => IsDrawerOpen = false;
 
             Stream = new TimeStreamViewModel(this, OpenDossier);
             Workbench = new WorkbenchViewModel(this, OpenDossier);

@@ -1,8 +1,7 @@
-﻿@using System.Collections.Specialized
+@using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Diagnostics
 @using System.Windows.Input
-@using System.Windows.Media
 @using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
 @implements IDisposable
@@ -14,186 +13,257 @@
 }
 else
 {
-  <div class="dhead">
-    <div class="dossier-title">
-      <h3>@Vm.TitleText</h3>
-      <div class="dossier-meta">
-        <span class="chip dim" style="border:1px solid @BrushCss(Vm.Item!.TypeBrush)">@Vm.Item.TypeLabel</span>
-        @if (!string.IsNullOrEmpty(Vm.Item.StatusText))
-        {
-          <span class="kind"><i style="background:@BrushCss(Vm.Item.StatusDot)"></i>@Vm.Item.StatusText</span>
-        }
-        @if (!string.IsNullOrEmpty(Vm.Item.SourceText))
-        {
-          <span class="hint">@Vm.Item.SourceText</span>
-        }
-      </div>
-    </div>
-    <div class="acts-inline">
-      <button type="button" class="qbtn" @onclick="() => Exec(Vm.EditCommand)">编辑</button>
-      <button type="button" class="icon-close" title="关闭卷宗" aria-label="关闭卷宗"
-              @onclick="() => Exec(Context.App.CloseDrawerCommand)">×</button>
-    </div>
+  <div class="td-phd">
+    <button type="button" class="td-x" title="隐藏详细信息" aria-label="隐藏详细信息"
+            @onclick="() => Exec(Context.App.CloseDrawerCommand)">✕</button>
   </div>
 
-  <div class="dbody">
+  <div class="td-body">
     @if (!string.IsNullOrEmpty(Vm.ErrorText))
     {
       <div class="err">@Vm.ErrorText</div>
     }
 
-    @if (Vm.HasChecklist)
-    {
-      <div class="dcard">
-        <div class="set-row" style="border:0;padding:0 0 8px">
-          <b>下一步清单</b>
-          <span class="hint">@Vm.Item.NextStepProgressText</span>
-        </div>
+    <section class="td-card td-titlecard">
+      <div class="td-titlerow">
+        @if (Vm.CanClose)
+        {
+          <button type="button" class="td-circle" title="完成闭环" aria-label="完成闭环"
+                  @onclick="() => Exec(Vm.CloseCommand)"></button>
+        }
+        else
+        {
+          <span class="td-circle @(Vm.Item!.IsClosed ? "on" : null)"></span>
+        }
+        <button type="button" class="td-name" @onclick="() => Exec(Vm.EditCommand)">@Vm.TitleText</button>
+        @if (Vm.CanStar)
+        {
+          <button type="button" class="td-star @(Vm.IsImportant ? "on" : null)" title="督办" aria-label="督办"
+                  @onclick="() => Exec(Vm.ToggleStarCommand)">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="@(Vm.IsImportant ? "currentColor" : "none")" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+          </button>
+        }
+      </div>
+      @if (Vm.HasChecklist)
+      {
         @foreach (var step in AppThread.Snapshot(Vm.ChecklistSteps))
         {
-          <div class="step @(step.IsDone ? "dim" : null)">
-            <button type="button" class="ringbtn" disabled="@(!step.CanToggle)"
-                    @onclick="() => Exec(step.ToggleCommand, step)">
-              <span class="ring @(step.IsDone ? "done" : null)"></span>
-            </button>
-            <span class="t">@step.Text</span>
+          var stepIndex = step.Index;
+          var stepText = step.Text;
+          var stepDone = step.IsDone;
+          <div class="td-step @(stepDone ? "done" : null)">
+            @if (step.CanToggle)
+            {
+              <button type="button" class="td-sring" title="标记为完成" aria-label="标记为完成"
+                      @onclick="() => { ClosePopups(); Exec(Vm.ToggleStepCommand, stepIndex); }"></button>
+            }
+            else
+            {
+              <span class="td-sring @(stepDone ? "on" : null)"></span>
+            }
+            @if (_editIndex == stepIndex)
+            {
+              <input @key="_editGen" class="td-step-input" type="text" value="@stepText" autocomplete="off" spellcheck="false"
+                     @oninput="OnEditInput" @onkeydown="e => OnEditKey(e, stepIndex)" @onblur="() => CommitEdit(stepIndex)" />
+            }
+            else
+            {
+              <button type="button" class="td-step-text" @onclick="() => BeginEdit(stepIndex, stepText)">@stepText</button>
+            }
+            @if (Vm.CanAddStep)
+            {
+              <div class="td-step-morewrap">
+                <button type="button" class="td-step-more" title="步骤选项" aria-label="步骤选项"
+                        @onclick="() => ToggleStepMenu(stepIndex)">⋮</button>
+                @if (_stepMenu == stepIndex)
+                {
+                  <div class="td-menu td-step-menu">
+                    <button type="button" class="td-menu-item" @onclick="() => { _stepMenu = -1; Exec(Vm.ToggleStepCommand, stepIndex); }">
+                      @(stepDone ? "标记为未完成" : "标记为完成")
+                    </button>
+                    <button type="button" class="td-menu-item danger" @onclick="() => { _stepMenu = -1; Exec(Vm.DeleteStepCommand, stepIndex); }">删除</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+      else if (Vm.HasSingleNextAction)
+      {
+        <div class="td-step">
+          @if (Vm.CanAddStep)
+          {
+            <button type="button" class="td-sring" title="标记为完成" aria-label="标记为完成"
+                    @onclick="() => { ClosePopups(); Exec(Vm.ToggleStepCommand, 0); }"></button>
+          }
+          else
+          {
+            <span class="td-sring"></span>
+          }
+          @if (_editIndex == 0)
+          {
+            <input @key="_editGen" class="td-step-input" type="text" value="@Vm.SingleNextActionText" autocomplete="off" spellcheck="false"
+                   @oninput="OnEditInput" @onkeydown="e => OnEditKey(e, 0)" @onblur="() => CommitEdit(0)" />
+          }
+          else
+          {
+            <button type="button" class="td-step-text" @onclick="() => BeginEdit(0, Vm.SingleNextActionText)">@Vm.SingleNextActionText</button>
+          }
+          @if (Vm.CanAddStep)
+          {
+            <div class="td-step-morewrap">
+              <button type="button" class="td-step-more" title="步骤选项" aria-label="步骤选项"
+                      @onclick="() => ToggleStepMenu(0)">⋮</button>
+              @if (_stepMenu == 0)
+              {
+                <div class="td-menu td-step-menu">
+                  <button type="button" class="td-menu-item" @onclick="() => { _stepMenu = -1; Exec(Vm.ToggleStepCommand, 0); }">标记为完成</button>
+                  <button type="button" class="td-menu-item danger" @onclick="() => { _stepMenu = -1; Exec(Vm.DeleteStepCommand, 0); }">删除</button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (Vm.CanAddStep)
+      {
+        <div class="td-addstep">
+          <span class="plus" aria-hidden="true">+</span>
+          <input @key="_addGen" class="td-add-input" type="text"
+                 placeholder="@Vm.AddStepPlaceholder" value="" autocomplete="off" spellcheck="false"
+                 @oninput="OnAddInput" @onkeydown="OnAddKey" />
+        </div>
+      }
+    </section>
+
+    @if (Vm.Item!.CanSchedule)
+    {
+      <div class="td-card td-tile td-pop @(Vm.DueIsLate ? "late" : Vm.HasDue ? "on" : null)">
+        <button type="button" class="td-tile-hit" @onclick="() => ToggleFlyout(ref _dueOpen)">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+          @(Vm.HasDue ? Vm.DueLabel : "添加截止日期")
+        </button>
+        @if (Vm.HasDue)
+        {
+          <button type="button" class="td-clr" title="清除截止日期" aria-label="清除截止日期"
+                  @onclick="() => { _dueOpen = false; Exec(Vm.ClearDueCommand); }">×</button>
+        }
+        @if (_dueOpen)
+        {
+          <div class="td-flyout">
+            <button type="button" class="td-menu-item" @onclick='() => PickDue("today")'>今天</button>
+            <button type="button" class="td-menu-item" @onclick='() => PickDue("tomorrow")'>明天</button>
+            <button type="button" class="td-menu-item" @onclick='() => PickDue("nextweek")'>下周</button>
+            <label class="td-fly-date">选择日期
+              <input type="date" @onchange="OnDueInput" />
+            </label>
+          </div>
+        }
+      </div>
+
+      <div class="td-card td-tile td-pop @(Vm.HasRemind ? "on" : null)">
+        <button type="button" class="td-tile-hit" @onclick="() => ToggleFlyout(ref _remindOpen)">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8.4" r="4.6"/><path d="M8 6.2v2.6l1.8 1.1M5.6 3.2h4.8"/></svg>
+          @(Vm.HasRemind ? Vm.RemindLabel : "提醒我")
+        </button>
+        @if (Vm.HasRemind)
+        {
+          <button type="button" class="td-clr" title="清除提醒" aria-label="清除提醒"
+                  @onclick="() => { _remindOpen = false; Exec(Vm.ClearRemindCommand); }">×</button>
+        }
+        @if (_remindOpen)
+        {
+          <div class="td-flyout">
+            <button type="button" class="td-menu-item" @onclick='() => PickRemind("hour")'>1 小时后</button>
+            <button type="button" class="td-menu-item" @onclick='() => PickRemind("tonight")'>今晚 20:00</button>
+            <button type="button" class="td-menu-item" @onclick='() => PickRemind("tomorrow")'>明早 08:00</button>
+            <label class="td-fly-date">选择日期和时间
+              <input type="datetime-local" @onchange="OnRemindInput" />
+            </label>
           </div>
         }
       </div>
     }
-    else
-    {
-      <div class="dcard next-card">
-        <div class="set-row" style="border:0;padding:0">
-          <b>下一步</b><span class="hint">尚未填写</span>
-        </div>
-      </div>
-    }
 
-    @if (Vm.CanClose)
+    @if (Vm.ShowIssueTiles)
     {
-      <button type="button" class="btn next" @onclick="() => Exec(Vm.EditCommand)">
-        <span aria-hidden="true">＋</span>下一步
+      <button type="button" class="td-card td-tile @(Vm.HasCategory ? "on" : null)" @onclick="() => Exec(Vm.EditCommand)">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.4 12.2V6.4L8 3.6l4.6 2.8v5.8H3.4z"/></svg>
+        @(Vm.HasCategory ? Vm.CategoryLabel : "添加分类")
+      </button>
+      <button type="button" class="td-card td-tile @(Vm.HasSiteArea ? "on" : null)" @onclick="() => Exec(Vm.EditCommand)">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 13s4-3.3 4-5.9A4 4 0 1 0 4 7.1C4 9.7 8 13 8 13z"/><circle cx="8" cy="7.1" r="1.2"/></svg>
+        @(Vm.HasSiteArea ? Vm.SiteAreaLabel : "添加部位")
+      </button>
+      <button type="button" class="td-card td-tile @(Vm.HasSeverity ? "late" : null)" @onclick="() => Exec(Vm.EditCommand)">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 3.2 3.4 12.4h9.2L8 3.2z"/><path d="M8 7v2.2M8 11h.01"/></svg>
+        @(Vm.HasSeverity ? Vm.SeverityLabel : "添加严重度")
       </button>
     }
 
-    <div class="dcard">
-      @foreach (var row in AppThread.Snapshot(Vm.InfoRows))
-      {
-        if (row.Value != "—")
-        {
-          <div class="set-kv"><span class="k">@row.Key</span><span class="v">@row.Value</span></div>
-        }
-      }
-    </div>
-
-    <div class="dossier-footnote">
-      <div class="footnote-label">记录脚注</div>
-      <div class="dtext">@BodyText(Vm.Item.Text, Vm.TitleText)</div>
-
+    <div class="td-card td-tile @(Vm.HasPhotos ? "on" : null)">
+      <button type="button" class="td-tile-hit" @onclick="() => Exec(Vm.AddFilesCommand)">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.6 7.2v4.2a2.4 2.4 0 0 0 4.8 0V5.6a1.8 1.8 0 0 0-3.6 0v5.4a1.2 1.2 0 0 0 2.4 0V7.2"/></svg>
+        @(Vm.HasPhotos ? $"{Vm.Item.Photos.Count} 个文件" : "添加文件")
+      </button>
       @if (Vm.HasPhotos)
       {
-        <div class="dphotos">
-          @foreach (var photo in AppThread.Snapshot(Vm.Item.Photos))
+        <div class="td-thumbs">
+          @foreach (var photo in AppThread.Snapshot(Vm.Item.Photos).Take(3))
           {
             var src = Context.Photos.ImgSrc(photo);
             if (src is not null)
             {
               <img src="@src" alt="" @onclick="() => OpenPhoto(photo)" />
             }
-            else if (photo.Exists)
-            {
-              <i class="ph-cap" title="超出内联上限" @onclick="() => OpenPhoto(photo)"></i>
-            }
-            else
-            {
-              <i class="ph-miss">照片缺失</i>
-            }
-          }
-        </div>
-      }
-
-      <h4 style="margin-top:16px">时间线</h4>
-      @if (Vm.TimelineEmpty)
-      {
-        <div class="hint" style="margin-top:8px">暂无时间线记录</div>
-      }
-      @foreach (var sec in AppThread.Snapshot(Vm.TimelineSections))
-      {
-        <div class="tl-sec">
-          <b>@sec.Header</b>
-          @foreach (var e in AppThread.Snapshot(sec.Entries))
-          {
-            <div class="tl-row">
-              <span class="tl-t">@e.TimeText</span>
-              <div>
-                <span class="chip dim">@e.ActionLabel</span>
-                @if (!string.IsNullOrEmpty(e.ByText))
-                {
-                  <span class="hint">@e.ByText</span>
-                }
-                @if (!string.IsNullOrEmpty(e.Content))
-                {
-                  <div class="tl-c">@e.Content</div>
-                }
-              </div>
-            </div>
           }
         </div>
       }
     </div>
 
-    @* CR-100：待补全豁免的唯一撤销入口——队列里按了「不补全」之后，回到这里可以反悔。 *@
-    @if (Vm.CanToggleCompletionIgnored)
-    {
-      <div class="set-row" style="margin-top:16px">
-        <div class="acts-inline">
-          <button type="button" class="btn second" @onclick="() => Exec(Vm.ToggleCompletionIgnoredCommand)">
-            @Vm.CompletionIgnoreToggleText
-          </button>
-        </div>
-        <span class="hint">@Vm.CompletionIgnoreHint</span>
-      </div>
-    }
-
+    <div class="td-card td-note @(Vm.HasNote ? "filled" : null)">
+      <textarea @key="_noteGen" class="td-note-input" rows="4" placeholder="添加备注"
+                value="@Vm.DisplayNote" @oninput="OnNoteInput" @onblur="OnNoteBlur"></textarea>
+    </div>
   </div>
 
-  @if (Vm.CanClose)
-  {
-    <div class="dossier-footer">
-      <button type="button" class="btn second" @onclick="Postpone">
-        <span class="action-icon" aria-hidden="true">◷</span>推迟
+  <div class="td-foot">
+    <span>@Vm.CreatedFooterText</span>
+    @if (Vm.CanDelete)
+    {
+      <button type="button" class="td-trash" title="删除任务" aria-label="删除任务"
+              @onclick="() => Exec(Vm.DeleteCommand)">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.6 4.6h8.8M6 4.6V3.4h4v1.2M5.2 6.2l.4 6.2h4.8l.4-6.2"/></svg>
       </button>
-      <button type="button" class="btn primary" @onclick="() => Exec(Vm.CloseCommand)">
-        <span class="action-icon" aria-hidden="true">✓</span>完成闭环
-      </button>
-      <button type="button" class="btn danger" @onclick="() => Exec(Vm.TerminateCommand)">
-        <span class="action-icon" aria-hidden="true">×</span>终止
-      </button>
-      @if (!string.IsNullOrEmpty(Vm.IncompleteStepText))
-      {
-        <span class="hint footer-hint">@Vm.IncompleteStepText</span>
-      }
-    </div>
-  }
+    }
+  </div>
 }
 
 @code {
     private DossierViewModel? Vm => Context.App.Dossier;
     private readonly List<INotifyPropertyChanged> _inpc = [];
     private readonly List<INotifyCollectionChanged> _cols = [];
+    private int _addGen;
+    private string _addDraft = "";
+    private string? _addItemId;
+    private int _stepMenu = -1;
+    private int _editIndex = -1;
+    private int _editGen;
+    private string _editDraft = "";
+    private bool _dueOpen;
+    private bool _remindOpen;
+    private int _noteGen;
+    private string _noteDraft = "";
 
     // CR-B9 P1-2：这里必须**就地**订阅，不能 Post。
-    //
     // MainViewModel.OpenDossier 的顺序是「IsDrawerOpen = true」→「Dossier.LoadAsync(card)」。
-    // 前一句在应用线程上同步触发一次渲染，本组件就在那一刻被创建；若把 HookAll 投递到队列里，
-    // 紧随其后的 LoadAsync（Item = card、BuildChecklist、库查询若同步完成则连 BuildInfoRows /
-    // 时间线一并跑完）就全部发生在订阅之前 —— 所有 PropertyChanged / CollectionChanged 全丢，
-    // 之后再没人通知，卷宗永远停在「正在载入卷宗…」。今日页首条必现，记录页因为库查询真异步而侥幸躲过。
-    //
-    // HookAll 只挂/摘事件，不执行命令、不开模态，正是 AppThread.RunOrPost 注释里点名的那类收尾动作
-    // （Dispose 早就这么用）；不触碰 R1「命令一律投递」的那条纪律。
-    protected override void OnInitialized() => AppThread.RunOrPost(HookAll);
+    // HookAll 只挂/摘事件，不执行命令、不开模态。
+    protected override void OnInitialized()
+    {
+        AppThread.RunOrPost(HookAll);
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void HookAll()
     {
@@ -230,8 +300,119 @@ else
     private void OnVmChanged(object? s, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DossierViewModel.Item) or nameof(DossierViewModel.HasItem))
+        {
             HookAll();
+            ResetAddFieldIfItemChanged();
+        }
+        ClosePopups();
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ResetAddFieldIfItemChanged()
+    {
+        var id = Vm?.Item?.Id;
+        if (id == _addItemId) return;
+        _addItemId = id;
+        _addDraft = "";
+        _addGen++;
+        _noteDraft = Vm?.DisplayNote ?? "";
+        _noteGen++;
+        _editIndex = -1;
+        ClosePopups();
+    }
+
+    private void ClosePopups()
+    {
+        _stepMenu = -1;
+        _dueOpen = false;
+        _remindOpen = false;
+    }
+
+    private void ToggleFlyout(ref bool open)
+    {
+        var next = !open;
+        ClosePopups();
+        open = next;
+    }
+
+    private void ToggleStepMenu(int index)
+    {
+        var next = _stepMenu == index ? -1 : index;
+        ClosePopups();
+        _stepMenu = next;
+    }
+
+    private void BeginEdit(int index, string text)
+    {
+        if (Vm is null || !Vm.CanAddStep) return;
+        ClosePopups();
+        _editIndex = index;
+        _editDraft = text;
+        _editGen++;
+    }
+
+    private void OnEditInput(ChangeEventArgs e) => _editDraft = e.Value as string ?? "";
+
+    private void OnEditKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e, int index)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        CommitEdit(index);
+    }
+
+    private void CommitEdit(int index)
+    {
+        if (_editIndex != index || Vm is null) return;
+        var text = _editDraft;
+        _editIndex = -1;
+        Exec(Vm.RenameStepCommand, (index, text));
+    }
+
+    private void PickDue(string kind)
+    {
+        _dueOpen = false;
+        Exec(Vm!.SetDuePresetCommand, kind);
+    }
+
+    private void PickRemind(string kind)
+    {
+        _remindOpen = false;
+        Exec(Vm!.SetRemindPresetCommand, kind);
+    }
+
+    private void OnDueInput(ChangeEventArgs e)
+    {
+        var value = e.Value as string ?? "";
+        if (value.Length == 0) return;
+        _dueOpen = false;
+        Exec(Vm!.SetDueInputCommand, value);
+    }
+
+    private void OnRemindInput(ChangeEventArgs e)
+    {
+        var value = e.Value as string ?? "";
+        if (value.Length == 0) return;
+        _remindOpen = false;
+        Exec(Vm!.SetRemindInputCommand, value);
+    }
+
+    private void OnNoteInput(ChangeEventArgs e) => _noteDraft = e.Value as string ?? "";
+
+    private void OnNoteBlur()
+    {
+        if (Vm is null) return;
+        Exec(Vm.SaveNoteCommand, _noteDraft);
+    }
+
+    private void OnAddInput(ChangeEventArgs e) => _addDraft = e.Value as string ?? "";
+
+    private void OnAddKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        var text = _addDraft.Trim();
+        if (text.Length == 0 || Vm is null) return;
+        _addDraft = "";
+        _addGen++;
+        Exec(Vm.AddStepCommand, text);
     }
 
     private void OnCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
@@ -243,38 +424,11 @@ else
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));
 
-    private void Postpone()
-    {
-        if (Vm?.Item is not { } item || Context.App.Workbench is not { } workbench) return;
-        var reminder = new ReminderItemViewModel
-        {
-            Card = item,
-            Title = Vm.TitleText,
-            TimeText = "",
-        };
-        Exec(workbench.PostponeCommand, reminder);
-    }
-
-    /// <summary>P7：第一行 trim 后与标题完全相等则跳过该行；只做字符串相等。</summary>
-    private static string BodyText(string? text, string title)
-    {
-        if (string.IsNullOrEmpty(text)) return "";
-        var raw = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        var nl = raw.IndexOf('\n');
-        var first = (nl < 0 ? raw : raw[..nl]).Trim();
-        if (first == title.Trim())
-            return nl < 0 ? "" : raw[(nl + 1)..];
-        return text;
-    }
-
-    private static string BrushCss(Brush? brush) =>
-        brush is SolidColorBrush s ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : "var(--ink3)";
-
     private static void OpenPhoto(PhotoViewModel photo)
     {
         if (!photo.Exists || string.IsNullOrEmpty(photo.FullPath)) return;
         try { Process.Start(new ProcessStartInfo(photo.FullPath) { UseShellExecute = true }); }
-        catch { /* 打开失败静默忽略，与 DossierDrawer.OnPhotoClick 同 */ }
+        catch { /* 打开失败静默忽略 */ }
     }
 
     public void Dispose() => AppThread.RunOrPost(ClearHooks);

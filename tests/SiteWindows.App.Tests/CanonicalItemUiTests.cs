@@ -233,7 +233,7 @@ public sealed class CanonicalItemUiTests
 
         var rejectPromote = new PromoteDialogViewModel(host, issue, _ => { });
         Assert.IsFalse(await rejectPromote.SubmitAsync());
-        StringAssert.Contains(rejectPromote.ErrorText, "仅记录可升格为待办");
+        StringAssert.Contains(rejectPromote.ErrorText, "仅记录可转为待办");
     }
 
     /// <summary>
@@ -332,6 +332,13 @@ public sealed class CanonicalItemUiTests
         public Task RefreshAfterItemWriteAsync(SiteItem written) => Task.CompletedTask;
         public Task RefreshAfterItemWritesAsync(IReadOnlyList<SiteItem> written) => Task.CompletedTask;
         public Task OpenDossierWithChecklistGuardAsync(ItemCardViewModel card, int incompleteCount) => Task.CompletedTask;
+        public List<(string Type, string Text)> QuickCreates { get; } = [];
+        public Task QuickCreateAsync(string canonicalType, string text)
+        {
+            QuickCreates.Add((canonicalType, text));
+            return Task.CompletedTask;
+        }
+        public Task CloseQuietlyAsync(ItemCardViewModel card) => Task.CompletedTask;
         public void ShowToast(string message) { }
         public Task<AiPrefillSuggestion> PrefillAsync(string text, CancellationToken cancellationToken = default) =>
             Task.FromResult(new AiPrefillSuggestion("", "", "", "", "", "", "rule"));

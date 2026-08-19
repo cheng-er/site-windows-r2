@@ -21,6 +21,7 @@ public sealed class IssueWallCardViewModel
     /// <summary>复查超期（due &lt; 今天且未闭环）红标。</summary>
     public bool IsDueLate { get; init; }
     public ICommand? OpenCommand { get; set; }
+    public ICommand? RingCommand { get; set; }
 }
 
 /// <summary>问题墙四列之一（安全/质量/进度/协调，固定顺序固定色）。</summary>
@@ -222,6 +223,19 @@ public sealed class IssuesViewModel : ViewModelBase
         else if (p is ClosedIssueRowViewModel c) _openDossier(c.Card);
     });
 
+    private ICommand? _ringCommand;
+    public ICommand RingCommand => _ringCommand ??= new RelayCommand(p =>
+    {
+        if (p is not IssueWallCardViewModel wall) return;
+        if (!wall.Card.CanClose) return;
+        if (wall.Card.IncompleteNextStepCount > 0)
+        {
+            _ = _host.OpenDossierWithChecklistGuardAsync(wall.Card, wall.Card.IncompleteNextStepCount);
+            return;
+        }
+        AppInteraction.Current.ShowCloseItem(_host, wall.Card);
+    });
+
     public async Task LoadAsync(
         CancellationToken cancellationToken = default,
         bool includeAiReview = true)
@@ -340,6 +354,7 @@ public sealed class IssuesViewModel : ViewModelBase
             DueText = dueDay is { } d ? $"复查 {d.Month}-{d.Day}" : "复查 —",
             IsDueLate = dueDay is { } dd && dd < today,
             OpenCommand = OpenCommand,
+            RingCommand = RingCommand,
         };
     }
 

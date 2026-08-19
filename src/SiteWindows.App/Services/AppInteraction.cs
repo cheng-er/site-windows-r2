@@ -23,6 +23,9 @@ public interface IAppInteraction
     bool ShowWebDavConfig(SyncConfigService service, IWriteHost host);
     bool Confirm(string message, string caption = "确认");
     void Alert(string title, string message);
+
+    /// <summary>系统文件选择框（对标 To Do Add file），取消则空列表。</summary>
+    IReadOnlyList<string> PickFiles();
 }
 
 public sealed class AppInteraction : IAppInteraction
@@ -58,4 +61,17 @@ public sealed class AppInteraction : IAppInteraction
 
     public void Alert(string title, string message) =>
         PlaceholderWindow.Show(title, message);
+
+    public IReadOnlyList<string> PickFiles()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "添加文件",
+            Multiselect = true,
+            CheckFileExists = true,
+        };
+        return dialog.ShowDialog(Application.Current?.MainWindow) == true
+            ? dialog.FileNames
+            : [];
+    }
 }

@@ -38,37 +38,35 @@
       </div>
       @foreach (var card in AppThread.Snapshot(col.Cards))
       {
-        <div class="row" @onclick="() => Exec(card.OpenCommand, card)">
-          @* 圈是紧迫度指示，不是按钮：问题的闭环在卷宗抽屉里走「完成闭环」。 *@
-          <span class="ringpad"><span class="ring @(card.IsDueLate ? "crit" : null)"></span></span>
+        <div class="row @(IsOpenItem(card.Card.Id) ? "on" : null)" @onclick="() => Exec(card.OpenCommand, card)">
+          <button type="button" class="ringbtn" title="完成闭环"
+                  @onclick="() => Exec(card.RingCommand, card)" @onclick:stopPropagation="true">
+            <span class="ring @(card.IsDueLate ? "crit" : null)"></span>
+          </button>
           <div class="body">
             <span class="t">@card.Title</span>
+            @* CR-B9 二轮：金标这一行是「严重度 · 发现 N 天」的淡灰小字，没有类型徽标也没有色块；
+               到期若有，按金标写成本行的砖红药丸。 *@
             <span class="m">
-              <span class="kind"><i class="crit"></i>问题</span>
-              <span>·</span>
-              @if (card.SeverityText == "一般")
+              @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
               {
-                <span class="chip dim">一般</span>
+                @if (card.IsDueLate)
+                {
+                  <span class="due">@card.DueText</span>
+                }
+                else
+                {
+                  <span>@card.DueText</span>
+                }
               }
-              else
-              {
-                <span class="chip" style="color:@BrushCss(card.SeverityBrush);background:@(BrushCss(card.SeverityBrush))1A">@card.SeverityText</span>
-              }
+              <span>@card.SeverityText</span>
               @if (!string.IsNullOrEmpty(card.SiteAreaText) && !card.SiteAreaText.TrimEnd().EndsWith("—"))
               {
-                <span>·</span>
                 <span>@card.SiteAreaText</span>
               }
-              <span>·</span>
               <span>@card.FoundDaysText</span>
             </span>
           </div>
-          <span class="duecol">
-            @if (!string.IsNullOrEmpty(card.DueText) && !card.DueText.TrimEnd().EndsWith("—"))
-            {
-              <b class="@(card.IsDueLate ? "crit" : null)">@card.DueText</b>
-            }
-          </span>
         </div>
       }
     }
@@ -258,6 +256,7 @@
         ClearHooks();
         if (Vm is null) return;
         HookInpc(Vm);
+        HookInpc(Context.App.Dossier);
         HookCol(Vm.Columns);
         HookCol(Vm.MonthCategoryRows);
         HookCol(Vm.MonthCategoryLegend);
@@ -296,6 +295,10 @@
         HookAll();
         _ = InvokeAsync(StateHasChanged);
     }
+
+    // CR-B9 三轮：金标里被打开的那条要转淡蓝描边。Dossier 已挂进 HookAll，Item 一换就重渲染。
+    private bool IsOpenItem(string? id) =>
+        Context.App.IsDrawerOpen && id is not null && Context.App.Dossier.Item?.Id == id;
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));

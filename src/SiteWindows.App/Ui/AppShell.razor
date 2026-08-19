@@ -1,4 +1,4 @@
-@using System.ComponentModel
+﻿@using System.ComponentModel
 @using System.Windows.Input
 @using SiteWindows.App.Services
 @using SiteWindows.App.ViewModels
@@ -27,13 +27,7 @@
     <SettingsLive @key="Context.App.CurrentPage" />
   }
 
-  @if (Context.App.IsDrawerOpen)
-  {
-    <aside class="detail dossier-detail">
-      <DossierLive />
-    </aside>
-  }
-
+  <DossierPane />
   <DialogHost />
 </div>
 
@@ -55,11 +49,19 @@
     {
         Context.App.PropertyChanged += OnAppChanged;
         ThemeService.Changed += OnThemeChanged;
+        if (Context.App.ItemsHub is { } hub)
+            hub.PropertyChanged += OnHubChanged;
         IsDark = ThemeService.IsDark(ThemeService.CurrentMode);
     }
 
     private void OnAppChanged(object? sender, PropertyChangedEventArgs e) =>
         _ = InvokeAsync(StateHasChanged);
+
+    private void OnHubChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ItemsHubViewModel.RequestedMode))
+            _ = InvokeAsync(StateHasChanged);
+    }
 
     private void OnThemeChanged() => _ = InvokeAsync(() =>
     {
@@ -76,5 +78,7 @@
     {
         Context.App.PropertyChanged -= OnAppChanged;
         ThemeService.Changed -= OnThemeChanged;
+        if (Context.App.ItemsHub is { } hub)
+            hub.PropertyChanged -= OnHubChanged;
     }
 }

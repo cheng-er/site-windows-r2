@@ -89,4 +89,6 @@ public sealed class BlazorAppInteraction : IAppInteraction
     public bool Confirm(string message, string caption = "确认") => _fallback.Confirm(message, caption);
 
     public void Alert(string title, string message) => _fallback.Alert(title, message);
+
+    public IReadOnlyList<string> PickFiles() => _fallback.PickFiles();
 }

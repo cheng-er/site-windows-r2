@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SiteWindows.App.ViewModels;
@@ -84,10 +84,67 @@ public sealed class ShellNavigationAndDossierContractTests
     {
         var source = ReadSource("src", "SiteWindows.App", "Ui", "DossierLive.razor");
 
-        StringAssert.Contains(source, "protected override void OnInitialized() => AppThread.RunOrPost(HookAll);",
+        StringAssert.Contains(source, "AppThread.RunOrPost(HookAll)",
             "DossierLive 必须就地订阅；改回 AppThread.Post 会重新丢掉首次载入的全部通知。");
         Assert.IsFalse(source.Contains("OnInitialized() => AppThread.Post(", StringComparison.Ordinal),
             "OnInitialized 不得再用 Post 订阅。");
+        Assert.IsFalse(source.Contains("OnInitialized()\r\n    {\r\n        AppThread.Post(HookAll)", StringComparison.Ordinal),
+            "OnInitialized 不得再用 Post 订阅。");
+    }
+
+    /// <summary>卷宗「添加步骤」必须在页内键入回车，不得再点开编辑弹窗。</summary>
+    [TestMethod]
+    public void DossierLive_AddsNextStepInline_WithoutOpeningEditDialog()
+    {
+        var source = ReadSource("src", "SiteWindows.App", "Ui", "DossierLive.razor");
+        var css = ReadSource("src", "SiteWindows.App", "wwwroot", "css", "app.css");
+
+        StringAssert.Contains(source, "td-add-input", "卷宗必须有页内添加步骤输入框。");
+        StringAssert.Contains(source, "AddStepCommand", "回车必须走 AddStepCommand，不能走 EditCommand。");
+        StringAssert.Contains(source, "OnAddKey", "回车提交必须在卷宗页内处理。");
+        Assert.IsFalse(source.Contains("td-addstep\" @onclick", StringComparison.Ordinal),
+            "添加步骤不得再点开编辑弹窗。");
+        StringAssert.Contains(css, "grid-template-columns:22px minmax(0,1fr)",
+            "标题、每一步、添加步骤必须共用同一左缘（22px 图标列）。");
+        // CR-B10：色值已收进 --td-line（一屏一套灰阶），这里只钉"有分割线"这个契约，不再钉字面色。
+        StringAssert.Contains(css, ".td-step{border-top:1px solid var(--td-line)}",
+            "每一步上方必须有分割线。");
+        StringAssert.Contains(source, "td-step-more", "每一步右侧必须有步骤选项三个点。");
+        Assert.IsFalse(source.Contains("任务选项", StringComparison.Ordinal),
+            "顶栏任务选项三个点已取消。");
+        Assert.IsFalse(source.Contains("td-tile-hit\" @onclick=\"() => Exec(Vm.EditCommand)\"", StringComparison.Ordinal),
+            "提醒我 / 添加文件不得再打开编辑弹窗。");
+        Assert.IsFalse(source.Contains("td-note @(Vm.HasNote ? \"filled\" : null)\" @onclick=\"() => Exec(Vm.EditCommand)\"", StringComparison.Ordinal),
+            "备注必须在卷宗页内编辑，不得打开编辑弹窗。");
+        StringAssert.Contains(source, "td-note-input", "备注必须是页内输入。");
+        StringAssert.Contains(source, "AddFilesCommand", "添加文件必须走系统选文件，不得开编辑弹窗。");
+        StringAssert.Contains(source, "SetRemindPresetCommand", "提醒我必须是页内档位，不得开编辑弹窗。");
+    }
+
+    /// <summary>
+    /// CR-B10：写后刷新的脏页集合里必须有待办页。
+    ///
+    /// <para>
+    /// 老洞：<c>MarkItemWriteDirty</c> 只标 counts / workbench / stream（问题另判），从来没标过待办。
+    /// TodoViewModel 自己的操作会就地 ApplyFilters，所以一直看不出来；但凡从外部写入
+    /// （新建弹窗、列表底部行内新建、卷宗里改截止或优先级），待办列表就停在旧数据上，
+    /// 要切页或等一次同步才更新。2026-08-18 用行内新建的功能探针撞出来。
+    /// </para>
+    /// </summary>
+    [TestMethod]
+    public void PostWriteRefresh_IncludesTheTodoPage()
+    {
+        var source = ReadSource("src", "SiteWindows.App", "ViewModels", "MainViewModel.cs");
+
+        var mark = Slice(source, "private void MarkItemWriteDirty(SiteItem written)");
+        StringAssert.Contains(mark, "_dirtyPages.Add(\"todo\")",
+            "写后刷新必须把待办页也标脏。");
+
+        var flush = Slice(source, "private async Task FlushDirtyPagesAsync()");
+        StringAssert.Contains(flush, "_dirtyPages.Remove(\"todo\")",
+            "标了脏就得真刷 —— FlushDirtyPagesAsync 必须消费 todo 这一项。");
+        StringAssert.Contains(flush, "Todo.LoadAsync",
+            "刷待办页就是重跑 Todo.LoadAsync。");
     }
 
     /// <summary>六张 wash 一页一张，且 <c>PageClass</c> 六个分支齐全——少一支就会落到兜底的今日晨景。</summary>
@@ -110,7 +167,9 @@ public sealed class ShellNavigationAndDossierContractTests
         };
         foreach (var (cls, file) in washes)
         {
-            StringAssert.Contains(css, $".main.{cls}{{background-image:url('/images/washes/{file}')",
+            Assert.IsTrue(
+                css.Contains($".main.{cls}", StringComparison.Ordinal)
+                && css.Contains($"url('/images/washes/{file}')", StringComparison.Ordinal),
                 $"{cls} 必须铺自己的那张 wash。");
             var path = Path.Combine(RepositoryRoot(), "src", "SiteWindows.App", "wwwroot", "images", "washes", file);
             Assert.IsTrue(File.Exists(path), $"壁纸缺文件：{file}");

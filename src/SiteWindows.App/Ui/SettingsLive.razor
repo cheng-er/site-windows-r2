@@ -22,20 +22,9 @@
     <div class="body">
       <section class="sheet">
         <div class="rows">
-          <div class="settings-intro">
-            <h2>设置与同步</h2>
-            <div class="lead">状态来自本机实际同步轮次、注册表与 Core 备份服务。</div>
-          </div>
-
-          @if (Context.App.SyncConflicts is not null)
-          {
-            <button type="button" class="conflict-entry" @onclick="OpenConflicts">
-              <span class="conflict-entry-icon" aria-hidden="true">!</span>
-              <span><b>同步冲突</b><small>进入冲突处理页</small></span>
-              <span class="conflict-entry-arrow" aria-hidden="true">›</span>
-            </button>
-          }
-
+          @* CR-B9 二轮：页头已经是「设置」，纸里不再重复一遍大标题。 *@
+    @* CR-B9 二轮：金标用 .sech 小标题把设置分组（外观 / 同步 / AI 建议 …），每组仍是白卡片。 *@
+    <div class="sechead"><h4>外观</h4></div>
     <div class="set-card" style="margin-top:0">
       <div class="set-row">
         <span class="tx"><b>主题外观</b><span>在浅色与深色语义色板之间切换；不会改变当前内容或操作状态。</span></span>
@@ -47,12 +36,23 @@
       </div>
     </div>
 
+    <div class="sechead"><h4>同步</h4></div>
+    @if (Context.App.SyncConflicts is not null)
+    {
+      <button type="button" class="conflict-entry" @onclick="OpenConflicts">
+        <span class="conflict-entry-icon" aria-hidden="true">!</span>
+        <span><b>同步冲突</b><small>进入冲突处理页</small></span>
+        <span class="conflict-entry-arrow" aria-hidden="true">›</span>
+      </button>
+    }
+
     <div class="set-card">
       <div class="set-row">
         <span class="tx"><b>同步</b><span>@Vm.SyncConfigurationText</span></span>
+        @* CR-B9 三轮：金标是「配置」在左（白底）、「⟳ 立即同步」在右（蓝底带图标）。 *@
         <div class="acts-inline">
-          <button type="button" class="btn primary" disabled="@(!Vm.CanSync)" @onclick="() => Exec(Vm.SyncNowCommand)">立即同步</button>
           <button type="button" class="btn second" @onclick="() => Exec(Vm.OpenWebDavConfigCommand)">WebDAV 配置</button>
+          <button type="button" class="btn primary" disabled="@(!Vm.CanSync)" @onclick="() => Exec(Vm.SyncNowCommand)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 0 1 8.1-3.4M12.8 8a4.8 4.8 0 0 1-8.1 3.4"/><path d="M11.2 2.8v2.6h-2.6M4.8 13.2v-2.6h2.6"/></svg>立即同步</button>
         </div>
       </div>
       <div class="set-grid">
@@ -78,6 +78,7 @@
       </div>
     </div>
 
+    <div class="sechead"><h4>AI 建议</h4></div>
     <div class="set-card">
       <div class="set-row">
         <span class="tx"><b>AI 建议</b><span>AI 只提供建议；未采纳前不会写入事项库。密钥保存后不再回显。</span></span>
@@ -110,6 +111,7 @@
       </div>
     </div>
 
+    <div class="sechead"><h4>自动化</h4></div>
     <div class="set-card">
       <div class="set-row">
         <span class="tx"><b>周期规则</b><span>规则在本机保存；到期结算后生成普通任务并进入同步链。</span></span>
@@ -243,6 +245,7 @@
       </div>
     </div>
 
+    <div class="sechead"><h4>系统与诊断</h4></div>
     <div class="set-card">
       <div class="set-row">
         <span class="tx"><b>诊断信息</b><span>schema 版本与最近结算日来自数据库只读诊断；路径为当前数据库。</span></span>

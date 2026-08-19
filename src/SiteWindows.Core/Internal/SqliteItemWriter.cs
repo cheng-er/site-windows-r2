@@ -54,7 +54,7 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
     private static readonly HashSet<string> PatchableFields = new(StringComparer.Ordinal)
     {
         // 04 §四通用层
-        "text", "site_area", "linked_node", "tags",
+        "text", "photos", "site_area", "linked_node", "tags",
         // 04 §四闭环层；remind_at 是 03/CR-007 与本次 B1 指令明确追加的同构字段。
         "status", "due_at", "remind_at", "priority", "assigner", "next_action", "next_steps", "needs_report", "result",
         // issue 专属
@@ -348,6 +348,10 @@ internal sealed class SqliteItemWriter(SqliteConnectionFactory connections) : II
             }
 
             ValidateValues(values);
+            if (fieldsToPersist.Contains("photos"))
+            {
+                ValidateCanonicalPhotoElements(values, "photos", requireOwnRecordId: true);
+            }
 
             values["updated_at"] = at;
             values["updated_at_ms"] = EpochMillis(at);

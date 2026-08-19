@@ -1,5 +1,6 @@
 ﻿@using SiteWindows.App.ViewModels
 @using SiteWindows.App.Ui
+@using SiteWindows.App.Services
 @using System.Collections.Specialized
 @using System.ComponentModel
 @using System.Windows.Input
@@ -41,21 +42,25 @@
               <div class="sechead"><h4>@group.Title</h4><span class="cnt @(group.IsLateGroup ? "crit" : null)">@group.Count</span></div>
               @foreach (var item in AppThread.Snapshot(group.Items))
               {
-                <div class="row" @onclick="() => Exec(Vm.OpenCommand, item)">
+                <div class="row @(IsOpenItem(item.Card.Id) ? "on" : null)" @onclick="() => Exec(Vm.OpenCommand, item)">
                   <button class="ringbtn" title="完成闭环"
                           @onclick="() => Exec(Vm.CompleteCommand, item)" @onclick:stopPropagation="true">
                     <span class="ring @(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)"></span>
                   </button>
+                  @* CR-B9 二轮：金标把到期写在标题下面那行的砖红药丸里，不另起右缘一列。 *@
                   <span class="body">
                     <span class="t">@item.Title</span>
-                    <span class="m"><span class="kind"><i class="@(item.Card.IsSiteIssue ? "crit" : "acc")"></i>@item.Card.TypeLabel</span></span>
+                    <span class="m">
+                      @if (!string.IsNullOrEmpty(item.DueMainText))
+                      {
+                        <span class="due">@item.DueMainText</span>
+                      }
+                      @if (!string.IsNullOrEmpty(item.DueSubText)) { <span>@item.DueSubText</span> }
+                      <span>@item.Card.TypeLabel</span>
+                    </span>
                   </span>
                   <span class="acts">
                     <button class="qbtn" @onclick="() => Exec(Vm.PostponeCommand, item)" @onclick:stopPropagation="true">推迟</button>
-                  </span>
-                  <span class="duecol">
-                    <b class="@(item.IsLate ? "crit" : item.IsDueToday ? "warn" : null)">@item.DueMainText</b>
-                    @if (!string.IsNullOrEmpty(item.DueSubText)) { <span>@item.DueSubText</span> }
                   </span>
                 </div>
               }
@@ -69,10 +74,13 @@
 
           @if (Vm.CompletionQueue.Count > 0)
           {
+            @* CR-B9：金标（设计\105）是纸里的一张白卡片、一行字、右端蓝色「查看」——
+               不是浅蓝底 + 折叠三角。展开后逐条仍在同一张卡片里（CR-100 的「不补全」「确认入账」不动）。 *@
             <details class="suggestion">
               <summary>
-                <span class="suggestion-copy"><b>待补全建议</b><span>有 @Vm.CompletionQueue.Count 条事项缺少字段，先收在这里</span></span>
-                <span class="suggestion-action">查看</span>
+                <span class="suggestion-copy"><b>建议</b><span>@Vm.CompletionQueue.Count 条待补全，缺截止、下一步或分类</span></span>
+                <span class="suggestion-action when-closed">查看</span>
+                <span class="suggestion-action when-open">收起</span>
               </summary>
               <div class="suggestion-rows">
                 @foreach (var item in AppThread.Snapshot(Vm.CompletionQueue))
@@ -98,7 +106,13 @@
             </details>
           }
         </div>
-        <button type="button" class="add" @onclick="() => Exec(Context.App.NewItemCommand)"><span class="plus">+</span>添加事项</button>
+        @* CR-B10（对标 To Do）：底部是常驻输入行，回车即建，不再开弹窗。 *@
+        <div class="add">
+          <span class="plus" aria-hidden="true">+</span>
+          <input @key="_addGen" class="add-input" type="text" placeholder="添加任务"
+                 value="" autocomplete="off" spellcheck="false"
+                 @oninput="OnAddInput" @onkeydown="OnAddKey" />
+        </div>
       </section>
     </div>
   }
@@ -121,6 +135,7 @@
         ClearHooks();
         if (Vm is null) return;
         HookInpc(Vm);
+        HookInpc(Context.App.Dossier);
         HookCol(Vm.ReminderGroups);
         HookCol(Vm.CompletionQueue);
     }
@@ -153,6 +168,30 @@
         : AppThread.Snapshot(Vm.ReminderGroups)
             .Where(group => group.IsLateGroup)
             .Sum(group => group.Count);
+
+    // CR-B9 三轮：金标里被打开的那条要转淡蓝描边。Dossier 已挂进 HookAll，Item 一换就重渲染。
+    private bool IsOpenItem(string? id) =>
+        Context.App.IsDrawerOpen && id is not null && Context.App.Dossier.Item?.Id == id;
+
+    // CR-B10：底部输入行。@key 递增用来在提交后把 input 清空（不回写 DOM，符合 CR-093H）。
+    private string _addDraft = "";
+    private int _addGen;
+
+    private void OnAddInput(ChangeEventArgs e) => _addDraft = e.Value as string ?? "";
+
+    private void OnAddKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        var text = _addDraft.Trim();
+        if (text.Length == 0) return;
+        _addDraft = "";
+        _addGen++;
+        AppThread.Post(async () =>
+        {
+            try { await Context.App.QuickCreateAsync(ItemTypeSemantics.WorkTask, text); }
+            catch (Exception ex) { AppInteraction.Current.Alert("新建失败", ex.Message); }
+        });
+    }
 
     private static void Exec(ICommand? command, object? parameter = null) =>
         AppThread.Post(() => command?.Execute(parameter));

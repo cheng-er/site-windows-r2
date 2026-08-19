@@ -1,4 +1,4 @@
-using SiteWindows.Core.Contracts;
+﻿using SiteWindows.Core.Contracts;
 using SiteWindows.App.ViewModels;
 using SiteWindows.Core.Models;
 using System.Windows.Input;
@@ -31,6 +31,16 @@ public interface IWriteHost
 
     /// <summary>正常闭环被 CR-009 清单硬拦时，打开卷宗并透出 Core 的拒绝文案。</summary>
     Task OpenDossierWithChecklistGuardAsync(ItemCardViewModel card, int incompleteCount);
+
+    /// <summary>
+    /// CR-B10（对标 To Do 的列表底部输入行）：一行文字直接建一条，回车即走，不开弹窗。
+    /// <para>
+    /// 只支持"一行字就够"的类型：待办（WORK_TASK）与记录（WORK_NOTE）。
+    /// 现场问题不走这里 —— Core 的 <c>issue.category 必填</c> 是契约，
+    /// 一行文字建不出一条合法问题，那条仍开弹窗选分类。
+    /// </para>
+    /// </summary>
+    Task QuickCreateAsync(string canonicalType, string text);
 
     /// <summary>写成功右下角轻提示回执（01 U10 通用底线）。</summary>
     void ShowToast(string message);

@@ -7,7 +7,7 @@
 
 <div class="dlg-content">
   <div class="dlg-head">
-    <h2>升格为任务</h2>
+    <h2>转为待办</h2>
     <button class="dlg-close" type="button" aria-label="关闭" @onclick="() => AppThread.Post(() => Host.Cancel())">×</button>
   </div>
 
@@ -56,7 +56,7 @@
       <div class="dlg-confirm-text">源记录将归档并关联新待办，此操作不可逆</div>
       <div class="dlg-actions">
         <button class="btn second" type="button" @onclick="() => Exec(Vm.BackCommand)">返回</button>
-        <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.ConfirmCommand)">确认升格</button>
+        <button class="btn primary" type="button" disabled="@(!Vm.IsIdle)" @onclick="() => Exec(Vm.ConfirmCommand)">确认转换</button>
       </div>
     </div>
   }

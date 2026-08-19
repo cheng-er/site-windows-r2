@@ -478,5 +478,7 @@ public sealed class BlazorDialogFrameworkTests
         public bool Confirm(string message, string caption = "确认") => false;
 
         public void Alert(string title, string message) { }
+
+        public IReadOnlyList<string> PickFiles() => [];
     }
 }

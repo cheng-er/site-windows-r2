@@ -1,0 +1,38 @@
+@using System.ComponentModel
+@using SiteWindows.App.ViewModels
+@using SiteWindows.App.Ui
+@implements IDisposable
+@inject BlazorAppContext Context
+
+@* 对标 To Do DetailsView：坐在 .main 右缘通顶，不再塞进各页 .body。 *@
+@if (Context.App.IsDrawerOpen)
+{
+  <aside class="detail dossier-detail">
+    <DossierLive />
+  </aside>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Context.App.PropertyChanged += OnAppChanged;
+        Context.App.Dossier.PropertyChanged += OnDossierChanged;
+    }
+
+    private void OnAppChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsDrawerOpen)) _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnDossierChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DossierViewModel.HasItem) or nameof(DossierViewModel.Item))
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Context.App.PropertyChanged -= OnAppChanged;
+        Context.App.Dossier.PropertyChanged -= OnDossierChanged;
+    }
+}

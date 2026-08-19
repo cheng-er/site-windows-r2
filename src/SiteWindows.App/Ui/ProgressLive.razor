@@ -12,22 +12,36 @@
   }
   else
   {
+    @* CR-B9 二轮：金标纸里是「四块指标 + 横道」，检索控件不该横在两者之间，收进页头右下。 *@
     <div class="hero page-hero">
       <div class="hero-copy">
         <div class="hero-kicker">工程全景</div>
         <h1>工程进度</h1>
         <div class="hero-sub">叶子节点完成率 @Vm.CompletionRateText</div>
       </div>
+      <div class="hero-tools">
+        <div class="filters">
+          <label class="fsearch">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
+            <input value="@_seed" placeholder="搜索编号、节点、单元或进展"
+                   @oninput="e => AppThread.Post(() => Vm.Keyword = e.Value as string ?? string.Empty)" />
+          </label>
+          <label class="selectbox"><b>状态</b>
+            <select value="@Vm.SelectedStatus"
+                    @onchange="e => AppThread.Post(() => Vm.SelectedStatus = e.Value as string ?? Vm.SelectedStatus)">
+              @foreach (var o in AppThread.Snapshot(Vm.StatusOptions)) { <option value="@o">@o</option> }
+            </select>
+          </label>
+          <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearFiltersCommand)">清除筛选</button>
+        </div>
+      </div>
     </div>
     <div class="body">
       <section class="sheet">
         <div class="rows">
-    <div class="set-row" style="border:0;padding:0">
-      <div class="tx">
-        <b>工程节点全景</b>
-        <span>叶子节点完成率 @Vm.CompletionRateText</span>
-      </div>
-      <span class="hint">可编辑 · 增删改可在审计中追溯</span>
+    @* CR-B9 二轮：金标纸里第一屏就是四块指标 + 横道，页头已经写过标题与完成率，这里不再重复一遍。 *@
+    <div class="set-row" style="border:0;padding:0 6px 4px">
+      <span class="hint" style="flex:1">可编辑 · 增删改可在审计中追溯</span>
       <button type="button" class="btn primary" disabled="@(!Vm.AddNodeCommand.CanExecute(null))"
               @onclick="() => Exec(Vm.AddNodeCommand)">新增节点</button>
       @if (!string.IsNullOrEmpty(Vm.ImportYearlyPlanHint))
@@ -43,7 +57,7 @@
       <div><div class="n">@Vm.TotalCountText</div><div class="l">全部节点</div></div>
       <div><div class="n good">@Vm.CompletedCountText</div><div class="l">已完成</div></div>
       <div><div class="n">@Vm.ActiveCountText</div><div class="l">正常推进</div></div>
-      <div><div class="n crit">@Vm.LateCountText</div><div class="l">滞后节点</div></div>
+      <div><div class="n crit">@Vm.LateCountText</div><div class="l">滞后</div></div>
     </div>
 
     @if (!string.IsNullOrEmpty(Vm.ErrorText))
@@ -51,19 +65,7 @@
       <div class="err">@Vm.ErrorText</div>
     }
 
-    <div class="filters">
-      <label class="fsearch">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg>
-        <input value="@_seed" placeholder="搜索编号、节点、单元或进展"
-               @oninput="e => AppThread.Post(() => Vm.Keyword = e.Value as string ?? string.Empty)" />
-      </label>
-      <label class="selectbox"><b>状态</b>
-        <select value="@Vm.SelectedStatus"
-                @onchange="e => AppThread.Post(() => Vm.SelectedStatus = e.Value as string ?? Vm.SelectedStatus)">
-          @foreach (var o in AppThread.Snapshot(Vm.StatusOptions)) { <option value="@o">@o</option> }
-        </select>
-      </label>
-      <button type="button" class="qbtn" @onclick="() => Exec(Vm.ClearFiltersCommand)">清除筛选</button>
+    <div class="filters legend-only">
       <span class="fcount">
         <span class="kind"><i class="acc" style="background:var(--good)"></i>已完成</span>
         <span class="kind"><i class="acc" style="background:var(--ink3)"></i>推进中</span>

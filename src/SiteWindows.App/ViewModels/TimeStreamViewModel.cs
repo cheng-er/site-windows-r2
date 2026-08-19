@@ -46,7 +46,7 @@ public enum TimeStreamViewMode
 /// <summary>
 /// 记录页（R1）：月历默认视图 + 列表第二视图。
 /// 数据经 Core 只读接口一次取全量，筛选在内存进行。
-/// 完成圈 / 升格按钮（F3）：分别弹闭环弹窗与升格弹窗，写路径经 IWriteHost。
+/// 完成圈 /「转为待办」按钮（F3）：分别弹闭环弹窗与转换弹窗，写路径经 IWriteHost。
 /// </summary>
 public sealed class TimeStreamViewModel : ViewModelBase
 {

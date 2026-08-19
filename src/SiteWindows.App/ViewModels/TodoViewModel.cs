@@ -511,9 +511,9 @@ public sealed class TodoViewModel : ViewModelBase
             _host.ShowToast(markingDone ? "已完成下一步" : "已取消勾选下一步");
             await _host.RefreshAfterItemWriteAsync(written);
 
-            // CR-009：勾完最后一条即自动进入正常闭环，结果仍由用户填写。
+            // CR-009：勾完最后一条即自动进入正常闭环，**结果仍由用户填写** —— 所以必须开弹窗。
             if (markingDone && NextStepList.IncompleteCount(written.NextSteps) == 0)
-                AppInteraction.Current.ShowCloseItem(_host, new ItemCardViewModel(written));
+                AppInteraction.Current.ShowCloseItem(_host, new ItemCardViewModel(written), CloseMode.Normal);
         }
         catch (Exception ex)
         {
@@ -694,7 +694,6 @@ public sealed class TodoViewModel : ViewModelBase
     private void RequestClose(TodoRowViewModel row)
     {
         if (!row.Card.CanClose) return;
-        // 结果框前先透出 Core 的硬拦语义；否则 CloseAsync 会先要求 result，用户看不到真正阻因。
         if (row.Card.IncompleteNextStepCount > 0)
         {
             row.ShowChecklistGuard(row.Card.IncompleteNextStepCount);

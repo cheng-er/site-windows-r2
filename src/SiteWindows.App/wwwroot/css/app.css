@@ -25,6 +25,10 @@
   --gnt-hair:rgba(30,60,110,.05); --set-line:rgba(30,60,110,.06);
   --switch-sh:0 1px 2px rgba(30,60,110,.25);
   --ph-a:#DDE5F0; --ph-b:#C9D5E6;
+  /* CR-B10：对标 To Do 的 Fluent 灰阶与强调色。列表与卷宗共用这一套，不再各写各的。 */
+  --td-accent:#1A6FBF; --td-accent-soft:#EFF6FC;
+  --td-ink:#252423; --td-sub:#605E5C; --td-mute:#8A8886; --td-line:#E1DFDD;
+  --td-card:#FFFFFF; --td-card-hover:#FBFBFB; --td-pane:#F3F2F1; --td-crit:#C4311A;
 }
 .dark{
   --canvas:#15181D; --panel:#1D2127; --panel-hover:#232830; --side:#101317;
@@ -48,6 +52,9 @@
   --gnt-hair:rgba(255,255,255,.06); --set-line:rgba(255,255,255,.08);
   --switch-sh:0 1px 2px rgba(0,0,0,.40);
   --ph-a:#2A313B; --ph-b:#232830;
+  --td-accent:#4E8AF0; --td-accent-soft:rgba(78,138,240,.16);
+  --td-ink:#E9EDF3; --td-sub:#BCC5D2; --td-mute:#8A94A3; --td-line:rgba(255,255,255,.10);
+  --td-card:#1D2127; --td-card-hover:#232830; --td-pane:#252525; --td-crit:#F0737C;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body,#app{height:100%}
@@ -80,7 +87,7 @@ body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Segoe UI Variable Text
 .row.expanded > .duecol{margin-top:13px}
 .row + .row{margin-top:10px}
 .row:hover{background:var(--panel-hover)}
-.ring{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none}
+.ring{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line);flex:none;box-sizing:border-box}
 .ring.crit{border-color:var(--crit)} .ring.warn{border-color:var(--warn)}
 .row .body{min-width:0;flex:1;padding:9px 0}
 .row .t{font-size:15.5px;font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -409,8 +416,8 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .main{position:relative;display:flex;flex-direction:column;min-height:100%;height:100%;overflow:hidden;
   background-color:var(--canvas);background-repeat:no-repeat;background-position:center 0;background-size:cover}
 .main.page-workbench{background-image:url('/images/washes/scene-dawn.jpg');background-position:center 40%}
-.main.page-issues{background-image:url('/images/washes/wash-issues.jpg');background-position:center 30%}
-.main.page-tasks{background-image:url('/images/washes/wash-tasks.jpg');background-position:center 20%}
+.main.page-issues,.issue-page{background-image:url('/images/washes/wash-issues.jpg');background-position:center 30%;background-size:cover;background-repeat:no-repeat}
+.main.page-tasks,.task-page{background-image:url('/images/washes/wash-tasks.jpg');background-position:center 20%;background-size:cover;background-repeat:no-repeat}
 .main.page-records{background-image:url('/images/washes/wash-records.jpg');background-position:center 28%}
 .main.page-progress{background-image:url('/images/washes/wash-progress.jpg');background-position:center 35%}
 .main.page-settings{background-image:url('/images/washes/wash-settings.jpg');background-position:center 30%}
@@ -452,7 +459,7 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
   stroke-linecap:round;stroke-linejoin:round}
 
 @media (max-width:1199px){
-  .main > * > .body > .detail{width:min(368px,42vw);flex-basis:min(368px,42vw)}
+  .main > * > .body > .detail:not(.dossier-detail){width:min(368px,42vw);flex-basis:min(368px,42vw)}
 }
 
 /* CR-B8 P1：今日页只保留逾期 / 今日到期与收起的待补全建议。 */
@@ -467,76 +474,131 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .hero-sub .crit{color:var(--crit);font-weight:500}
 .main.dark .hero-kicker,.main.dark .hero-sub{color:rgba(242,244,248,.72)}
 .workbench-view > .body{flex:1 1 auto}
-.suggestion{margin:16px 0 8px;background:#F0F5FC;border:1px solid rgba(37,100,207,.16);border-radius:12px;color:var(--ink2)}
-.suggestion summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;cursor:pointer;list-style:none}
+/* CR-B9：金标 .sug —— 纸里的白卡片、一行 13px 字、右端蓝色动作词，没有折叠三角。 */
+.suggestion{margin:4px 0 8px;background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;
+  box-shadow:0 1px 2px rgba(20,35,60,.04);color:#3A3A3A}
+.suggestion summary{display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;list-style:none;font-size:13px}
 .suggestion summary::-webkit-details-marker{display:none}
-.suggestion summary::after{content:'⌄';color:var(--accent);font-size:16px;line-height:1;order:3}
-.suggestion[open] summary::after{content:'⌃'}
-.suggestion-copy{display:flex;align-items:center;gap:10px;min-width:0}
-.suggestion-copy b{font-size:14px;white-space:nowrap}
-.suggestion-copy span{font-size:12.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.suggestion-action{margin-left:auto;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
-.suggestion-rows{padding:0 12px 8px}
+.suggestion-copy{display:flex;align-items:center;gap:8px;min-width:0}
+.suggestion-copy b{font-weight:600;white-space:nowrap}
+.suggestion-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggestion-action{margin-left:auto;color:var(--accent);font-weight:500;white-space:nowrap}
+.suggestion .when-open{display:none}
+.suggestion[open] .when-open{display:inline}
+.suggestion[open] .when-closed{display:none}
+.suggestion-rows{padding:0 12px 10px}
 .suggestion-rows .row{margin-top:8px}
 .suggestion-rows .row:first-child{margin-top:0}
-.main.dark .suggestion{background:var(--accent-soft);border-color:var(--hair)}
+.main.dark .suggestion{background:var(--panel);border-color:var(--hair);color:var(--ink2);box-shadow:none}
 
 /* CR-B8 P2：问题 / 待办独立入口；行默认只保留完成圈，批量选择悬停后进入。 */
-.items-hub{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
-.items-body{display:flex;flex:1 1 auto;min-height:0}
-.task-page,.issue-page{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
-.main .task-page > .body,.main .issue-page > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;gap:12px;padding:0 18px 16px}
+.items-hub{display:flex;flex:1 1 auto;min-height:0;min-width:0;width:100%;flex-direction:column}
+.items-body{display:flex;flex:1 1 auto;min-height:0;min-width:0;width:100%;flex-direction:column}
+.task-page,.issue-page{display:flex;flex:1 1 auto;min-height:0;min-width:0;width:100%;flex-direction:column}
+.main .task-page > .body,.main .issue-page > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;gap:12px;padding:0 18px 16px}
 .page-hero{min-height:140px}
 .task-page .hero-copy,.issue-page .hero-copy{max-width:680px}
 .main .row{position:relative}
-.select-row{position:absolute;left:8px;top:12px;z-index:2;width:38px;height:28px;padding:0;border:1px solid var(--hair3);border-radius:7px;
+.select-row{position:absolute;right:12px;left:auto;top:12px;z-index:2;width:auto;height:28px;padding:0 10px;border:1px solid var(--hair3);border-radius:7px;
   background:var(--panel);color:var(--ink3);font:inherit;font-size:12px;cursor:pointer;opacity:0;pointer-events:none}
 .main .row:hover .select-row,.main .row:focus-within .select-row{opacity:1;pointer-events:auto}
-.main .row:has(.select-row:hover) .ringbtn{opacity:.2}
 .task-page .add,.issue-page .add{width:100%;border:0;border-top:1px dashed rgba(20,35,60,.18);text-align:left;cursor:pointer;font:inherit}
 .main.dark .task-page .add,.main.dark .issue-page .add{border-color:var(--hair)}
 
-/* CR-B8 P3：卷宗宽屏停靠，不遮罩清单；窄屏只退化为轻量右侧纸。 */
-.main.dossier-open{flex-direction:row;gap:12px;padding:0 18px 16px}
-.main.desktop-shell.dossier-open > :not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
-.main.remote-shell.dossier-open{flex-wrap:wrap;align-content:stretch}
-.main.remote-shell.dossier-open > .webnav{flex:0 0 100%;width:100%}
-.main.remote-shell.dossier-open > :not(.webnav):not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
-.main .dossier-detail{position:relative;inset:auto;z-index:20;display:flex;flex:0 0 368px;width:368px;min-height:0;flex-direction:column;
-  background:#fff;border-radius:16px;box-shadow:0 10px 32px rgba(20,35,60,.13);overflow:hidden}
-.main.dark .dossier-detail{background:var(--panel)}
-.dossier-detail .dhead{display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 18px 12px}
-.dossier-title{min-width:0;flex:1}
-.dossier-title h3{margin:0;font-size:18px;line-height:1.4;font-weight:700;white-space:normal;overflow-wrap:anywhere}
-.dossier-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
-.dossier-detail .icon-close{width:32px;height:32px;flex:none;border:0;border-radius:8px;background:transparent;color:var(--ink3);font:inherit;font-size:24px;line-height:1;cursor:pointer}
-.dossier-detail .icon-close:hover{background:var(--panel-hover);color:var(--ink)}
-.dossier-detail .dbody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 18px 18px}
-.dossier-detail .dcard{background:var(--side);border:1px solid var(--hair);border-radius:12px;padding:13px 12px;margin-top:12px}
-.dossier-detail .dcard .set-row{margin:0}
-.dossier-detail .next{width:100%;justify-content:center;margin-top:10px;background:#F0F5FC;color:var(--accent)}
-.dossier-detail .dossier-footnote{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair2)}
+/* 卷宗对标 Microsoft To Do：浮在清单右侧盖住条目，不挤窄左边。 */
+.main.dossier-open{position:relative}
+.main .dossier-detail{position:absolute;top:0;right:0;bottom:0;z-index:24;display:flex;flex:none;width:360px;min-width:360px;max-width:360px;flex-direction:column;
+  background:#F3F2F1;border:0;border-radius:0;box-shadow:-12px 0 32px rgba(0,0,0,.12);overflow:hidden;color:#1B1A19}
+.main.remote-shell .dossier-detail{top:52px}
+.main.dark .dossier-detail{background:#252525;color:var(--ink);box-shadow:-12px 0 32px rgba(0,0,0,.4)}
+.dossier-detail .td-phd{height:40px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:4px 8px 0}
+.dossier-detail .td-x{width:32px;height:32px;border:0;border-radius:4px;background:transparent;color:var(--td-sub);font:inherit;font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.dossier-detail .td-x:hover{background:#EDEBE9}
+.main.dark .dossier-detail .td-x{color:var(--ink3)}
+.main.dark .dossier-detail .td-x:hover{background:var(--panel-hover)}
+.td-morewrap{position:relative}
+.td-menu{position:absolute;right:0;top:34px;z-index:3;min-width:148px;padding:4px 0;background:#fff;border-radius:4px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 1px rgba(0,0,0,.1)}
+.td-menu-item{display:block;width:100%;border:0;background:transparent;text-align:left;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.td-menu-item:hover{background:#F3F2F1}
+.td-menu-item.danger{color:#C4311A}
+.dossier-detail .td-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 12px 10px;display:flex;flex-direction:column;gap:8px}
+.dossier-detail .td-card{background:#fff;border-radius:4px;box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12);border:0}
+.dossier-detail .td-card:hover{background:var(--td-card-hover)}
+.main.dark .dossier-detail .td-card{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+.td-titlecard{padding:10px 12px 4px}
+.td-titlecard:hover{background:#fff}
+/* 标题 / 每一步 / 添加步骤共用 22px 图标列，文字左缘对齐；分割线通栏。 */
+.td-titlerow{display:grid;grid-template-columns:22px minmax(0,1fr) 28px;column-gap:12px;align-items:start;padding:4px 0 10px}
+.td-circle{width:22px;height:22px;border-radius:50%;flex:none;margin-top:3px;border:2.5px solid var(--td-mute);background:#fff;padding:0;cursor:pointer;box-sizing:border-box}
+.td-circle:hover{border-color:var(--td-accent)}
+.td-circle.on{background:var(--td-accent);border-color:var(--td-accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size:70%;background-repeat:no-repeat;background-position:center}
+.td-name{min-width:0;border:0;background:transparent;padding:2px 0 0;text-align:left;font:inherit;font-size:20px;font-weight:600;line-height:1.3;letter-spacing:-.01em;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.td-star{width:28px;height:28px;flex:none;margin-top:0;border:0;background:transparent;color:#A19F9D;cursor:pointer;display:grid;place-items:center;padding:0}
+.td-star.on{color:var(--td-accent)}
+.td-step,.td-addstep{display:grid;grid-template-columns:22px minmax(0,1fr) 28px;column-gap:12px;align-items:center;min-height:40px;margin:0;border:0;background:transparent;padding:8px 0;width:100%;text-align:left;font:inherit;font-size:14px;color:var(--td-ink)}
+.td-addstep{grid-template-columns:22px minmax(0,1fr)}
+.td-step{border-top:1px solid var(--td-line)}
+.td-step + .td-addstep{border-top:1px solid var(--td-line)}
+.td-step.done{color:var(--td-mute)}
+.td-step.done .td-step-text{text-decoration:line-through;text-decoration-color:#C8C6C4}
+.td-step-text{min-width:0;border:0;background:transparent;padding:0;text-align:left;font:inherit;font-size:14px;color:inherit;cursor:text;overflow-wrap:anywhere}
+.td-step-input{min-width:0;width:100%;border:0;background:transparent;padding:0;margin:0;font:inherit;font-size:14px;color:var(--td-ink);outline:none;box-shadow:none}
+.td-step-morewrap{position:relative;justify-self:end}
+.td-step-more{width:28px;height:28px;border:0;border-radius:4px;background:transparent;color:var(--td-mute);font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.td-step-more:hover{background:#EDEBE9;color:var(--td-ink)}
+.td-step-menu{right:0;top:28px;min-width:132px}
+.td-pop{position:relative}
+.td-flyout{position:absolute;left:0;right:0;top:calc(100% - 4px);z-index:5;padding:4px 0;background:#fff;border-radius:4px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 1px rgba(0,0,0,.1)}
+.td-fly-date{display:flex;flex-direction:column;gap:4px;padding:8px 14px;font-size:13px;color:var(--td-sub)}
+.td-fly-date input{height:32px;border:1px solid var(--td-line);border-radius:4px;padding:0 8px;font:inherit}
+.td-note-input{display:block;width:100%;min-height:88px;border:0;background:transparent;padding:0;margin:0;resize:vertical;font:inherit;font-size:14px;line-height:1.55;color:inherit;outline:none;box-shadow:none}
+.td-note-input::placeholder{color:var(--td-sub)}
+.td-sring.on{background:var(--td-accent);border-color:var(--td-accent)}
+.main.dark .td-flyout,.main.dark .td-step-menu{background:var(--panel)}
+.main.dark .td-step-more:hover{background:var(--panel-hover);color:var(--ink)}
+.main.dark .td-fly-date input{background:var(--panel);border-color:var(--hair);color:var(--ink)}
+.main.dark .td-step-input{color:var(--ink)}
+.td-sring{width:18px;height:18px;border-radius:50%;justify-self:start;border:2.2px solid var(--td-mute);background:#fff;padding:0;cursor:pointer;box-sizing:border-box}
+.td-step.done .td-sring{background:var(--td-accent);border-color:var(--td-accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size:70%;background-repeat:no-repeat;background-position:center}
+.td-addstep{color:var(--td-accent)}
+.td-addstep .plus{font-size:18px;line-height:1;width:22px;text-align:left;color:var(--td-accent)}
+.td-add-input{min-width:0;width:100%;border:0;background:transparent;padding:0;margin:0;font:inherit;font-size:14px;color:var(--td-accent);outline:none;box-shadow:none}
+.td-add-input::placeholder{color:var(--td-accent)}
+.td-add-input:focus{color:var(--td-ink)}
+.td-add-input:focus::placeholder{color:#A19F9D}
+.main.dark .td-step,.main.dark .td-addstep{border-top-color:var(--hair)}
+.main.dark .td-add-input{color:var(--accent)}
+.main.dark .td-add-input::placeholder{color:var(--accent)}
+.main.dark .td-add-input:focus{color:var(--ink)}
+.td-tile{min-height:48px;padding:0 8px 0 14px;display:flex;align-items:center;gap:8px;color:var(--td-sub);font-size:14px;width:100%;text-align:left;font:inherit;cursor:pointer}
+.td-tile-hit{flex:1;min-width:0;display:flex;align-items:center;gap:14px;border:0;background:transparent;padding:0;font:inherit;font-size:14px;color:inherit;cursor:pointer;text-align:left}
+.td-tile svg{flex:none}
+.td-tile.on{color:var(--td-accent)}
+.td-tile.late{color:#C4311A}
+.td-clr{width:22px;height:22px;flex:none;border:0;background:transparent;color:#A19F9D;font:inherit;font-size:16px;cursor:pointer;display:grid;place-items:center}
+.td-note{min-height:88px;align-items:flex-start;padding:12px 14px;color:var(--td-sub);white-space:pre-wrap;line-height:1.55;cursor:pointer}
+.td-note.filled{color:#1B1A19}
+.main.dark .td-note.filled{color:var(--ink)}
+.td-thumbs{display:flex;gap:6px;margin-left:auto}
+.td-thumbs img{width:32px;height:24px;object-fit:cover;border-radius:3px;cursor:pointer}
+.td-foot{flex:none;height:44px;display:flex;align-items:center;justify-content:center;position:relative;color:var(--td-mute);font-size:12px}
+.td-trash{position:absolute;right:14px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--td-mute);cursor:pointer;width:28px;height:28px;display:grid;place-items:center;padding:0}
+.td-trash:hover{color:#C4311A}
 .footnote-label{font-size:12.5px;font-weight:600;color:var(--ink3)}
-.dossier-detail .dtext{margin-top:7px;font-size:14px;line-height:1.65}
-.dossier-detail .dossier-footer{display:flex;flex:none;align-items:center;gap:7px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--hair);background:inherit}
-.dossier-footer .btn{flex:1 1 auto;justify-content:center;padding:0 10px}
-.dossier-footer .action-icon{font-size:16px;line-height:1}
-.dossier-footer .footer-hint{flex:0 0 100%;font-size:12px}
-
-@media (max-width:1199px){
-  .main.dossier-open{position:relative;display:flex;flex-direction:column;padding:0;gap:0}
-  .main.dossier-open > .dossier-detail{position:absolute;top:0;right:0;bottom:0;width:min(368px,90vw);border-radius:16px 0 0 16px}
-  .main.remote-shell.dossier-open > .dossier-detail{flex:none}
-}
 
 /* CR-B8 P4：记录 / 工程进度 / 设置套同一张纸；指标收为四块。 */
 .main.page-stream{background-image:url('/images/washes/wash-records.jpg');background-position:center 28%}
-.record-page,.progress-page,.settings-page{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
-.main .record-page > .body,.main .progress-page > .body,.main .settings-page > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;gap:12px;padding:0 18px 16px}
+.record-page,.progress-page,.settings-page,.workbench-view{display:flex;flex:1 1 auto;min-height:0;min-width:0;width:100%;flex-direction:column}
+.main .record-page > .body,.main .progress-page > .body,.main .settings-page > .body,.main .workbench-view > .body{position:relative;z-index:1;display:flex;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;gap:12px;padding:0 18px 16px}
 .record-page .hero-copy,.progress-page .hero-copy,.settings-page .hero-copy{max-width:680px}
 /* CR-B9 §四-4：页头右下角的轻量工具区。控件坐在 wash 上，所以自己带白底 + 发丝边；
    高度收到 32，别在页头里又长出一条工具条。 */
-.main .record-page > .hero{justify-content:space-between;gap:20px}
+.main .record-page > .hero,.main .task-page > .hero,.main .progress-page > .hero{justify-content:space-between;gap:20px}
+.main .hero-copy{flex:0 1 auto;min-width:0}
 .hero-tools{display:flex;flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;align-items:flex-end;gap:8px}
 .hero-tools .seg{background:rgba(255,255,255,.62);padding:2px;border-radius:9px}
 .hero-tools .seg button{padding:5px 14px;font-size:12.5px;border-radius:7px}
@@ -566,3 +628,280 @@ input.cbx:checked::after{content:"";position:absolute;inset:0;
 .conflict-entry-icon{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--crit);color:#fff;font-weight:700}
 .conflict-entry b,.conflict-entry small{display:block}.conflict-entry small{margin-top:2px;color:var(--ink3);font-size:12px}.conflict-entry-arrow{margin-left:auto;font-size:22px;color:var(--crit)}
 .main.dark .conflict-entry{background:var(--crit-bg);border-color:var(--crit);color:var(--ink)}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CR-B9 二轮：逐页对标金标（设计\105）。
+   只在 .main（新壳）作用域内改，旧 .page 作用域的取值一律不动。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 节头：金标是 12px 的一行淡灰小字，不是 16px 粗体 + 计数药丸。 */
+.main .sechead,.main .dayhead{display:flex;align-items:center;gap:8px;margin:0;
+  padding:10px 6px 8px;font-size:12px;font-weight:600;letter-spacing:.04em;color:rgba(27,27,27,.42)}
+.main .sechead h4,.main .dayhead b{font-size:12px;font-weight:600;letter-spacing:.04em;color:inherit}
+.main .sechead .cnt,.main .dayhead span{background:transparent;color:inherit;padding:0;font-size:12px;font-weight:400}
+.main .sechead .cnt.crit{background:transparent;color:var(--crit)}
+.main .sechead .hint{font-size:12px}
+.main.dark .sechead,.main.dark .dayhead{color:var(--ink3)}
+
+/* 纸内留白与行：金标 rows 10/12/6，行顶对齐，圈 21px 细描边。 */
+.main .rows{padding:10px 12px 6px}
+.main .row{align-items:flex-start;gap:14px;padding:13px 14px;min-height:0}
+.main .row + .row{margin-top:0}
+.main .row > .body{padding:0}
+.main .row .t{font-size:15.5px;font-weight:400;line-height:1.4}
+.main .row .m{font-size:12px;margin-top:4px;color:rgba(27,27,27,.48);gap:8px}
+.main .ring{width:22px;height:22px;border-width:2.5px;border-color:rgba(0,0,0,.42);background:#fff}
+.main .row > .ringbtn,.main .row > .ringpad{width:22px;height:22px;min-height:0;margin:2px 0 0;padding:0}
+.main.dark .ring{border-color:rgba(255,255,255,.42);background:transparent}
+
+/* 到期：金标是 .m 行里的一颗砖红药丸，不是右缘另起一列。 */
+.main .due{flex:none;color:var(--crit);font-weight:500;background:var(--crit-bg);border-radius:999px;padding:1px 8px}
+.main .chip{height:22px;font-size:12px;padding:0 8px}
+
+/* 记录卡：下一步 / 照片 / 徽标三段的尺寸按金标收。 */
+.main .record-page .rcard{padding:14px}
+.main .record-page .rcard .t{font-size:15.5px;font-weight:400;line-height:1.4}
+.main .record-page .rcard .nxline{margin-top:8px;font-size:13.5px;color:#3A3A3A}
+.main .record-page .rcard .photos i,.main .record-page .rcard .photos img{width:76px;height:54px;border-radius:8px}
+.main .record-page .rcard .meta{margin-top:8px;gap:8px;font-size:12px;color:rgba(27,27,27,.48)}
+.main.dark .record-page .rcard .nxline{color:var(--ink2)}
+.main.dark .record-page .rcard .meta{color:var(--ink4)}
+
+/* 进度指标：金标数字 20px 700，标签 12px 灰。 */
+.main .progress-page .metrics .n{font-size:20px;font-weight:700;letter-spacing:-.03em}
+.main .progress-page .metrics .l{font-size:12px;color:#8A8A8A;margin-top:2px}
+.main.dark .progress-page .metrics .l{color:var(--ink3)}
+
+/* 进度页横道上方只剩图例与计数，不再是一条完整工具条。 */
+.main .progress-page .filters.legend-only{margin-top:0;padding:2px 6px 6px;gap:14px;justify-content:flex-end}
+.main .progress-page .filters.legend-only .fcount{margin-left:0}
+
+/* 冲突入口按金标降级为普通白卡片：图标带砖红，但不再整条铺红底。 */
+.main .conflict-entry{background:#fff;border:1px solid rgba(20,35,60,.07);box-shadow:0 1px 2px rgba(20,35,60,.04);margin:0 0 8px}
+.main .conflict-entry:hover{border-color:rgba(196,49,26,.28)}
+.main.dark .conflict-entry{background:var(--panel);border-color:var(--hair)}
+
+/* 设置页的分组小标题与列表页共用 .sechead（金标 .sech）。 */
+.main .settings-page .sechead{padding:14px 6px 8px}
+.main .settings-page .sechead:first-child{padding-top:4px}
+
+
+/* ═══ CR-B9 三轮：卷宗内部按金标（设计\105 第 2 屏） ═══ */
+.dossier-detail .dbody h3{margin:0 0 14px;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.35}
+.dossier-detail .dbody{padding:0 22px 16px}
+/* 下一步：金标每条是一块浅灰圆角，圈 18px。 */
+.dossier-detail .step{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14.5px;
+  background:#F7F8FA;border:1px solid rgba(20,35,60,.05);border-radius:10px;padding:0 10px;margin-bottom:6px}
+.dossier-detail .step .ring{width:18px;height:18px;margin-top:0}
+.dossier-detail .step .ringbtn{width:18px;height:18px;margin:0;padding:0}
+.main.dark .dossier-detail .step{background:var(--panel-hover);border-color:var(--hair)}
+/* ＋下一步：行内浅蓝胶囊，不是通栏按钮。 */
+.dossier-detail .addstep{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;margin:4px 0 14px;
+  border:0;border-radius:8px;background:#F0F5FC;color:var(--accent);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
+.dossier-detail .addstep .plus-ring{width:16px;height:16px;flex:none;border-radius:50%;border:1.4px solid currentColor;
+  display:grid;place-items:center;font-style:normal;font-size:12px;line-height:1}
+.main.dark .dossier-detail .addstep{background:var(--accent-soft)}
+/* 属性：细横线分隔的 key / value，不是灰底卡片。 */
+.dossier-detail .dprops{margin-top:2px}
+.dossier-detail .prop{display:flex;align-items:center;gap:12px;min-height:40px;border-top:1px solid #F0F0F0;font-size:14px}
+.dossier-detail .prop .k{width:56px;flex:none;color:#8A8A8A;font-size:13px}
+.dossier-detail .prop .v{min-width:0;overflow-wrap:anywhere}
+.main.dark .dossier-detail .prop{border-color:var(--hair)}
+.main.dark .dossier-detail .prop .k{color:var(--ink4)}
+/* 备注块：金标 .dnote。 */
+.dossier-detail .dnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding:11px 12px;
+  border-radius:10px;background:#F6F7F9;color:#4A4A4A;font-size:13.5px;line-height:1.55}
+.main.dark .dossier-detail .dnote{background:var(--panel-hover);color:var(--ink2)}
+.dossier-detail .dossier-footnote{margin-top:14px;padding-top:0;border-top:0}
+/* 清单里被打开的那条：金标 .row.on 转淡蓝描边 + 极浅蓝底。 */
+.main .row.on,.main .record-page .rcard.on{border-color:rgba(37,100,207,.28);background:#FBFCFE;box-shadow:0 4px 16px rgba(37,100,207,.10)}
+.main.dark .row.on,.main.dark .record-page .rcard.on{background:var(--accent-soft);border-color:var(--accent)}
+
+
+/* ═══ CR-B9 三轮：设置页对齐金标（设计\105 第 7 屏） ═══ */
+/* 开关 44×26、圆钮 20，与金标同尺。 */
+.main .settings-page .switch{width:44px;height:26px}
+.main .settings-page .switch input:checked + i{left:21px}
+/* 状态三格：金标是三张独立白卡并排，不是一张卡里的三栏文字。 */
+.main .settings-page .set-grid{grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}
+.main .settings-page .set-grid > div{background:#fff;border:1px solid rgba(20,35,60,.07);border-radius:12px;padding:12px 14px}
+.main .settings-page .set-grid .lab{font-size:12px;color:#8A8A8A}
+.main .settings-page .set-grid .val{margin-top:4px;font-size:14.5px;font-weight:600}
+.main.dark .settings-page .set-grid > div{background:var(--panel-hover);border-color:var(--hair)}
+.main.dark .settings-page .set-grid .lab{color:var(--ink4)}
+/* 设置项标题 14.5/600，说明 12.5 灰（金标 .setrow .tx）。 */
+.main .settings-page .set-row .tx b{font-size:14.5px;font-weight:600}
+.main .settings-page .set-row .tx span{font-size:12.5px;color:#8A8A8A;margin-top:3px}
+.main.dark .settings-page .set-row .tx span{color:var(--ink4)}
+.main .settings-page .btn svg{flex:none}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CR-B10 ①：对标 Microsoft To Do —— 列表栏（用户 2026-08-18 裁定 A）
+   作废 设计\106 §二.4「不要把壁纸铺到清单底下」：那条是甲方案的约束，
+   而"背景图铺满列表栏 + 行是浮在图上的白色矮卡"恰恰是 To Do 最标志性的一条。
+   本段只改呈现，写路径一律不碰。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── P1 结构：灰纸消失，行直接浮在 wash 上 ── */
+.main .sheet{background:transparent;border-radius:0;box-shadow:none;overflow:visible}
+.main > * > .body{padding:0 24px 12px;gap:0}
+.main .rows{padding:0;overflow-y:auto}
+
+/* 标题区：To Do 没有 kicker，没有 140px 的图头，就是一行大标题 + 一行小字。 */
+.main .hero{min-height:0;padding:26px 24px 14px;display:block;color:var(--td-ink)}
+.main.page-workbench .hero{min-height:0}
+.main .hero-kicker{display:none}
+.main .hero h1{margin:0;font-size:24px;font-weight:600;line-height:1.3;letter-spacing:-.01em;color:var(--td-ink)}
+.main.page-workbench .hero h1{font-size:24px}
+.main .hero-sub{margin-top:2px;font-size:12px;color:var(--td-sub)}
+.main .hero-sub .crit{color:#C4311A;font-weight:400}
+.main.dark .hero{color:var(--ink)}
+.main.dark .hero h1{color:var(--ink)}
+.main.dark .hero-sub{color:var(--ink3)}
+
+/* 行：To Do 是 radius 4、阴影极轻、行高 44 起、行间 2px 的白色矮卡。 */
+.main .row{background:#fff;border:0;border-radius:4px;min-height:44px;padding:9px 14px;margin:0 0 2px;
+  box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12);gap:12px;align-items:flex-start}
+.main .row:hover{background:var(--td-card-hover);border:0;box-shadow:0 1.6px 3.6px rgba(0,0,0,.08),0 0 .3px rgba(0,0,0,.14)}
+.main .row.on{background:var(--td-accent-soft);border:0;box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main .row .t{font-size:14px;font-weight:400;line-height:1.45;color:var(--td-ink)}
+.main.dark .row{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+.main.dark .row:hover{background:var(--panel-hover)}
+.main.dark .row .t{color:var(--ink)}
+
+/* 圈：To Do 是 20px、1px 细描边；悬停转强调色。终态才填实。 */
+.main .ring{width:20px;height:20px;border-width:1px;border-color:var(--td-mute);background:#fff}
+.main .row:hover .ring{border-color:var(--td-accent)}
+.main .row > .ringbtn,.main .row > .ringpad{width:20px;height:20px;margin:1px 0 0}
+.main.dark .ring{border-color:var(--ink3);background:transparent}
+
+/* 分组头：12px 600 灰字。 */
+.main .sechead,.main .dayhead{padding:14px 2px 6px;font-size:12px;font-weight:600;letter-spacing:0;color:var(--td-sub)}
+.main .sechead h4,.main .dayhead b{font-size:12px;font-weight:600;letter-spacing:0;color:inherit}
+.main.dark .sechead,.main.dark .dayhead{color:var(--ink3)}
+
+/* ── P2 降噪：一行 12px 灰字，只有逾期与严重给红 ── */
+.main .row .m{font-size:12px;margin-top:3px;gap:12px;color:var(--td-sub);flex-wrap:wrap}
+.main .row .m .chip,.main .row .m .chip.dim,.main .row .m .chip.warn-chip{
+  height:auto;padding:0;background:transparent;border-radius:0;font-size:12px;font-weight:400;color:var(--td-sub)}
+.main .row .due{padding:0;background:transparent;border-radius:0;font-weight:400;color:var(--td-sub)}
+.main .row .due.late,.main .row .m .crit{color:#C4311A}
+.main .row .m .kind i{display:none}
+/* 行内的「0/2 下一步」原来是个描边小按钮，在 To Do 语言里它只是一条元信息。 */
+.main .row .m .qbtn{height:auto;padding:0;margin:0;border:0;background:transparent;color:var(--td-sub);font-size:12px}
+.main .row .m .qbtn:hover{background:transparent;color:var(--td-accent);text-decoration:underline}
+.main.dark .row .m{color:var(--ink4)}
+
+/* 底部添加条：To Do 是纸上的一条白色矮卡（P3 的"回车即建"另行交付，这里先统一形态）。 */
+.main .add{margin:2px 0 0;height:48px;padding:0 14px;gap:12px;border:0;border-radius:4px;background:#fff;
+  color:var(--td-accent);font-size:14px;box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main .add:hover{background:var(--td-card-hover);border:0;color:var(--td-accent)}
+.main .add .plus{width:20px;height:20px;border:0;color:var(--td-accent);font-size:20px}
+.main.dark .add{background:var(--panel);box-shadow:0 0 0 1px var(--hair);color:var(--accent)}
+
+/* 记录卡沿用同一套（它有照片，仍是卡片，但边框语言统一）。 */
+.main .record-page .rcard{background:#fff;border:0;border-radius:4px;margin-bottom:2px;
+  box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main .record-page .rcard:hover{background:var(--td-card-hover);border:0}
+.main .record-page .rcard.on{background:var(--td-accent-soft);border:0}
+.main .record-page .rcard .t{font-size:14px;font-weight:400}
+.main.dark .record-page .rcard{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+
+/* ── P4 卷宗回到"第三栏"：列表让位收窄，不再盖在清单上 ── */
+.main.dossier-open{display:flex;flex-direction:row;align-items:stretch}
+.main.desktop-shell.dossier-open > :not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
+.main.remote-shell.dossier-open{flex-wrap:wrap;align-content:stretch}
+.main.remote-shell.dossier-open > .webnav{flex:0 0 100%;width:100%}
+.main.remote-shell.dossier-open > :not(.webnav):not(.dossier-detail){flex:1 1 auto;min-width:0;min-height:0}
+.main .dossier-detail{position:relative;inset:auto;flex:0 0 360px;box-shadow:none;
+  border-left:1px solid rgba(0,0,0,.08)}
+.main.remote-shell .dossier-detail{top:auto}
+.main.dark .dossier-detail{box-shadow:none;border-left-color:var(--hair)}
+/* 太窄时才退回覆盖式（To Do 在窄窗也是这么退的）。 */
+@media (max-width:759px){
+  .main.dossier-open{position:relative;display:block}
+  .main .dossier-detail{position:absolute;top:0;right:0;bottom:0;flex:none;width:min(360px,92vw);
+    box-shadow:-12px 0 32px rgba(0,0,0,.12)}
+}
+
+
+/* CR-B10 P3：底部常驻输入行（To Do 的「+ 添加任务」就是一个 input，不是按钮）。 */
+.main .add{display:flex;align-items:center;cursor:text}
+.main .add .add-input{flex:1;min-width:0;border:0;background:transparent;padding:0;margin:0;
+  font:inherit;font-size:14px;color:var(--td-ink);outline:none;box-shadow:none}
+.main .add .add-input::placeholder{color:var(--td-accent)}
+.main .add .add-input:focus::placeholder{color:#A19F9D}
+.main.dark .add .add-input{color:var(--ink)}
+.main.dark .add .add-input::placeholder{color:var(--accent)}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CR-B10 ③：设置页 / 工程进度页收尾
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 设置：To Do 的设置面板是一条条行，不是一张张卡 ── */
+.main .settings-page > .body{padding:0 24px 16px}
+/* To Do 的设置是一块实底面板浮在列表上，不是透明地印在照片上 —— 去掉卡片≠让字贴到 wash 上。 */
+.main .settings-page .rows{max-width:720px;background:var(--td-card);border-radius:4px;padding:6px 20px 14px;
+  box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main.dark .settings-page .rows{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+.main .settings-page .set-card{background:transparent;border-radius:0;box-shadow:none;padding:0;margin:0}
+/* CR-B8 曾把每一行画成 12 圆角白卡（第 622 行那条）；To Do 的设置里没有卡片，只有一条条行。 */
+.main .settings-page .set-card .set-row,
+.main .settings-page .set-card .set-grid,
+.main .settings-page .set-card .rel{background:transparent;border:0;border-radius:0;margin:0;padding:0}
+.main .settings-page .set-card .set-row{gap:16px;padding:14px 2px;border-bottom:1px solid var(--td-line)}
+.main .settings-page .set-card .set-row:last-child{border-bottom:1px solid var(--td-line)}
+.main.dark .settings-page .set-card .set-row,
+.main.dark .settings-page .set-card .set-grid,
+.main.dark .settings-page .set-card .rel{background:transparent;border-color:var(--td-line)}
+.main .settings-page .set-row .tx b{font-size:14px;font-weight:600;color:var(--td-ink)}
+.main .settings-page .set-row .tx span{font-size:12px;color:var(--td-sub);margin-top:2px}
+.main .settings-page .sechead{padding:22px 2px 4px}
+.main .settings-page .sechead:first-child{padding-top:6px}
+
+/* 状态三格：去掉白卡外框，跟着行的语言走（To Do 的设置里没有嵌套卡片）。 */
+.main .settings-page .set-card .set-grid > div{background:transparent;border:0;border-radius:0;padding:10px 0 0}
+.main .settings-page .set-card .set-grid{gap:16px;margin:4px 0 10px;padding:0}
+.main .settings-page .set-kv{border-bottom:1px solid var(--td-line);font-size:13px;padding:11px 2px}
+.main .settings-page .set-kv .k{color:var(--td-sub)}
+
+/* 开关：To Do 44×26，轨道用中性灰，开启用强调色。 */
+.main .settings-page .switch{width:44px;height:26px;background:#C8C6C4}
+.main .settings-page .switch:has(input:checked){background:var(--td-accent)}
+.main .settings-page .switch input:checked + i{left:21px}
+.main.dark .settings-page .switch{background:var(--track)}
+
+/* 冲突入口：与行同一条基线，不再是一张浮起来的红卡。 */
+.main .settings-page .conflict-entry{background:transparent;border:0;border-bottom:1px solid var(--td-line);
+  border-radius:0;box-shadow:none;margin:0;padding:14px 2px}
+.main .settings-page .conflict-entry:hover{background:var(--td-card-hover)}
+
+/* ── 工程进度：不套清单形态，只统一指标卡与横道的字阶 / 线色 ── */
+.main .progress-page .metrics{gap:8px;margin:4px 0 10px}
+.main .progress-page .metrics > div{background:var(--td-card);border:0;border-radius:4px;padding:12px 14px;
+  box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main .progress-page .metrics .n{font-size:20px;font-weight:600;color:var(--td-ink)}
+.main .progress-page .metrics .l{font-size:12px;color:var(--td-sub);margin-top:2px}
+.main.dark .progress-page .metrics > div{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+
+.main .progress-page .gnt-scroll{background:var(--td-card);border-radius:4px;
+  box-shadow:0 1.6px 3.6px rgba(0,0,0,.05),0 0 .3px rgba(0,0,0,.12)}
+.main .progress-page .gnt-head,.main .progress-page .gnt-head .nm,
+.main .progress-page .gnt-row.group,.main .progress-page .gnt-row.group .nm,
+.main .progress-page .gnt-row.group .lane{background:var(--td-pane)}
+.main .progress-page .gnt-row{border-top:1px solid var(--td-line)}
+.main .progress-page .gnt-row:not(.group):not(.sel) .nm{background:var(--td-card)}
+.main .progress-page .gnt-row .nm .t{font-size:14px;font-weight:600;color:var(--td-ink)}
+.main .progress-page .gnt-row .nm .m,.main .progress-page .gnt-row .nm .seq{font-size:12px;color:var(--td-sub)}
+.main .progress-page .gnt-head .tick span{font-size:12px;color:var(--td-sub)}
+.main .progress-page .gnt-row.sel,.main .progress-page .gnt-row.sel .nm{background:var(--td-accent-soft)}
+.main .progress-page .gnt-row .bar.act{background:var(--td-accent)}
+.main.dark .progress-page .gnt-scroll{background:var(--panel);box-shadow:0 0 0 1px var(--hair)}
+
+/* 进度页顶上那排按钮跟着统一：主按钮强调色，次按钮白底发丝边。 */
+.main .progress-page .btn.primary{background:var(--td-accent);color:#fff;box-shadow:none}
+.main .progress-page .btn.second{background:var(--td-card);color:var(--td-ink);border:1px solid var(--td-line)}
+.main .progress-page .filters.legend-only .fcount{font-size:12px;color:var(--td-sub)}
