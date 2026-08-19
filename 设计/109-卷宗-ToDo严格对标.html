@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工程管理 · 卷宗 · To Do 严格对标</title>
+<style>
+@font-face{font-family:"Source Han Sans SC";font-weight:400;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Regular.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:500;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Medium.otf") format("opentype")}
+@font-face{font-family:"Source Han Sans SC";font-weight:700;src:url("../src/SiteWindows.App/wwwroot/fonts/SourceHanSansCN-Bold.otf") format("opentype")}
+:root{
+  --td-accent:#1A6FBF;
+  --td-pane:#FAFAFA;
+  --td-card:#FDFDFD;
+  --td-gap:#FAFAFA;
+  --td-ink:#1A1A1A;
+  --td-ph:#6B6B6B;
+  --td-mute:#8A8A8A;
+  --td-line:#ECECEC;
+  --td-star:#A19F9D;
+  --td-crit:#C4311A;
+  --side:#F3F2F1;
+  --ink:#1B1B1B;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#D4D8DE;color:var(--ink);
+  font-family:"Segoe UI Variable Text","Segoe UI","Source Han Sans SC","Microsoft YaHei UI",sans-serif;
+  font-size:14px;line-height:1.5;padding:32px 28px 96px}
+.doc{max-width:1360px;margin:0 auto}
+h1{font-size:22px;font-weight:700;letter-spacing:-.03em}
+.lead{color:#5A5A5A;font-size:13.5px;margin-top:8px;max-width:900px;line-height:1.65}
+.pills{display:flex;gap:8px;margin:14px 0 8px;flex-wrap:wrap}
+.pill{font-size:12px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #D0D0D0}
+.pill.on{background:var(--td-accent);color:#fff;border-color:var(--td-accent)}
+.toc{position:sticky;top:0;z-index:20;background:#D4D8DEEE;backdrop-filter:blur(8px);padding:10px 0;display:flex;gap:6px;flex-wrap:wrap}
+.toc a{background:#fff;border:1px solid #D0D0D0;border-radius:999px;padding:6px 14px;font-size:12.5px;color:#333;text-decoration:none}
+h2.sec{margin:40px 0 6px;font-size:17px;scroll-margin-top:52px}
+.secnote{color:#5A5A5A;font-size:13.5px;margin:0 0 12px;max-width:900px;line-height:1.65}
+
+/* 原图 */
+figure.shot{width:1280px;margin:0 auto 16px;background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+figure.shot img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #E6E6E6}
+figure.shot figcaption{margin-top:8px;font-size:12.5px;color:#5A5A5A;line-height:1.55}
+
+/* 1:1 标本台 */
+.lab{width:1280px;margin:0 auto 18px;display:grid;grid-template-columns:359px 359px 1fr;gap:16px;align-items:start}
+.lab .col{background:#fff;border-radius:12px;padding:10px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.lab .col h3{font-size:12px;font-weight:600;color:#6A6A6A;letter-spacing:.04em;margin:0 0 8px;text-transform:uppercase}
+.lab .col img{display:block;width:359px;height:auto;border:1px solid #E5E5E5}
+.lab .note{font-size:13px;color:#4A4A4A;line-height:1.65;padding:4px 4px 0}
+.lab .note b{display:block;color:#1A1A1A;margin-bottom:6px}
+.lab .note li{margin:4px 0 4px 16px}
+
+/* ══ To Do 详情栏 · 按原图像素 ══ */
+.td-pane{
+  width:359px;height:632px;background:var(--td-pane);color:var(--td-ink);
+  display:flex;flex-direction:column;overflow:hidden;
+  font-family:"Segoe UI Variable Text","Segoe UI","Source Han Sans SC","Microsoft YaHei UI",sans-serif;
+  box-shadow:-6px 0 18px rgba(0,0,0,.08);
+}
+.td-pane.short{height:520px}
+.td-phd{height:40px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:4px 6px 0;background:var(--td-pane)}
+.td-x{width:32px;height:32px;border:0;border-radius:4px;background:transparent;color:#5A5A5A;font-size:16px;
+  display:grid;place-items:center;cursor:default}
+.td-x:hover{background:#EDEBE9}
+.td-body{flex:1;min-height:0;overflow:auto;padding:0 12px 8px;display:flex;flex-direction:column;gap:8px}
+.td-card{
+  background:var(--td-card);border-radius:8px;
+  box-shadow:0 0 0 1px rgba(0,0,0,.04);
+}
+.td-titlecard{padding:14px 14px 10px}
+.td-titlerow{display:flex;align-items:flex-start;gap:12px}
+.td-circle{width:20px;height:20px;border-radius:50%;flex:none;margin-top:4px;border:1.6px solid #8A8A8A;background:#fff}
+.td-circle:hover{border-color:var(--td-accent)}
+.td-circle.on{background:var(--td-accent);border-color:var(--td-accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size:70%;background-repeat:no-repeat;background-position:center}
+.td-name{flex:1;min-width:0;font-size:20px;font-weight:600;line-height:1.3;letter-spacing:-.01em;padding-top:1px}
+.td-star{width:20px;height:20px;flex:none;margin-top:4px;color:var(--td-star)}
+.td-star.on{color:var(--td-accent)}
+.td-steps{margin:6px 0 0 32px}
+.td-step{display:flex;align-items:center;gap:10px;min-height:32px;font-size:14px;color:#2B2B2B}
+.td-sring{width:16px;height:16px;border-radius:50%;flex:none;border:1.5px solid #8A8A8A;background:#fff}
+.td-step.done{color:#8A8A8A;text-decoration:line-through;text-decoration-color:#C8C6C4}
+.td-step.done .td-sring{background:var(--td-accent);border-color:var(--td-accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.7l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size:70%;background-repeat:no-repeat;background-position:center}
+.td-addstep{
+  display:flex;align-items:center;gap:10px;margin:4px 0 2px 32px;
+  min-height:32px;color:var(--td-accent);font-size:14px;background:none;border:0;padding:0;font:inherit;font-size:14px;color:var(--td-accent)
+}
+.td-addstep .plus{font-size:18px;line-height:1;font-weight:400;width:16px;text-align:center}
+
+.td-tile{
+  min-height:48px;padding:0 14px;display:flex;align-items:center;gap:14px;
+  color:var(--td-ph);font-size:14px;
+}
+.td-tile svg{flex:none;color:currentColor}
+.td-tile.on{color:var(--td-accent)}
+.td-tile.late{color:var(--td-crit)}
+.td-tile .clr{margin-left:auto;width:20px;height:20px;display:grid;place-items:center;color:#A19F9D;font-size:16px}
+.td-note{min-height:88px;align-items:flex-start;padding:12px 14px;color:var(--td-ph)}
+.td-note.filled{color:var(--td-ink);line-height:1.55}
+
+.td-foot{flex:none;height:44px;display:flex;align-items:center;justify-content:center;position:relative;
+  color:var(--td-mute);font-size:12px;background:var(--td-pane)}
+.td-foot .trash{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#8A8A8A}
+
+/* 整窗 */
+.stage{width:1280px;margin:0 auto 10px}
+.win{width:1280px;height:800px;display:flex;overflow:hidden;border-radius:10px;
+  box-shadow:0 1px 2px rgba(0,0,0,.06),0 18px 50px rgba(20,30,50,.18)}
+.side{width:260px;flex:none;background:var(--side);display:flex;flex-direction:column;padding:14px 12px 0}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px}
+.brand .mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(160deg,#3B7DE3,#1E56C4);display:grid;place-items:center}
+.brand b{font-size:14.5px;font-weight:600}
+.nav a{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:7px;color:#2A2A2A;text-decoration:none;font-size:14px}
+.nav a svg{flex:none;opacity:.72}
+.nav a .cnt{margin-left:auto;font-size:12px;color:#8A8A8A}
+.nav a.sel{background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.nav a.sel svg{opacity:1;color:var(--td-accent)}
+.sfoot{margin-top:auto;padding:14px 12px 16px;font-size:12px;color:#8A8A8A;display:flex;align-items:center;gap:8px}
+.sfoot i{width:6px;height:6px;border-radius:50%;background:#107C41;box-shadow:0 0 0 3px rgba(16,124,65,.16)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:#E8EEF2}
+.cap{height:32px;flex:none;display:flex;justify-content:flex-end;padding:4px 10px 0;color:rgba(0,0,0,.35);font-size:13px;letter-spacing:.12em}
+.split{flex:1;min-height:0;display:flex}
+.col{flex:1;min-width:0;display:flex;flex-direction:column}
+.tasks .col{background:#D5DFEC url("assets/wash-tasks.jpg") center 20% / cover no-repeat}
+.issues .col{background:#E8D5CE url("assets/wash-issues.jpg") center 30% / cover no-repeat}
+.hero{padding:10px 28px 18px;min-height:120px;display:flex;align-items:flex-end;flex:none}
+.hero .hi{font-size:13.5px;color:rgba(27,27,27,.62);font-weight:500}
+.hero h2{font-size:34px;font-weight:700;letter-spacing:-.045em;line-height:1.1;margin-top:3px}
+.hero .sub{font-size:13.5px;color:rgba(27,27,27,.55);margin-top:6px}
+.sheetwrap{flex:1;min-height:0;padding:0 16px 16px}
+.sheet{height:100%;background:#F2F3F5;border-radius:16px;box-shadow:0 10px 32px rgba(20,35,60,.13);
+  display:flex;flex-direction:column;overflow:hidden}
+.rows{flex:1;overflow:auto;padding:10px 12px 6px}
+.sech{font-size:12px;font-weight:600;letter-spacing:.04em;color:rgba(27,27,27,.42);padding:10px 6px 8px}
+.row{display:flex;align-items:flex-start;gap:14px;padding:13px 14px;border-radius:12px;margin-bottom:8px;
+  background:#fff;border:1px solid rgba(20,35,60,.07);box-shadow:0 1px 2px rgba(20,35,60,.05)}
+.row.on{border-color:rgba(26,111,191,.28);box-shadow:0 4px 16px rgba(26,111,191,.10);background:#FBFCFE}
+.lring{width:21px;height:21px;border-radius:50%;flex:none;margin-top:2px;border:1.7px solid rgba(0,0,0,.34);background:#fff}
+.lring.late{border-color:var(--td-crit)}
+.t{font-size:15.5px;line-height:1.4}
+.m{font-size:12px;margin-top:4px;color:rgba(27,27,27,.48);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.due{color:var(--td-crit);font-weight:500;background:rgba(196,49,26,.08);border-radius:999px;padding:1px 8px}
+.nxt{color:#605E5C}
+.add{margin:8px 14px 14px;height:44px;border-radius:12px;background:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;
+  color:#6A6A6A;font-size:14.5px;border:1px dashed #C9CDD4}
+.add .plus{width:22px;height:22px;border-radius:50%;border:1.6px solid var(--td-accent);color:var(--td-accent);display:grid;place-items:center;font-size:16px;line-height:1}
+
+.win .td-pane{height:auto;align-self:stretch;flex:none}
+
+.rules{width:1280px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rule{background:#fff;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.65;color:#4A4A4A}
+.rule b{display:block;color:#1A1A1A;margin-bottom:4px}
+.rule table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px}
+.rule td{padding:4px 6px 4px 0;vertical-align:top}
+.rule td:first-child{color:#6A6A6A;width:42%}
+.end{margin-top:40px;text-align:center;font-size:12.5px;color:#8A8A8A}
+
+.thumbs{display:flex;gap:6px;margin-left:auto}
+.thumbs i{width:32px;height:24px;border-radius:3px;background:linear-gradient(135deg,#DDE3EC,#C9D3E0);display:block}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>卷宗 · 按 Microsoft To Do 原图严格对标</h1>
+  <p class="lead">
+    本机已装 <b>Microsoft To Do 2.176.7601.0</b>。界面不是明文 XAML，而是打进
+    <code>resources.pri</code> 的 <b>XBF</b>（<code>Microsoft.Todos.Presentation.Details.*</code>）。
+    源码读不出来，但视图拆分、官方文案、无障碍标签都在包里。下面按这份结构重画，不再靠猜。
+  </p>
+  <div class="pills">
+    <span class="pill on">未实施 · 等你定</span>
+    <span class="pill">包内 DetailsView + 8 个子视图</span>
+    <span class="pill">栏可拖宽（包内文案写明）</span>
+    <span class="pill">✕ 关闭 · ··· 任务选项 · 垃圾桶删除</span>
+  </div>
+  <nav class="toc">
+    <a href="#pkg">安装包里读到什么</a>
+    <a href="#orig">原图</a>
+    <a href="#lab">1:1 标本</a>
+    <a href="#s1">待办 · 单条</a>
+    <a href="#s2">待办 · 分条逾期</a>
+    <a href="#s3">问题</a>
+    <a href="#map">逐项对照</a>
+  </nav>
+
+  <h2 class="sec" id="pkg">从安装包读到的详情栏</h2>
+  <p class="secnote">
+    路径 <code>C:\Program Files\WindowsApps\Microsoft.Todos_2.176.7601.0_x64__8wekyb3d8bbwe</code>。
+    主程序是 .NET Native + WinUI，详情栏整棵树在 <code>Files/Details/*.xbf</code>。
+    包里还有一句产品说明：<i>Now you can resize your details pane by dragging the edge of the pane!</i>
+    所以 359 只是某一窗宽下的结果，不是写死的常数。
+  </p>
+  <div class="rules" style="margin-bottom:18px">
+    <div class="rule">
+      <b>视图树 · Microsoft.Todos.Presentation.Details</b>
+      <table>
+        <tr><td>DetailsView</td><td>整栏外壳。右上 Dismiss（✕）+ Task options（···）。子项之间有 Separator。</td></tr>
+        <tr><td>StepsView + StepTextField</td><td>标题卡里的步骤。占位官方文案 <b>Add step</b>。</td></tr>
+        <tr><td>AddToMyDayView</td><td>Add to My Day / Added to My Day。我们没有「我的一天」，产品栏不画。</td></tr>
+        <tr><td>ReminderView</td><td>占位 <b>Remind me</b>。点开日期时间选择器。</td></tr>
+        <tr><td>DueDateView</td><td>占位 <b>Add due date</b>。点开日期选择器。</td></tr>
+        <tr><td>RecurrenceView</td><td>Repeat。我们没有重复，产品栏不画。</td></tr>
+        <tr><td>FileAttachmentsView</td><td>占位 <b>Add file</b>。对应我们的照片。</td></tr>
+        <tr><td>NoteView</td><td>占位 <b>Add note</b>。无图标，自动保存。</td></tr>
+        <tr><td>底栏</td><td><b>Created {0}</b> / Created on {0} / Created by {0}。垃圾桶 = <b>Delete task</b>。</td></tr>
+      </table>
+    </div>
+    <div class="rule">
+      <b>官方英文（resources.pri）</b>
+      <table>
+        <tr><td>placeholder_add_step</td><td>Add step</td></tr>
+        <tr><td>placeholder_add_reminder</td><td>Remind me</td></tr>
+        <tr><td>button_custom_due_date</td><td>Add due date</td></tr>
+        <tr><td>placeholder_add_note</td><td>Add note</td></tr>
+        <tr><td>label_created_X</td><td>Created {0}</td></tr>
+        <tr><td>button_hide_detail_view</td><td>Hide detail view（✕）</td></tr>
+        <tr><td>screenreader_detail_view_more_button_label</td><td>Task options（···）</td></tr>
+        <tr><td>screenreader_detail_view_delete_button_label</td><td>Delete task</td></tr>
+        <tr><td>screenreader_detail_view_separator</td><td>Separator between detail view items</td></tr>
+        <tr><td>打开快捷键</td><td>Alt+I</td></tr>
+      </table>
+      中文包这台机器没装进 PRI（只有 EN / EN-GB）。产品栏用 To Do 中文版常用译法：添加步骤 / 提醒我 / 添加截止日期 / 添加备注 / 添加文件。
+    </div>
+  </div>
+
+  <h2 class="sec" id="orig">原图</h2>
+  <p class="secnote">Windows 版 Microsoft To Do 实机。量过：右栏正好 359 像素。</p>
+  <figure class="shot">
+    <img src="assets/ms-todo-edit-task.png" alt="Microsoft To Do 整窗原图">
+    <figcaption>原图 1 · 空详情。右栏通顶。标题卡里是圈 + 标题 + 星 + 蓝色「+ Add step」。下面每条属性单独一块白瓷砖。备注没有图标，只有「Add note」。底栏居中 Created，右下角垃圾桶。没有完成 / 推迟 / 终止按钮。</figcaption>
+  </figure>
+  <figure class="shot">
+    <img src="assets/ms-todo-due-date.png" alt="Microsoft To Do 已填截止日期">
+    <figcaption>原图 2 · 填过的瓷砖：字和图标都变蓝，右侧一个 ×。空行保持浅灰占位句。</figcaption>
+  </figure>
+
+  <h2 class="sec" id="lab">1:1 标本 · 原图裁栏 vs 这一稿</h2>
+  <p class="secnote">左边是从原图裁下来的 359px 原栏，中间是按同一套尺寸重画的中文栏。高度、圆角、间距按原图。</p>
+  <div class="lab">
+    <div class="col">
+      <h3>原图裁栏 · 空状态</h3>
+      <img src="assets/ms-todo-pane-empty.png" alt="To Do 原图右栏裁切">
+    </div>
+    <div class="col">
+      <h3>这一稿 · 空状态标本</h3>
+      <aside class="td-pane">
+        <div class="td-phd">
+            <span class="td-x" title="Task options">···</span>
+            <span class="td-x" title="Hide detail view">✕</span>
+          </div>
+        <div class="td-body">
+          <section class="td-card td-titlecard">
+            <div class="td-titlerow">
+              <span class="td-circle"></span>
+              <div class="td-name">Run profit/loss report</div>
+              <svg class="td-star" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+            </div>
+            <div class="td-addstep"><span class="plus">+</span>添加步骤</div>
+          </section>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.6v1.2M8 12.2v1.2M2.6 8h1.2M12.2 8h1.2M4.1 4.1l.85.85M11.05 11.05l.85.85M11.9 4.1l-.85.85M4.95 11.05l-.85.85"/></svg>
+            添加到“我的一天”
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8.4" r="4.6"/><path d="M8 6.2v2.6l1.8 1.1M5.6 3.2h4.8"/></svg>
+            提醒我
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+            添加截止日期
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.2 6.2A4.2 4.2 0 0 1 12 7.4M11.8 9.8A4.2 4.2 0 0 1 4 8.6"/><path d="M10.4 7.4h2.2V5.2M5.6 8.6H3.4v2.2"/></svg>
+            重复
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5.6 7.2v4.2a2.4 2.4 0 0 0 4.8 0V5.6a1.8 1.8 0 0 0-3.6 0v5.4a1.2 1.2 0 0 0 2.4 0V7.2"/></svg>
+            添加文件
+          </div>
+          <div class="td-card td-note">添加备注</div>
+        </div>
+        <div class="td-foot">
+          3 分钟前创建
+          <svg class="trash" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.6 4.6h8.8M6 4.6V3.4h4v1.2M5.2 6.2l.4 6.2h4.8l.4-6.2"/></svg>
+        </div>
+      </aside>
+    </div>
+    <div class="col">
+      <h3>这一稿改了什么</h3>
+      <div class="note">
+        <b>和 108 的差别</b>
+        <ul>
+          <li>栏宽从 380 收到原图的 <b>359</b>。</li>
+          <li>不再做圆角浮卡。右栏通顶，左边一道浅影，和 To Do 一样贴在清单边上。</li>
+          <li>「+ 添加步骤」是蓝色纯文字，不是浅蓝胶囊，也不是带圈的 +。</li>
+          <li>备注不再带图标，就是一块空白瓷砖里一句占位。</li>
+          <li>底栏只有创建时间和垃圾桶。推迟、完成闭环、终止三颗按钮拿掉。</li>
+          <li>完成闭环仍是标题左边那个圈（弹现有结果框）。终止不进这一栏。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="lab">
+    <div class="col">
+      <h3>原图裁栏 · 已填截止</h3>
+      <img src="assets/ms-todo-pane-filled.png" alt="To Do 原图已填截止">
+    </div>
+    <div class="col">
+      <h3>这一稿 · 已填截止</h3>
+      <aside class="td-pane short">
+        <div class="td-phd">
+            <span class="td-x" title="Task options">···</span>
+            <span class="td-x" title="Hide detail view">✕</span>
+          </div>
+        <div class="td-body">
+          <section class="td-card td-titlecard">
+            <div class="td-titlerow">
+              <span class="td-circle"></span>
+              <div class="td-name">Complete molecular introduction homework due Friday 22</div>
+              <svg class="td-star" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+            </div>
+            <div class="td-addstep"><span class="plus">+</span>添加步骤</div>
+          </section>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.6v1.2M8 12.2v1.2M2.6 8h1.2M12.2 8h1.2M4.1 4.1l.85.85M11.05 11.05l.85.85M11.9 4.1l-.85.85M4.95 11.05l-.85.85"/></svg>
+            添加到“我的一天”
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8.4" r="4.6"/><path d="M8 6.2v2.6l1.8 1.1M5.6 3.2h4.8"/></svg>
+            提醒我
+          </div>
+          <div class="td-card td-tile on">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+            8月22日，周五
+            <span class="clr">×</span>
+          </div>
+          <div class="td-card td-tile">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.2 6.2A4.2 4.2 0 0 1 12 7.4M11.8 9.8A4.2 4.2 0 0 1 4 8.6"/><path d="M10.4 7.4h2.2V5.2M5.6 8.6H3.4v2.2"/></svg>
+            重复
+          </div>
+        </div>
+      </aside>
+    </div>
+    <div class="col">
+      <h3>填过的行怎么画</h3>
+      <div class="note">
+        <ul>
+          <li>空：图标和字都是 #6B6B6B。</li>
+          <li>有值：整行改成 #1A6FBF，右侧出现 ×。</li>
+          <li>逾期：整行改成 #C4311A，仍保留 ×。To Do 逾期截止就是红的。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 待办 单条 -->
+  <h2 class="sec" id="s1">落到我们的待办 · 单条下一步</h2>
+  <p class="secnote">页头只铺在清单这一侧，卷宗通顶。To Do 没有的「我的一天 / 重复」不画。下一步无论单条还是分条，都进标题卡，写法跟「添加步骤」同一套。</p>
+  <div class="stage"><div class="win tasks">
+    <aside class="side">
+      <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+      <nav class="nav">
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10"/></svg>今日</a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2 3.4 12.5h9.2L8 3.2z"/></svg>问题 <span class="cnt">18</span></a>
+        <a class="sel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.2"/></svg>待办 <span class="cnt">24</span></a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2.8" width="8" height="10.4" rx="1.4"/></svg>记录</a>
+        <a style="margin-top:14px"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5 6.2 7l2.4 3.2L12.8 4"/></svg>工程进度</a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/></svg>设置</a>
+      </nav>
+      <div class="sfoot"><i></i>同步正常</div>
+    </aside>
+    <div class="main">
+      <div class="cap">─ □ ×</div>
+      <div class="split">
+        <div class="col">
+          <div class="hero"><div><div class="hi">任务清单</div><h2>待办</h2><div class="sub">共 24 条未闭环 · 按截止分节</div></div></div>
+          <div class="sheetwrap"><section class="sheet">
+            <div class="rows">
+              <div class="sech">今天</div>
+              <div class="row on"><span class="lring"></span><div><div class="t">蜗壳混凝土施工协同管理</div><div class="m"><span>8-18</span><span class="nxt">周五复查仓面交接</span></div></div></div>
+              <div class="row"><span class="lring"></span><div><div class="t">二号基坑降水观测</div><div class="m"><span>8-18</span><span class="nxt">18:00 抄水位</span></div></div></div>
+              <div class="sech">未来</div>
+              <div class="row"><span class="lring"></span><div><div class="t">引水发电系统养护视频</div><div class="m"><span>8-22</span></div></div></div>
+            </div>
+            <div class="add"><span class="plus">+</span>添加待办</div>
+          </section></div>
+        </div>
+        <aside class="td-pane">
+          <div class="td-phd">
+            <span class="td-x" title="Task options">···</span>
+            <span class="td-x" title="Hide detail view">✕</span>
+          </div>
+          <div class="td-body">
+            <section class="td-card td-titlecard">
+              <div class="td-titlerow">
+                <span class="td-circle" title="完成闭环"></span>
+                <div class="td-name">蜗壳混凝土施工协同管理</div>
+                <svg class="td-star" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+              </div>
+              <div class="td-steps">
+                <div class="td-step"><span class="td-sring"></span>周五复查仓面交接</div>
+              </div>
+              <div class="td-addstep"><span class="plus">+</span>添加步骤</div>
+            </section>
+            <div class="td-card td-tile on">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+              今天
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-tile on">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8.4" r="4.6"/><path d="M8 6.2v2.6l1.8 1.1M5.6 3.2h4.8"/></svg>
+              今天 18:00
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-note">添加备注</div>
+          </div>
+          <div class="td-foot">
+            8月12日由电脑端创建
+            <svg class="trash" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.6 4.6h8.8M6 4.6V3.4h4v1.2M5.2 6.2l.4 6.2h4.8l.4-6.2"/></svg>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- 分条逾期 -->
+  <h2 class="sec" id="s2">待办 · 分条 + 逾期</h2>
+  <p class="secnote">步骤画在标题卡里，完成的划掉。逾期截止整行砖红。星标点亮 = 督办。点圈仍走完成闭环。</p>
+  <div class="stage"><div class="win tasks">
+    <aside class="side">
+      <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+      <nav class="nav">
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10"/></svg>今日</a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2 3.4 12.5h9.2L8 3.2z"/></svg>问题 <span class="cnt">18</span></a>
+        <a class="sel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.2"/></svg>待办 <span class="cnt">24</span></a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2.8" width="8" height="10.4" rx="1.4"/></svg>记录</a>
+        <a style="margin-top:14px"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5 6.2 7l2.4 3.2L12.8 4"/></svg>工程进度</a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/></svg>设置</a>
+      </nav>
+      <div class="sfoot"><i></i>同步正常</div>
+    </aside>
+    <div class="main">
+      <div class="cap">─ □ ×</div>
+      <div class="split">
+        <div class="col">
+          <div class="hero"><div><div class="hi">任务清单</div><h2>待办</h2><div class="sub">共 24 条未闭环 · 按截止分节</div></div></div>
+          <div class="sheetwrap"><section class="sheet">
+            <div class="rows">
+              <div class="sech">已逾期</div>
+              <div class="row on"><span class="lring late"></span><div><div class="t">蜗壳混凝土施工协同管理</div><div class="m"><span class="due">6-30</span><span class="nxt">写清由谁在何时完成什么</span></div></div></div>
+              <div class="row"><span class="lring late"></span><div><div class="t">厂房下游边坡监测周报</div><div class="m"><span class="due">8-10</span></div></div></div>
+            </div>
+            <div class="add"><span class="plus">+</span>添加待办</div>
+          </section></div>
+        </div>
+        <aside class="td-pane">
+          <div class="td-phd">
+            <span class="td-x" title="Task options">···</span>
+            <span class="td-x" title="Hide detail view">✕</span>
+          </div>
+          <div class="td-body">
+            <section class="td-card td-titlecard">
+              <div class="td-titlerow">
+                <span class="td-circle"></span>
+                <div class="td-name">蜗壳混凝土施工协同管理</div>
+                <svg class="td-star on" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+              </div>
+              <div class="td-steps">
+                <div class="td-step done"><span class="td-sring"></span>写清由谁在何时完成什么</div>
+                <div class="td-step"><span class="td-sring"></span>与土建班组对一下仓面交接</div>
+              </div>
+              <div class="td-addstep"><span class="plus">+</span>添加步骤</div>
+            </section>
+            <div class="td-card td-tile late">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+              6月30日
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-tile">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8.4" r="4.6"/><path d="M8 6.2v2.6l1.8 1.1M5.6 3.2h4.8"/></svg>
+              提醒我
+            </div>
+            <div class="td-card td-note filled">仓面交接后才能拆模。土建说周四下午有空，水电班组先把预埋核对完。</div>
+          </div>
+          <div class="td-foot">
+            8月12日由电脑端创建
+            <svg class="trash" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.6 4.6h8.8M6 4.6V3.4h4v1.2M5.2 6.2l.4 6.2h4.8l.4-6.2"/></svg>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- 问题 -->
+  <h2 class="sec" id="s3">问题 · 分类 / 部位 / 照片</h2>
+  <p class="secnote">多出来的业务字段也做成同一块瓷砖，不另起 kv、不另起大图区。照片走「添加文件」那一行。</p>
+  <div class="stage"><div class="win issues">
+    <aside class="side">
+      <div class="brand"><div class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3.6 8.7l2.9 2.9 5.9-6.6"/></svg></div><b>工程管理</b></div>
+      <nav class="nav">
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="10" height="10" rx="2"/><path d="M3 6.5h10"/></svg>今日</a>
+        <a class="sel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2 3.4 12.5h9.2L8 3.2z"/></svg>问题 <span class="cnt">18</span></a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.2"/></svg>待办 <span class="cnt">24</span></a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2.8" width="8" height="10.4" rx="1.4"/></svg>记录</a>
+        <a style="margin-top:14px"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5 6.2 7l2.4 3.2L12.8 4"/></svg>工程进度</a>
+        <a><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/></svg>设置</a>
+      </nav>
+      <div class="sfoot"><i></i>同步正常</div>
+    </aside>
+    <div class="main">
+      <div class="cap">─ □ ×</div>
+      <div class="split">
+        <div class="col">
+          <div class="hero"><div><div class="hi">现场问题</div><h2>问题</h2><div class="sub">18 条未闭环</div></div></div>
+          <div class="sheetwrap"><section class="sheet">
+            <div class="rows">
+              <div class="sech">安全</div>
+              <div class="row on"><span class="lring late"></span><div><div class="t">二号基坑临边防护缺失</div><div class="m"><span class="due">复查 8-10</span><span class="nxt">补防护并拍照</span></div></div></div>
+              <div class="row"><span class="lring"></span><div><div class="t">施工用电箱门未上锁</div><div class="m"><span>质量</span></div></div></div>
+            </div>
+            <div class="add"><span class="plus">+</span>添加问题</div>
+          </section></div>
+        </div>
+        <aside class="td-pane">
+          <div class="td-phd">
+            <span class="td-x" title="Task options">···</span>
+            <span class="td-x" title="Hide detail view">✕</span>
+          </div>
+          <div class="td-body">
+            <section class="td-card td-titlecard">
+              <div class="td-titlerow">
+                <span class="td-circle"></span>
+                <div class="td-name">二号基坑临边防护缺失</div>
+                <svg class="td-star" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.8 9.7 6.2l3.8.4-2.8 2.5.8 3.7L8 11.2 4.5 12.8l.8-3.7-2.8-2.5 3.8-.4z"/></svg>
+              </div>
+              <div class="td-steps">
+                <div class="td-step"><span class="td-sring"></span>补防护并拍照回传</div>
+              </div>
+              <div class="td-addstep"><span class="plus">+</span>添加步骤</div>
+            </section>
+            <div class="td-card td-tile on">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.4 12.2V6.4L8 3.6l4.6 2.8v5.8H3.4z"/></svg>
+              安全
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-tile on">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 13s4-3.3 4-5.9A4 4 0 1 0 4 7.1C4 9.7 8 13 8 13z"/><circle cx="8" cy="7.1" r="1.2"/></svg>
+              二号基坑
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-tile late">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3.2 3.4 12.4h9.2L8 3.2z"/><path d="M8 7v2.2M8 11h.01"/></svg>
+              较大
+            </div>
+            <div class="td-card td-tile late">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3.6" width="10" height="9.6" rx="1.6"/><path d="M3 6.6h10M6.2 3.6v-1M9.8 3.6v-1"/></svg>
+              8月10日
+              <span class="clr">×</span>
+            </div>
+            <div class="td-card td-tile on">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5.6 7.2v4.2a2.4 2.4 0 0 0 4.8 0V5.6a1.8 1.8 0 0 0-3.6 0v5.4a1.2 1.2 0 0 0 2.4 0V7.2"/></svg>
+              2 个文件
+              <div class="thumbs"><i></i><i></i></div>
+            </div>
+            <div class="td-card td-note">添加备注</div>
+          </div>
+          <div class="td-foot">
+            8月4日由手机端创建
+            <svg class="trash" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.6 4.6h8.8M6 4.6V3.4h4v1.2M5.2 6.2l.4 6.2h4.8l.4-6.2"/></svg>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div></div>
+
+  <h2 class="sec" id="map">逐项对照 · 定稿用</h2>
+  <div class="rules">
+    <div class="rule">
+      <b>原图有、我们照画</b>
+      <table>
+        <tr><td>右栏 359、通顶、#FAFAFA</td><td>照画。不再做 16px 圆角浮卡。</td></tr>
+        <tr><td>右上 ✕</td><td>关卷宗。</td></tr>
+        <tr><td>圈 + 标题 20/600 + 星</td><td>圈 = 完成闭环。星 = 督办。</td></tr>
+        <tr><td>+ Add step 蓝字</td><td>文案用 To Do 中文「添加步骤」。单条 / 分条都排在这上面。</td></tr>
+        <tr><td>Remind me / Add due date</td><td>提醒我 / 添加截止日期。有值变蓝，逾期变红，带 ×。</td></tr>
+        <tr><td>Add file</td><td>添加文件 = 照片。</td></tr>
+        <tr><td>Add note 无图标</td><td>正文去掉标题后进这里。</td></tr>
+        <tr><td>Created … + 垃圾桶</td><td>创建时间 · 来源。垃圾桶走现有删除（有确认）。</td></tr>
+      </table>
+    </div>
+    <div class="rule">
+      <b>原图有、我们不画</b>
+      <table>
+        <tr><td>Add to My Day</td><td>没有「我的一天」，标本里为了对形画过，产品栏不出现。</td></tr>
+        <tr><td>Repeat</td><td>没有重复规则，产品栏不出现。</td></tr>
+        <tr><td>Assign to</td><td>没有指派，不出现。</td></tr>
+      </table>
+      <b style="margin-top:12px">原图没有、我们用同一块瓷砖补</b>
+      <table>
+        <tr><td>分类 / 部位 / 严重度</td><td>只在问题页出现，样式与「提醒我」完全同一块。</td></tr>
+        <tr><td>推迟</td><td>点「添加截止日期」改时间，不单独做按钮。</td></tr>
+        <tr><td>终止</td><td>详情栏不放。走清单右键，或以后再说。</td></tr>
+        <tr><td>时间线</td><td>不进这一栏。To Do 也没有活动流。</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <p class="end">设计\109-卷宗-ToDo严格对标.html · 未实施 · 原图在设计\assets\ms-todo-*.png</p>
+</div>
+</body>
+</html>
