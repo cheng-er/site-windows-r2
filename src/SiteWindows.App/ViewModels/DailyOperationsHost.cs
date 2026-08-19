@@ -207,7 +207,7 @@ internal sealed class DailyOperationsHost
             var result = await _recurrenceService.SettleAsync(now, cancellationToken);
             _lastSettlementDay = today;
             foreach (var item in result.GeneratedItems)
-                _showToast($"已生成周期任务：{TextUtil.FirstLine(item.Text)}");
+                _showToast($"已生成周期待办：{TextUtil.FirstLine(item.Text)}");
             if (result.GeneratedCount > 0)
                 await _refreshCoreAsync();
         }

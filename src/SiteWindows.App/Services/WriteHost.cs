@@ -39,8 +39,12 @@ public interface IWriteHost
     /// 现场问题不走这里 —— Core 的 <c>issue.category 必填</c> 是契约，
     /// 一行文字建不出一条合法问题，那条仍开弹窗选分类。
     /// </para>
+    /// <para>
+    /// <paramref name="dueToday"/> 只有今日页传 true：那一页只渲染逾期 / 今天到期两组，
+    /// 不带截止的新建条目一条都不落在页面上，用户会以为东西没建成。
+    /// </para>
     /// </summary>
-    Task QuickCreateAsync(string canonicalType, string text);
+    Task QuickCreateAsync(string canonicalType, string text, bool dueToday = false);
 
     /// <summary>写成功右下角轻提示回执（01 U10 通用底线）。</summary>
     void ShowToast(string message);

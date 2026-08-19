@@ -147,6 +147,36 @@ public sealed class ShellNavigationAndDossierContractTests
             "刷待办页就是重跑 Todo.LoadAsync。");
     }
 
+    /// <summary>
+    /// CR-B10 出包前自查：今日页的行内新建必须带「截止=今天」。
+    ///
+    /// <para>
+    /// 今日页只渲染「已逾期」和「今天到期」两组。不带截止的新建条目一条都不落在本页 ——
+    /// 敲完回车只看见一句 toast，东西像凭空消失了（其实躺在待办页）。To Do 的「我的一天」
+    /// 加任务就是加进今天，这里等价。待办页与记录页反过来：不许传，那两页本就无所谓截止。
+    /// </para>
+    /// </summary>
+    [TestMethod]
+    public void InlineCreateOnTheWorkbenchLandsOnToday()
+    {
+        var main = Slice(
+            ReadSource("src", "SiteWindows.App", "ViewModels", "MainViewModel.cs"),
+            "public async Task QuickCreateAsync(string canonicalType, string text, bool dueToday = false)");
+        StringAssert.Contains(main, "draft = draft with { DueAt =",
+            "dueToday 必须真的落到草稿的 DueAt 上，否则今日页仍然看不见新建的条目。");
+
+        var workbench = ReadSource("src", "SiteWindows.App", "Ui", "WorkbenchLive.razor");
+        StringAssert.Contains(workbench, "dueToday: true",
+            "今日页的行内新建必须带 dueToday: true。");
+
+        foreach (var page in new[] { "TodoLive.razor", "RecordLive.razor" })
+        {
+            var source = ReadSource("src", "SiteWindows.App", "Ui", page);
+            Assert.IsFalse(source.Contains("dueToday", StringComparison.Ordinal),
+                $"{page} 不该给行内新建塞截止——只有今日页需要，其余页无截止是正常状态。");
+        }
+    }
+
     /// <summary>六张 wash 一页一张，且 <c>PageClass</c> 六个分支齐全——少一支就会落到兜底的今日晨景。</summary>
     [TestMethod]
     public void EveryPageKeepsItsOwnWash()

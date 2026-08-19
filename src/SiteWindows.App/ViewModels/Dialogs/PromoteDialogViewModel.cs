@@ -8,7 +8,7 @@ namespace SiteWindows.App.ViewModels.Dialogs;
 /// F3「转为待办」弹窗 VM（WPF 无关）。CR-B10 改名：原叫「升格为任务」——
 /// 「任务」是 CR-099 已退役的词，「升格」也不说来源与去向。Core 侧的历史文案不动（见实施报告）。
 /// 原文与发现照片由 Core 从源「记录」承接；此处只补待办字段。
-/// 确认态提示：源记录将归档并关联新任务，操作不可逆。
+/// 确认态提示：源记录将归档并关联新待办，操作不可逆。
 /// </summary>
 public sealed class PromoteDialogViewModel : ViewModelBase
 {

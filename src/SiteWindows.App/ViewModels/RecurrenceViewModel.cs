@@ -256,7 +256,7 @@ public sealed class RecurrenceViewModel : ViewModelBase
         ErrorText = "";
         if (string.IsNullOrWhiteSpace(Content))
         {
-            ErrorText = "请填写周期任务内容。";
+            ErrorText = "请填写周期待办内容。";
             return;
         }
         if (!int.TryParse(LeadDaysText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leadDays) || leadDays < 0)

@@ -333,7 +333,7 @@ public sealed class CanonicalItemUiTests
         public Task RefreshAfterItemWritesAsync(IReadOnlyList<SiteItem> written) => Task.CompletedTask;
         public Task OpenDossierWithChecklistGuardAsync(ItemCardViewModel card, int incompleteCount) => Task.CompletedTask;
         public List<(string Type, string Text)> QuickCreates { get; } = [];
-        public Task QuickCreateAsync(string canonicalType, string text)
+        public Task QuickCreateAsync(string canonicalType, string text, bool dueToday = false)
         {
             QuickCreates.Add((canonicalType, text));
             return Task.CompletedTask;

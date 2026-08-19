@@ -109,7 +109,7 @@
         @* CR-B10（对标 To Do）：底部是常驻输入行，回车即建，不再开弹窗。 *@
         <div class="add">
           <span class="plus" aria-hidden="true">+</span>
-          <input @key="_addGen" class="add-input" type="text" placeholder="添加任务"
+          <input @key="_addGen" class="add-input" type="text" placeholder="添加今天的待办"
                  value="" autocomplete="off" spellcheck="false"
                  @oninput="OnAddInput" @onkeydown="OnAddKey" />
         </div>
@@ -188,7 +188,8 @@
         _addGen++;
         AppThread.Post(async () =>
         {
-            try { await Context.App.QuickCreateAsync(ItemTypeSemantics.WorkTask, text); }
+            // 今日页只渲染逾期 / 今天到期两组，所以这里必须带截止=今天，否则新建的条目不落在本页。
+            try { await Context.App.QuickCreateAsync(ItemTypeSemantics.WorkTask, text, dueToday: true); }
             catch (Exception ex) { AppInteraction.Current.Alert("新建失败", ex.Message); }
         });
     }

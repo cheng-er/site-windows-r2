@@ -580,7 +580,13 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
     /// CR-B10：列表底部输入行的写入口。只建"一行字就够"的两类；
     /// 缺的字段（截止 / 下一步 / 问题分类）由工作台的待补全建议接着追，这正是那条队列的用处。
     /// </summary>
-    public async Task QuickCreateAsync(string canonicalType, string text)
+    /// <param name="dueToday">
+    /// 今日页专用。今日页只渲染「已逾期」「今天到期」两组 —— 不带截止的新建条目一条都不落在页面上，
+    /// 用户敲完回车只看见一句 toast，东西像凭空消失了（其实躺在待办页）。To Do 里往「我的一天」加
+    /// 一条就是加进今天，这里等价：今日页建的待办截止一律记今天（当天 00:00，与卷宗「今天」档位同源，
+    /// DayOf 只比日期，不会算成逾期）。待办页与记录页不传，保持无截止。
+    /// </param>
+    public async Task QuickCreateAsync(string canonicalType, string text, bool dueToday = false)
     {
         var trimmed = (text ?? "").Trim();
         if (_writer is null || trimmed.Length == 0) return;
@@ -601,6 +607,11 @@ public sealed class MainViewModel : ViewModelBase, IWriteHost
                 Status = ItemTypeSemantics.LegacyStatusProjection(ItemTypeSemantics.Open),
                 Priority = "跟进",
             };
+            if (dueToday)
+            {
+                var midnight = new DateTimeOffset(TimeText.SiteNow().Date, TimeText.SiteOffset);
+                draft = draft with { DueAt = TimeText.ToIso(midnight) };
+            }
         }
 
         var created = await _writer.CreateAsync(draft);
